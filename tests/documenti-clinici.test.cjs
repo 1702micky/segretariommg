@@ -47,3 +47,10 @@ test("consent only transfers creatinine to a specified unit when it agrees", () 
   assert.equal(context.consentFieldValue({ name: "Creatinina_mg_dL" }, { values: { creatinine: "90 µmol/L" } }), "");
   assert.equal(context.consentFieldValue({ name: "Firma del paziente" }, patient), "");
 });
+
+test("doctor instructions omit independent historical exam sentences", () => {
+  const original = "Al medico curante: prescrivere emocromo. Creatinina già eseguita.";
+  assert.equal(context.visitDoctorInstruction(original), "Al medico curante: prescrivere emocromo.");
+  assert.equal(context.visitDoctorInstruction("Creatinina già eseguita."), "");
+  assert.equal(context.visitDoctorInstruction("Valutare se ripetere la creatinina già eseguita."), "Valutare se ripetere la creatinina già eseguita.");
+});
