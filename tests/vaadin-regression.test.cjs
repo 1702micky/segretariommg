@@ -310,6 +310,49 @@ function resolverContext() {
   return context;
 }
 
+test('dated result lists retain row dates and units before values', () => {
+  const c = load(['normalizeExamName','detectSpecimen','getExamConcept',
+    'isValidCalendarDateParts','normalizeDateValue','extractDatedResultList','detectKnownLabLayout'],
+    {reportContainsLongReportCluster:()=>false});
+  const source = [
+    '17/10/2026 Emoglob.Glicata HbA1c mmol/mol 54',
+    '17/10/2026 Emoglob.Glicata HbA1c % 7,1',
+    '28/10/2026 Glicemia a digiuno mg/dl 142',
+    '17/10/2026 SGOT UI/L 26',
+    '17/10/2026 Ac. Urico mmol/l 0,3'
+  ].join('\n');
+  const rows = c.extractDatedResultList(source);
+  assert.equal(c.detectKnownLabLayout(source),'DATED_RESULT_LIST');
+  assert.deepEqual(Array.from(rows, x=>x.value),['54','7,1','142','26','0,3']);
+  assert.equal(rows[2].reportDate,'2026-10-28');
+  assert.equal(rows[0].reportDate,'2026-10-17');
+  assert.deepEqual(Array.from(rows, x=>c.getExamConcept(x.exam)),
+    ['HBA1C','HBA1C','GLUCOSE','AST','URIC_ACID']);
+  assert.equal(c.extractDatedResultList('31/02/2026 Glicemia mg/dl 130\n17/10/2026 SGOT UI/L 26\n17/10/2026 Urea mmol/l 6').length,2);
+});
+
+test('Synlab specific IgE long report keeps measured allergens and flags missing values', () => {
+  const c=load(['normalizeExamName','getLongReportKind','reportReallyContainsLongReportKind',
+    'buildSynlabSpecificIgeReport']);
+  const target='IgE SPECIFICHE ALLERGOLOGICHE QUANTITATIVO PER INALANTI E ALIMENTI. Fino a 12 allergeni';
+  const source=['DOSAGGIO IgE SPECIFICHE ALLERGOLOGICHE',
+    's - F47 - Aglio <0,10 kU/L','Concentrazione','Classe 0',
+    's - G1 - Graminacea','Concentrazione <0,20 kU/L','Classe 0',
+    's - F1 - Albume','Concentrazione','Classe'].join('\n');
+  assert.equal(c.getLongReportKind(target),'IGE_SPECIFICHE');
+  assert.equal(c.reportReallyContainsLongReportKind(source,'IGE_SPECIFICHE'),true);
+  const report=c.buildSynlabSpecificIgeReport(source);
+  assert.match(report,/F47 - Aglio: <0,10 kU\/L/);
+  assert.match(report,/G1 - Graminacea: <0,20 kU\/L/);
+  assert.match(report,/F1 - Albume: risultato non indicato nel testo/);
+});
+
+test('LH and ACTH source names share their Eumed concepts', () => {
+  const c=load(['normalizeExamName','detectSpecimen','getExamConcept']);
+  assert.equal(c.getExamConcept('s - ORMONE LUTEINIZZANTE (LH)'),c.getExamConcept('LUTEOTROPINA (LH) [S]'));
+  assert.equal(c.getExamConcept('p - ORMONE ADRENOCORTICOTROPO (ACTH)'),c.getExamConcept('CORTICOTROPINA (ACTH) MATTINO [P]'));
+});
+
 test('tabular chemistry keeps serum phosphate and timed urine assays distinct', () => {
   const c = resolverContext();
   load(['detectKnownLabLayout'], {reportContainsLongReportCluster:()=>false}, c);

@@ -3,7 +3,7 @@
 
   // ============================================================
   // SEGRETARIO MMG
-  // Versione 0.16.45
+  // Versione 0.16.46
   //
   // - Estrazione con Qwen 3.5 4B locale
   // - Comunicazione diretta Ollama via service worker Chrome
@@ -573,6 +573,9 @@
       return "FSH";
     }
 
+    if (/\bLH\b/.test(n) || n.includes("LUTEOTROPINA") || n.includes("ORMONE LUTEINIZZANTE")) return "LH";
+    if (/\bACTH\b/.test(n) || n.includes("ADRENOCORTICOTROPO") || n.includes("CORTICOTROPINA")) return "ACTH";
+
     if (n.includes("FERRITINA")) {
       return "FERRITIN";
     }
@@ -700,6 +703,8 @@
   function getLongReportKind(text) {
     const n = normalizeExamName(text);
 
+    if (n.includes("IGE SPECIFICHE") && n.includes("ALLERGOLOGICHE")) return "IGE_SPECIFICHE";
+
     if (
       (
         /\bPSA\b/.test(n) ||
@@ -791,6 +796,7 @@
       EMOCROMO: "Emocromo",
       URINE: "Esame urine",
       PROTIDOGRAMMA: "Protidogramma",
+      IGE_SPECIFICHE: "IgE specifiche allergologiche",
       TIPIZZAZIONE_LINFOCITARIA: "Tipizzazione linfocitaria",
       TIPIZZAZIONE_MONOCLONALE: "Tipizzazione componenti monoclonali",
       BENCE_JONES: "Proteinuria di Bence-Jones",
@@ -6575,6 +6581,11 @@ ${numberedReportText}
   function reportReallyContainsLongReportKind(reportText, kind) {
     const n = normalizeExamName(reportText);
 
+    if (kind === "IGE_SPECIFICHE") {
+      return n.includes("DOSAGGIO IGE SPECIFICHE ALLERGOLOGICHE") &&
+        /\bS\s*-\s*[A-Z]\d+\s*-/i.test(reportText);
+    }
+
     if (kind === "EMOCROMO") {
       return (
         n.includes("EMOCROM") ||
@@ -6739,6 +6750,9 @@ ${numberedReportText}
   function isLongReportComponent(text, detectedKinds) {
     const n = normalizeExamName(text);
     const specimen = detectSpecimen(text);
+
+    if (detectedKinds.has("IGE_SPECIFICHE") &&
+        /(?:^|\s)(?:S\s+)?[A-Z]\d+\s+[A-Z]/.test(n)) return true;
 
     // HbA1c contiene la parola "EMOGLOBINA", ma NON è una componente
     // dell'emocromo. Senza questa esclusione veniva assorbita nel
@@ -7719,6 +7733,8 @@ ${sourceText}
   // v0.9.0 - parser deterministici per i tre laboratori principali.
   function detectKnownLabLayout(reportText) {
     const n = normalizeExamName(reportText);
+    const datedLines = String(reportText || "").split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+    if (datedLines.length >= 3 && datedLines.filter(line => /^\d{1,2}\/\d{1,2}\/\d{4}\s+/.test(line)).length >= datedLines.length * 0.7) return "DATED_RESULT_LIST";
     if (n.includes("CERBA HEALTHCARE") && n.includes("CHIMICA CLINICA") &&
         n.includes("VALORI DI RIFERIMENTO")) return "CERBA_HEALTHCARE";
     if (n.includes("SYNLAB DATA MEDICA") || (n.includes("WWW SYNLAB IT") && n.includes("DATA REFERTO"))) return "SYNLAB_DATA_MEDICA";
@@ -7991,6 +8007,7 @@ ${sourceText}
       if(n.includes("EMOCROMOCITOMETRICO")||n.includes("EMOCROMO")) kinds.push("EMOCROMO");
       if(n.includes("ESAME URINE COMPLETO")) kinds.push("URINE");
       if(n.includes("PROTIDOGRAMMA")||(n.includes("ELETTROFORESI")&&n.includes("PROTEIN"))) kinds.push("PROTIDOGRAMMA");
+      if(reportReallyContainsLongReportKind(reportText,"IGE_SPECIFICHE")) kinds.push("IGE_SPECIFICHE");
     }
     if(layout==="AOU_PADOVA"){
       if(n.includes("PROFILO EMATOLOGICO")) kinds.push("EMOCROMO");
@@ -8113,6 +8130,45 @@ ${sourceText}
       .join("\n")
       .trim();
   }
+  function buildSynlabSpecificIgeReport(reportText) {
+    const lines = String(reportText || "").replace(/\r/g, "").split("\n");
+    const start = lines.findIndex(line => /DOSAGGIO\s+IgE\s+SPECIFICHE\s+ALLERGOLOGICHE/i.test(line));
+    if (start < 0) return "";
+
+    const rows = [];
+    const missing = [];
+    const heading = /^\s*s\s*-\s*([A-Z]\d+)\s*-\s*(.+?)\s*$/i;
+    const concentration = /([<>≤≥]?\s*\d+(?:[.,]\d+)?)\s*kU\s*\/\s*L\b/i;
+    const comparator = /[<>≤≥]\s*\d+(?:[.,]\d+)?/;
+    for (let i = start + 1; i < lines.length; i++) {
+      const match = lines[i].match(heading);
+      if (!match) continue;
+      const block = [];
+      for (const line of lines.slice(i, i + 12)) {
+        if (block.length && heading.test(line)) break;
+        block.push(line);
+      }
+      const name = match[2].replace(/\s+/g, " ").trim();
+      let value = name.match(concentration)?.[1]?.replace(/\s+/g, "") || "";
+      const label = name.replace(concentration, "").replace(/\s+kU\s*\/\s*L\b/i, "")
+        .replace(/\s+0\s*$/, "").trim();
+      if (!value) {
+        for (const line of block.slice(1)) {
+          if (!/^\s*Concentrazione\b/i.test(line)) continue;
+          value = line.match(concentration)?.[1]?.replace(/\s+/g, "") || "";
+          if (value) break;
+        }
+      }
+      if (!value) value = block.join("\n").match(comparator)?.[0]?.replace(/\s+/g, "") || "";
+      if (value) rows.push(`${match[1].toUpperCase()} - ${label}: ${value} kU/L`);
+      else missing.push(`${match[1].toUpperCase()} - ${label}: risultato non indicato nel testo`);
+    }
+
+    if (rows.length < 2) return "";
+    if (missing.length) rows.push("Risultati non indicati nel testo estratto:", ...missing);
+    return rows.join("\n");
+  }
+
   function buildSynlabLongReport(reportText,kind){const lines=cleanReportLines(reportText);if(kind==="EMOCROMO"){const section=sliceKnownSection(lines,line=>/ESAME EMOCROMOCITOMETRICO|EMOCROMO COMPLETO/i.test(line),line=>/^(?:SI|P|S|U|B)\s*-\s*/i.test(line)&&!/EMOCROM/i.test(line));return cleanupKnownLongReportLines(section).join("\n").trim();}if(kind==="URINE"){const section=sliceKnownSection(lines,line=>/^(?:U\s*-\s*)?ESAME URINE COMPLETO/i.test(line),line=>/^\(\*\)\s*=/.test(line)||/^\[SIGNIT_/i.test(line)||/^Firmato digitalmente/i.test(line));return cleanupKnownLongReportLines(section).join("\n").trim();}if(kind==="PROTIDOGRAMMA"){const section=sliceKnownSection(lines,line=>/PROTIDOGRAMMA/i.test(line)||(/ELETTROFORESI/i.test(line)&&/PROTEIN/i.test(line)),line=>/^(?:P|S|U)\s*-\s*/i.test(line));return cleanupKnownLongReportLines(section).join("\n").trim();}return "";}
 
   function buildUlss6LongReport(reportText,kind){
@@ -8187,6 +8243,7 @@ ${sourceText}
   function extractKnownLongReportText(layout,kind,reportText){
     if (layout === "INLINE_CBC_CHEMISTRY" && kind === "EMOCROMO") return extractExplicitCbcSection(reportText);
     if(kind==="PSA_REFLEX")return buildPsaReflexLongReport(reportText);
+    if(kind==="IGE_SPECIFICHE" && layout==="SYNLAB_DATA_MEDICA")return buildSynlabSpecificIgeReport(reportText);
     if(layout==="SYNLAB_DATA_MEDICA")return buildSynlabLongReport(reportText,kind);
     if(layout==="AOU_PADOVA"){
       if(kind==="EMOCROMO")return buildAouCbcLongReport(reportText);
@@ -8200,7 +8257,7 @@ ${sourceText}
     if(layout==="ULSS6_SCHIAVONIA")return buildUlss6LongReport(reportText,kind);
     return "";
   }
-  function getKnownLayoutDisplayName(layout){if(layout==="INLINE_CBC_CHEMISTRY")return "Tabella emocromo / chimica clinica";if(layout==="CERBA_HEALTHCARE")return "Cerba HealthCare";if(layout==="SYNLAB_DATA_MEDICA")return "SYNLAB / Data Medica";if(layout==="AOU_PADOVA")return "AOU Padova";if(layout==="ULSS6_SCHIAVONIA")return "ULSS 6 / Schiavonia";return "";}
+  function getKnownLayoutDisplayName(layout){if(layout==="DATED_RESULT_LIST")return "Elenco risultati con date";if(layout==="INLINE_CBC_CHEMISTRY")return "Tabella emocromo / chimica clinica";if(layout==="CERBA_HEALTHCARE")return "Cerba HealthCare";if(layout==="SYNLAB_DATA_MEDICA")return "SYNLAB / Data Medica";if(layout==="AOU_PADOVA")return "AOU Padova";if(layout==="ULSS6_SCHIAVONIA")return "ULSS 6 / Schiavonia";return "";}
 
   function sourceSupportScoreForResult(item, reportText) {
     const report = normalizeExamName(reportText);
@@ -8599,6 +8656,8 @@ ${sourceText}
 
     const map = {
       TSH:["TSH","TIREOTROPINA"],
+      LH:["LH","LUTEOTROPINA","ORMONE LUTEINIZZANTE"],
+      ACTH:["ACTH","CORTICOTROPINA","ADRENOCORTICOTROPO"],
       FT4:["FT4","TIROXINA"],
       FT3:["FT3","TRIIODOTIRONINA"],
       CREATININE:["CREATININA"],
@@ -9019,6 +9078,32 @@ ${sourceText}
     return {results,long_reports,uncertain,dateCandidates,batchesRun};
   }
 
+  function extractDatedResultList(reportText) {
+    const lines = String(reportText || "").replace(/\r/g, "").split("\n").map(x => x.trim()).filter(Boolean);
+    const dated = lines.filter(line => /^\d{1,2}\/\d{1,2}\/\d{4}\s+/.test(line));
+    if (dated.length < 3 || dated.length < lines.length * 0.7) return [];
+
+    const units = "mmol/mol|mmol/l|mUI/ml|pmol/l|mg/dl|mg/g|UI/L|g/dl|kU/L|%";
+    const re = new RegExp(`^(\\d{1,2})\\/(\\d{1,2})\\/(\\d{4})\\s+(.+?)\\s+(${units})\\s+([<>≤≥]?\\s*[+-]?\\d+(?:[.,]\\d+)?)$`, "i");
+    const results = [];
+    for (const line of dated) {
+      const m = line.match(re);
+      if (!m) continue;
+      const date = `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+      if (!normalizeDateValue(date)) continue;
+      const rawLabel = m[4].trim();
+      const exam = rawLabel
+        .replace(/^Emoglob\.?\s*Glicata/i, "Emoglobina Glicata")
+        .replace(/^SGOT\b/i, "GOT")
+        .replace(/^Ac\.?\s*Urico\b/i, "Acido Urico");
+      if (!getExamConcept(exam)) continue;
+      results.push({exam, raw_label: exam, value: m[6].replace(/\s+/g, ""), unit: m[5],
+        evidence: line, ref_min: "", ref_max: "", ref_unit: "",
+        reportDate: date, _deterministic: true, _layout: "DATED_RESULT_LIST"});
+    }
+    return results;
+  }
+
   async function extractFromReport(reportText, progressCallback = null, options = {}) {
     const deterministicOnly=!!options.deterministicOnly;
     const availableExams=getAvailableExams();
@@ -9055,6 +9140,7 @@ ${sourceText}
     // v0.12.7: se il testo proviene dal PaddleOCR layout-aware, prova anche
     // la lettura deterministica delle colonne nome/valore/unità/range.
     rawResults.push(...extractPaddleTabularResults(reportText));
+    rawResults.push(...extractDatedResultList(reportText));
 
     for(const kind of knownLongReportKinds(knownLayout,reportText)){
       rawLongReports.push({kind,exam:""});
@@ -9217,6 +9303,10 @@ ${sourceText}
     const reportContainsHbA1c = isHbA1cLabel(reportText);
 
     if (reportContainsHbA1c) {
+      const fallbackHbA1c = extractHbA1cFallback(reportText);
+      if (fallbackHbA1c && !rawResults.some(item =>
+        item._layout === "DATED_RESULT_LIST" && isHbA1cLabel(item.exam)
+      )) {
       for (let i = rawResults.length - 1; i >= 0; i--) {
         const originalText = `${rawResults[i]?.exam || ""} ${rawResults[i]?.raw_label || ""}`;
         const cleanedText = cleanModelLabLabel(originalText);
@@ -9231,8 +9321,8 @@ ${sourceText}
         }
       }
 
-      const fallbackHbA1c = extractHbA1cFallback(reportText);
-      if (fallbackHbA1c) rawResults.push(fallbackHbA1c);
+      rawResults.push(fallbackHbA1c);
+      }
     }
 
     let reportDateInfo;
@@ -9718,7 +9808,7 @@ ${sourceText}
             ? `${comparatorOriginal}${unit ? " " + unit : ""}`
             : "",
 
-        reportDate: reportDateInfo.date
+        reportDate: item.reportDate || reportDateInfo.date
       });
     }
 
@@ -9862,7 +9952,7 @@ ${sourceText}
           comparatorSource.comparatorOriginalWithUnit;
       }
 
-      best.reportDate = reportDateInfo.date;
+      best.reportDate = best.reportDate || reportDateInfo.date;
       results.push(best);
     }
 
@@ -17503,7 +17593,8 @@ button:disabled {
         residualTargets.push(exam);
       } else if (
         gate.reason === "no_text_anchor" &&
-        unclaimedEvidence.count > 0
+        unclaimedEvidence.count > 0 &&
+        knownLayout !== "DATED_RESULT_LIST"
       ) {
         // v0.15.15: se il parser ha lasciato righe di laboratorio reali non
         // consumate, IA può tentare un'associazione SEMANTICA anche se il

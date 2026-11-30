@@ -1,4 +1,5 @@
-Segretario MMG 0.16.45
+Segretario MMG 0.16.46
 
-- I quesiti sui FANS considerano anche il metotrexato registrato come continuativo e una precedente prescrizione di ketoprofene. Le verifiche con fonte sono subito disponibili, anche se Ollama non risponde.
-- I quesiti di associazione considerano anche le altre terapie continuative coperte dal repertorio. Il pannello distingue le risposte IA non valide dai problemi di esecuzione.
+- Lettura diretta degli elenchi di risultati con data, unità e valore; ogni risultato mantiene la propria data e le doppie unità vengono confrontate.
+- Le IgE specifiche SYNLAB vengono riportate nel campo testuale con i valori leggibili e l'indicazione degli allergeni senza risultato nel testo estratto.
+- I sinonimi LH/luteotropina e ACTH/adrenocorticotropo vengono riconciliati con le prestazioni Eumed, eliminando avvisi duplicati.
