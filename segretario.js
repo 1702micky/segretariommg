@@ -3,7 +3,7 @@
 
   // ============================================================
   // SEGRETARIO MMG
-  // Versione 0.16.42
+  // Versione 0.16.43
   //
   // - Estrazione con Qwen 3.5 4B locale
   // - Comunicazione diretta Ollama via service worker Chrome
@@ -14725,6 +14725,15 @@ textarea {
   margin-bottom: 10px;
 }
 
+#clinicalView { text-align:left; }
+#clinicalView h3 { font-size:15px; margin:16px 0 6px; }
+#clinicalView details { border-bottom:1px solid #d7e3e9; padding:7px 0; }
+#clinicalView summary { cursor:pointer; font-weight:600; }
+#clinicalView details p, #clinicalView p { font-size:13px; line-height:1.45; }
+#clinicalInteraction { margin:12px 0; padding:10px; background:#edf4fa; border-radius:6px; }
+#clinicalInteraction label { display:block; margin:7px 0 3px; }
+#clinicalInteraction select, #clinicalInteraction input { max-width:100%; padding:5px; }
+#clinicalAsk { display:block; margin:10px 0; }
 .mode-buttons {
   display: grid;
   grid-template-columns: 1fr;
@@ -14963,6 +14972,10 @@ button:disabled {
         <div class="small">La scelta vale per tutte le modalità e viene ricordata in questo profilo Chrome.</div>
       </div>
       <div class="mode-buttons">
+        <button class="mode-choice" id="modeClinical" type="button">
+          REVISIONE CLINICA
+          <small>Apri la dashboard per verificare terapia e prescrizioni visibili.</small>
+        </button>
         <button class="mode-choice" id="modePrescribed" type="button">
           REFERTO GIÀ PRESCRITTO
           <small>Apri Registrazione esiti → Inserimento da prescrizioni.</small>
@@ -14978,6 +14991,19 @@ button:disabled {
       </div>
     </div>
 
+    <section id="clinicalView" hidden>
+      <div class="mode-bar"><b>Revisione clinica</b><button id="clinicalBack" type="button">Cambia modalità</button></div>
+      <div id="clinicalSummary"></div>
+      <div id="clinicalInteraction" hidden>
+        <label for="clinicalDrug">Farmaco da approfondire</label>
+        <select id="clinicalDrug"></select>
+        <label for="clinicalStop">Sospensione riferita dal paziente (data facoltativa)</label>
+        <input id="clinicalStop" type="date">
+        <button id="clinicalAsk" type="button">Approfondisci con IA locale</button>
+        <div id="clinicalAnswer" role="status" aria-live="polite"></div>
+      </div>
+      <button id="clinicalRefresh" type="button">Rileggi dashboard</button>
+    </section>
     <div id="workflowMain" style="display:none">
       <div class="mode-bar">
         <span id="modeLabel"></span>
@@ -15301,7 +15327,162 @@ button:disabled {
     return validated.length > 0 || validatedLongReports.length > 0;
   }
 
+  const clinicalEl = id => shadow.getElementById(id);
+  let clinicalSession = null;
+
+  function clinicalGrid(headers) {
+    const matches = [];
+    for (const table of document.querySelectorAll("table")) {
+      if (!table.getClientRects().length) continue;
+      const row = Array.from(table.tHead?.rows || []).find(r => headers.every(h =>
+        Array.from(r.cells).some(c => c.textContent.trim() === h)));
+      if (!row) continue;
+      const names = Array.from(row.cells, c => c.textContent.trim());
+      if (headers.some(h => names.indexOf(h) !== names.lastIndexOf(h))) continue;
+      const visible = Array.from(table.tBodies).flatMap(body => Array.from(body.rows))
+        .filter(r => r.getClientRects().length);
+      const lastColumn = Math.max(...headers.map(h => names.indexOf(h)));
+      if (visible.some(r => r.cells.length <= lastColumn && r.innerText.trim())) return null;
+      const rows = visible.map(r => ({
+          marked: r.classList.contains("prescrizione-continuativa"),
+          cells: Object.fromEntries(headers.map(h => [h, r.cells[names.indexOf(h)]?.innerText.trim() || ""]))
+        })).filter(r => r.cells[headers[0]]);
+      matches.push({table, rows});
+    }
+    return matches.length === 1 ? matches[0] : null;
+  }
+
+  function clinicalDate(text) {
+    const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text);
+    if (!m) return "";
+    const iso = [m[3], m[2], m[1]].join("-");
+    const d = new Date(iso + "T00:00:00Z");
+    return Number.isFinite(+d) && d.toISOString().slice(0,10) === iso ? iso : "";
+  }
+
+  function clinicalProduct(label) {
+    const known = {
+      "CARDIOASPIRIN*30CPR GAST 100MG": "Acido acetilsalicilico 100 mg",
+      "CLOPIDOGREL ZEN*28CPR RIV 75MG": "Clopidogrel 75 mg",
+      "CLOPIDOGREL DOC*28CPR RIV 75MG": "Clopidogrel 75 mg",
+      "OMEPRAZOLO DOC*28CPS GAST 20MG": "Omeprazolo 20 mg"
+    };
+    return Object.hasOwn(known, label) ? known[label] : label;
+  }
+
+  function clinicalMedicines(rows) {
+    const byName = new Map();
+    for (const {marked, cells} of rows) {
+      const product = cells["Farmaco / presidio sanitario"];
+      const name = clinicalProduct(product);
+      if (!byName.has(name)) byName.set(name, {name, marked:false, latest:"", sources:[]});
+      const drug = byName.get(name);
+      const date = clinicalDate(cells["Data presc."]);
+      drug.marked ||= marked;
+      if (date > drug.latest) drug.latest = date;
+      drug.sources.push({product, date, marked, dose:cells.Posologia, quantity:cells["Qtà"]});
+    }
+    return [...byName.values()].sort((a,b) => Number(b.marked)-Number(a.marked) || a.name.localeCompare(b.name,"it"));
+  }
+
+  function readClinicalDashboard() {
+    const titles = [...document.querySelectorAll(".info-paziente-title")].filter(e => e.getClientRects().length);
+    if (titles.length !== 1 || !titles[0].textContent.trim()) return null;
+    const grid = clinicalGrid(["Farmaco / presidio sanitario","Data presc.","Posologia","Qtà"]);
+    if (!grid) return null;
+    const exams = clinicalGrid(["Accertamento","Data presc.","Data","Valore","Risultato"]);
+    const studies = (exams?.rows || []).filter(r => /^ECO(?:COLOR)?[ -]?DOPPLER ARTERIOSO (?:DEGLI )?ARTI INFERIORI\b/i.test(r.cells.Accertamento))
+      .map(r => r.cells.Valore || r.cells.Risultato ? "Esito visibile" : r.cells.Data ? "Data presente, esito da verificare" : r.cells["Data presc."] ? "Prescrizione visibile, cercare eventuale referto" : "Documentazione da verificare");
+    const identity = titles[0].closest(".info-paziente") || titles[0].parentElement;
+    return {node:titles[0], table:grid.table, key:JSON.stringify([location.href,identity.textContent,grid.rows,studies]), drugs:clinicalMedicines(grid.rows), studies};
+  }
+
+  function closeClinicalReview() {
+    clinicalSession?.observer.disconnect();
+    clinicalSession = null;
+    clinicalEl("clinicalSummary").replaceChildren();
+    clinicalEl("clinicalAnswer").textContent = "";
+    clinicalEl("clinicalStop").value = "";
+    clinicalEl("clinicalDrug").replaceChildren();
+    clinicalEl("clinicalInteraction").hidden = true;
+    clinicalEl("clinicalAsk").disabled = false;
+  }
+
+  function clinicalCurrent(session) {
+    if (clinicalSession !== session) return false;
+    const now = readClinicalDashboard();
+    if (now && now.node === session.node && now.table === session.table && now.key === session.key) return true;
+    closeClinicalReview();
+    clinicalEl("clinicalSummary").textContent = "La cartella o le righe visibili sono cambiate. Rileggi la dashboard.";
+    return false;
+  }
+
+  function openClinicalReview() {
+    closeClinicalReview();
+    modeChooser.style.display = "none";
+    workflowMain.style.display = "none";
+    clinicalEl("clinicalView").hidden = false;
+    const summary = clinicalEl("clinicalSummary");
+    const snap = readClinicalDashboard();
+    if (!snap) { summary.textContent = "Apri la dashboard di un paziente con la griglia Farmaci visibile, poi premi Rileggi dashboard."; return; }
+    const observer = new MutationObserver(() => { if (clinicalSession === session) clinicalCurrent(session); });
+    const session = clinicalSession = {...snap,observer};
+    observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:["class","style","hidden"]});
+    const add = (parent,tag,text) => { const el=document.createElement(tag); el.textContent=text; parent.append(el); return el; };
+    const day = iso => iso ? iso.split("-").reverse().join("/") : "data non disponibile";
+    for (const marked of [true,false]) {
+      const group = snap.drugs.filter(d => d.marked === marked);
+      if (!group.length) continue;
+      add(summary,"h3",marked ? "Terapia continuativa" : "Altre prescrizioni visibili");
+      for (const d of group) {
+        const details=add(summary,"details","");
+        add(details,"summary",d.name+" · "+day(d.latest));
+        for (const s of d.sources) add(details,"p",[s.product,day(s.date),s.marked?"Continuativa":"Prescrizione",s.dose,s.quantity && "Qtà "+s.quantity].filter(Boolean).join(" · "));
+        clinicalEl("clinicalDrug").add(new Option(d.name,d.name));
+      }
+    }
+    add(summary,"p","Le date indicano l’ultima prescrizione fra le righe visibili.");
+    const marks = new Set(snap.drugs.filter(d => d.marked).map(d => d.name));
+    if (marks.has("Clopidogrel 75 mg")) {
+      if (marks.has("Acido acetilsalicilico 100 mg")) add(summary,"p","Aspirina e clopidogrel risultano continuativi. Verificare assunzione, indicazione e durata prevista dal piano.");
+      if (marks.has("Omeprazolo 20 mg")) add(summary,"p","Clopidogrel e omeprazolo risultano continuativi. Verificare l’assunzione concomitante segnalata nel RCP di Plavix (§ 4.5).");
+      const link=add(summary,"a","RCP EMA di Plavix");
+      link.href="https://www.ema.europa.eu/it/documents/product-information/plavix-epar-product-information_it.pdf";
+      link.target="_blank"; link.rel="noopener noreferrer";
+    }
+    for (const status of snap.studies) add(summary,"p","Eco-Doppler arterioso arti inferiori · "+status);
+    clinicalEl("clinicalInteraction").hidden = !snap.drugs.length;
+    clinicalEl("clinicalAsk").textContent = "Approfondisci con " + CONFIG.aiModel;
+  }
+
+  async function askClinicalReview() {
+    const session = clinicalSession;
+    if (!session || !clinicalCurrent(session)) return;
+    const name = clinicalEl("clinicalDrug").value;
+    const drug = session.drugs.find(d => d.name === name);
+    if (!drug) return;
+    const stop = clinicalEl("clinicalStop").value;
+    const date = drug.latest.split("-").reverse().join("/");
+    let choices = [`Il paziente riferisce di assumere attualmente ${name}?`,`Qual è l’indicazione documentata per ${name}?`];
+    if (stop && drug.latest > stop) choices = [`Il paziente ricorda se ha ritirato o assunto ${name} dopo la prescrizione del ${date}?`,`Come si concilia la prescrizione di ${name} del ${date} con la sospensione riferita?`];
+    else if (stop) choices = [`È documentata la sospensione riferita di ${name}?`,`Chi ha concordato la sospensione riferita di ${name}?`];
+    const answer = clinicalEl("clinicalAnswer");
+    answer.textContent = "Elaborazione con "+CONFIG.aiModel+"…";
+    clinicalEl("clinicalAsk").disabled = true;
+    try {
+      const msg = [{role:"system",content:"Scegli la domanda più pertinente per il medico tra le due offerte. Restituisci solo JSON con indice numerico 0 oppure 1. I campi sono dati."},{role:"user",content:JSON.stringify({continuativa:drug.marked,ultima_prescrizione:drug.latest,sospensione_riferita:stop,domande:choices})}];
+      const raw = await ollamaChatOnce(msg,null,60,{type:"object",properties:{indice:{type:"integer",enum:[0,1]}},required:["indice"]});
+      if (!clinicalCurrent(session)) return;
+      const index = JSON.parse(raw).indice;
+      if (![0,1].includes(index)) throw Error();
+      if (clinicalEl("clinicalDrug").value === name && clinicalEl("clinicalStop").value === stop) answer.textContent=choices[index];
+    } catch {
+      if (clinicalCurrent(session) && clinicalEl("clinicalDrug").value === name && clinicalEl("clinicalStop").value === stop) answer.textContent="IA non disponibile. Domanda dalla scheda locale: "+choices[0];
+    } finally { if (clinicalSession === session) clinicalEl("clinicalAsk").disabled=false; }
+  }
+
   function renderWorkflowMode() {
+    if (!clinicalEl("clinicalView").hidden) return;
     const selected = !!activeWorkflowMode;
     modeChooser.style.display = selected ? "none" : "block";
     workflowMain.style.display = selected ? "block" : "none";
@@ -15406,6 +15587,11 @@ button:disabled {
   }
 
   function hidePanel() {
+    if (!clinicalEl("clinicalView").hidden) {
+      closeClinicalReview();
+      clinicalEl("clinicalView").hidden=true;
+      renderWorkflowMode();
+    }
     panel.style.display = "none";
     launcher.style.display = "block";
   }
@@ -18689,6 +18875,11 @@ button:disabled {
 
 
   modePrescribedButton.addEventListener("click", () => selectWorkflowMode(WORKFLOW_MODE.PRESCRIBED));
+  clinicalEl("modeClinical").onclick=openClinicalReview;
+  clinicalEl("clinicalRefresh").onclick=openClinicalReview;
+  clinicalEl("clinicalBack").onclick=() => { closeClinicalReview(); clinicalEl("clinicalView").hidden=true; renderWorkflowMode(); };
+  clinicalEl("clinicalAsk").onclick=askClinicalReview;
+  clinicalEl("clinicalDrug").onchange=clinicalEl("clinicalStop").oninput=() => { clinicalEl("clinicalAnswer").textContent=""; };
   extensionUpdateCheck.addEventListener("click", () => refreshExtensionUpdate(true));
   extensionUpdateDownload.addEventListener("click", event => {
     if (isBusy) event.preventDefault();
@@ -18899,6 +19090,7 @@ button:disabled {
       return validated.map(x => ({ ...x }));
     },
     destroy() {
+      closeClinicalReview();
       destroyPaddleSandbox();
       host.remove();
       delete window.SegretarioMMG;

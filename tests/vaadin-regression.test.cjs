@@ -19,6 +19,32 @@ function load(names, globals = {}, existingContext = null) {
   return context;
 }
 const item = () => ({ catalogCode: '90.56.3_2', exam: 'ANTIGENE CARCINOEMBRIONARIO CEA' });
+test('clinical review retains marked medicines, source rows and latest visible date', () => {
+  const c = load(['clinicalDate','clinicalProduct','clinicalMedicines']);
+  const row = (product, date, marked) => ({marked,cells:{'Farmaco / presidio sanitario':product,'Data presc.':date}});
+  const drugs=c.clinicalMedicines([
+    row('CLOPIDOGREL DOC*28CPR RIV 75MG','01/01/2025',true),
+    row('CLOPIDOGREL ZEN*28CPR RIV 75MG','12/02/2025',false),
+    row('CARDIOASPIRIN*30CPR GAST 100MG','31/02/2025',true),
+    row('PRODOTTO FITTIZIO','01/12/2025',false)]);
+  assert.equal(drugs.length,3);
+  const clop=drugs.find(d=>d.name==='Clopidogrel 75 mg');
+  assert.equal(clop.marked,true);
+  assert.equal(clop.latest,'2025-02-12');
+  assert.equal(clop.sources.length,2);
+  assert.equal(drugs.find(d=>d.name.startsWith('Acido')).latest,'');
+  assert.equal(drugs.at(-1).marked,false);
+});
+test('clinical review discards a pending answer after a chart switch', () => {
+  const session={key:'A',node:{},table:{}};
+  const status={};
+  let cleared=false;
+  const c=load(['clinicalCurrent'],{clinicalSession:session,readClinicalDashboard:()=>({...session,key:'B'}),
+    closeClinicalReview:()=>{cleared=true;},clinicalEl:()=>status});
+  assert.equal(c.clinicalCurrent(session),false);
+  assert.equal(cleared,true);
+  assert.match(status.textContent,/Rileggi/);
+});
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
 const headers = [{textContent:'Accertamento',cellIndex:0,getAttribute:()=>null}, {textContent:'Data presc.',cellIndex:1,getAttribute:()=>null}, {textContent:'Data esito',cellIndex:2,getAttribute:()=>null}];
 const row = (text, index = '1', prescriptionDate = today(), resultDate = '') => ({ textContent: text, getAttribute: () => index,
