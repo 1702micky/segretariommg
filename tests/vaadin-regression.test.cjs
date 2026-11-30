@@ -20,7 +20,7 @@ function load(names, globals = {}, existingContext = null) {
 }
 const item = () => ({ catalogCode: '90.56.3_2', exam: 'ANTIGENE CARCINOEMBRIONARIO CEA' });
 test('approfondimento Bactrim usa una scheda pertinente e lascia condizionali le interazioni', () => {
-  const c=load(['clinicalEvidence','readClinicalExplanation']);
+  const c=load(['clinicalNsaidReview','clinicalEvidence','readClinicalExplanation']);
   const drug={name:'BACTRIM*16CPR 160MG+800MG',latest:'2025-02-12',marked:false,sources:[{product:'BACTRIM*16CPR 160MG+800MG'}]};
   const facts=c.clinicalEvidence(drug,[drug],'2025-01-15');
   assert.ok(facts.some(f=>f.url && f.text.includes('potassiemia')));
@@ -31,6 +31,21 @@ test('approfondimento Bactrim usa una scheda pertinente e lascia condizionali le
   assert.equal(parse('Prescrizione successiva alla sospensione riferita.',['F1','F2']).fonti.length,2);
   const other={...drug,sources:[{product:'Prodotto sintetico'}],name:'Prodotto sintetico'};
   assert.ok(c.clinicalEvidence(other,[other],'').every(f=>!f.url));
+});
+test('quesito FANS valuta le altre terapie e distingue una prescrizione storica', () => {
+  const c=load(['clinicalNsaidReview','clinicalEvidence']);
+  const med=(name,marked)=>({name,marked,latest:'',sources:[{product:name}]});
+  const chosen=med('Prodotto sintetico',true);
+  const mtx=med('REUMAFLEX*15MG 0,30ML SC 4SIR',true);
+  const old=med('OKI*OS GRAT 30BUST BIPAR 80MG',false);
+  const all=[chosen,mtx,old];
+  const question='Posso associare un FANS per pochi giorni?';
+  const facts=c.clinicalEvidence(chosen,all,'',question);
+  assert.ok(facts.some(f=>f.url && f.text.includes('eliminazione renale')));
+  assert.ok(facts.some(f=>f.text.includes('altre prescrizioni') && f.text.includes('al bisogno')));
+  assert.equal(c.clinicalNsaidReview('Data della prescrizione?',all).length,0);
+  assert.equal(c.clinicalNsaidReview(question,[chosen,{...mtx,marked:false},old]).length,0);
+  assert.equal(c.clinicalNsaidReview('Posso associare ibuprofene?',all).length,3);
 });
 test('clinical review retains marked medicines, source rows and latest visible date', () => {
   const c = load(['clinicalDate','clinicalProduct','clinicalMedicines']);

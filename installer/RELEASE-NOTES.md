@@ -1,4 +1,4 @@
-Segretario MMG 0.16.44
+Segretario MMG 0.16.45
 
-- Approfondisci risponde a un quesito libero o propone una revisione motivata del farmaco. Include dati visibili e fonti locali, con scheda per Bactrim compresse 160/800.
-- Conserva il contesto dell’ultimo scambio sul farmaco selezionato e scarta risposte obsolete. Ollama resta locale con think: false.
+- I quesiti sui FANS considerano anche il metotrexato registrato come continuativo e una precedente prescrizione di ketoprofene. Le verifiche con fonte sono subito disponibili, anche se Ollama non risponde.
+- I quesiti di associazione considerano anche le altre terapie continuative coperte dal repertorio. Il pannello distingue le risposte IA non valide dai problemi di esecuzione.

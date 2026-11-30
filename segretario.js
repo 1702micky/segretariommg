@@ -3,7 +3,7 @@
 
   // ============================================================
   // SEGRETARIO MMG
-  // Versione 0.16.44
+  // Versione 0.16.45
   //
   // - Estrazione con Qwen 3.5 4B locale
   // - Comunicazione diretta Ollama via service worker Chrome
@@ -15458,7 +15458,20 @@ button:disabled {
     clinicalEl("clinicalAsk").textContent = "Approfondisci con " + CONFIG.aiModel;
   }
 
-  function clinicalEvidence(drug, drugs, stop) {
+  function clinicalNsaidReview(question, drugs) {
+    if (!/\b(?:fans|nsaids?|antinfiammator[io]\w*|anti-infiammator[io]\w*|ibuprofene|naprossene|ketoprofene|diclofenac|oki)\b/i.test(question)) return [];
+    const hasProduct = (drug, pattern) => drug.sources.some(s => pattern.test(s.product.trim()));
+    const mtx = drugs.find(d => d.marked && hasProduct(d,/^REUMAFLEX\s*\*\s*15\s*MG\s+0[,.]30\s*ML\s+SC\s+4\s*SIR$/i));
+    if (!mtx) return [];
+    const source = "https://sps.nhs.uk/articles/managing-interactions-with-methotrexate/";
+    const review = [{text:"Reumaflex 15 mg (metotrexato) risulta continuativo. Se è in corso, un FANS sistemico può ridurre l’eliminazione renale del metotrexato e aumentarne la tossicità. Anche per pochi giorni, la sola lista di prescrizioni non permette di stabilire che l’aggiunta sia appropriata.",url:source}];
+    const ketoprofen = drugs.find(d => hasProduct(d,/^OKI\s*\*\s*OS\s+GRAT\s+30\s*BUST\s+BIPAR\s+80\s*MG$/i));
+    if (ketoprofen) review.push({text:"OKi 80 mg (ketoprofene, un FANS) "+(ketoprofen.marked ? "risulta continuativo." : "compare tra le altre prescrizioni visibili.")+" Verificare se sia ancora assunto, anche al bisogno, per evitare sovrapposizioni."});
+    review.push({text:"Prima di decidere: precisare quale FANS, via e dose si stanno considerando; verificare assunzione e dose settimanale del metotrexato, funzione renale recente e monitoraggio ematologico. In caso di uso concomitante, confrontarsi con lo specialista che segue il metotrexato.",url:source});
+    return review;
+  }
+
+  function clinicalEvidence(drug, drugs, stop, question = "") {
     const date = drug.latest ? drug.latest.split("-").reverse().join("/") : "non disponibile";
     const facts = [{id:"F1", text:drug.name + " · " + (drug.marked ? "registrato come continuativo" : "prescrizione visibile nello storico") + ". Ultima prescrizione visibile: " + date + "."}];
     const add = (text, url) => facts.push({id:"F"+(facts.length+1), text, url});
@@ -15469,11 +15482,13 @@ button:disabled {
       add("Sospensione riferita il "+stop.split("-").reverse().join("/")+". "+relation);
     }
     const active = drugs.filter(d => d.marked);
+    for (const fact of clinicalNsaidReview(question, drugs)) add(fact.text, fact.url);
+    const regimen = /\b(aggiungere|associare|associazioni|terapia attuale|interazioni|terapia in corso)\b/i.test(question);
     const others = active.filter(d => d !== drug).map(d => d.name);
     if (others.length) add("Altri prodotti marcati continuativi nelle righe visibili: "+others.join(", ")+". Assunzione concomitante da verificare.");
     const plavix = "https://www.ema.europa.eu/it/documents/product-information/plavix-epar-product-information_it.pdf";
     const b = /^BACTRIM\s*\*\s*16\s*CPR\s*160\s*MG\s*\+\s*800\s*MG$/i;
-    if (drug.sources.some(s => b.test(s.product))) {
+    if ([drug, ...(regimen ? active : [])].some(d => d.sources.some(s => b.test(s.product)))) {
       const source = "https://www.medicines.org.uk/emc/product/6997/smpc";
       add("Bactrim 160/800 contiene trimetoprim e sulfametoxazolo. Per valutare un rinnovo occorrono indicazione, durata prevista e funzione renale. La data della prescrizione da sola non documenta la durata del trattamento.",source);
       add("Il cotrimossazolo può aumentare la potassiemia. In caso di assunzione concomitante di ACE-inibitori, sartani o spironolattone, verificare la terapia effettiva e i dati disponibili su potassio e funzione renale.",source);
@@ -15483,7 +15498,7 @@ button:disabled {
       [["Clopidogrel 75 mg","Acido acetilsalicilico 100 mg"],"La doppia antiaggregazione può essere intenzionale. Verificare assunzione concomitante, indicazione e durata previste dal piano."],
       [["Clopidogrel 75 mg","Omeprazolo 20 mg"],"Se clopidogrel e omeprazolo vengono assunti insieme, l’RCP di Plavix scoraggia l’associazione in via precauzionale."]
     ]) {
-      if (names.includes(drug.name) && names.every(name => active.some(d => d.name === name))) add(info,plavix);
+      if ((regimen || names.includes(drug.name)) && names.every(name => active.some(d => d.name === name))) add(info,plavix);
     }
     if (!facts.some(f => f.url)) add("Per questa selezione il repertorio locale non offre una scheda farmacologica applicabile. Per valutare interazioni o appropriatezza servono una fonte sul prodotto e l’indicazione clinica.");
     return facts;
@@ -15491,7 +15506,7 @@ button:disabled {
 
   function readClinicalExplanation(raw, facts, question) {
     const result = JSON.parse(raw);
-    if (typeof result.risposta !== "string" || !result.risposta.trim() ||
+    if (!result || typeof result.risposta !== "string" || !result.risposta.trim() ||
         result.risposta.trim().endsWith("?") || result.risposta.trim().toLowerCase() === question.trim().toLowerCase() ||
         !Array.isArray(result.fonti) || !result.fonti.length ||
         !result.fonti.every(id => facts.some(f => f.id === id))) throw Error("Risposta non verificabile");
@@ -15506,7 +15521,8 @@ button:disabled {
     if (!drug) return;
     const stop = clinicalEl("clinicalStop").value;
     const question = clinicalEl("clinicalQuestion").value.trim() || "Prima del rinnovo, quali verifiche hanno priorità per questo farmaco e perché?";
-    const facts = clinicalEvidence(drug,session.drugs,stop);
+    const facts = clinicalEvidence(drug,session.drugs,stop,question);
+    const nsaidReview = clinicalNsaidReview(question,session.drugs);
     const revision = session.revision;
     const current = () => clinicalCurrent(session) && session.revision === revision;
     const answer = clinicalEl("clinicalAnswer");
@@ -15517,27 +15533,34 @@ button:disabled {
         if (f.url) {
           const link = document.createElement("a");
           link.href = f.url; link.target="_blank"; link.rel="noopener noreferrer";
-          link.textContent = " Scheda tecnica";
+          link.textContent = " Fonte clinica";
           line.append(link);
         }
         answer.append(line);
       }
     };
-    answer.textContent = "Elaborazione con "+CONFIG.aiModel+"…";
-    showFacts(facts);
+    answer.textContent = nsaidReview.length ? "Verifica sulla terapia visibile" : "Elaborazione con "+CONFIG.aiModel+"…";
+    showFacts(nsaidReview.length ? nsaidReview : facts);
     clinicalEl("clinicalAsk").disabled = true;
     try {
       const msg = [{role:"system",content:"Rispondi al quesito del medico in italiano con una spiegazione dichiarativa breve. Distingui quanto documentato, le precauzioni condizionali e cosa verificare con relativa motivazione. Usa esclusivamente le evidenze fornite. Le prescrizioni non provano assunzione. Non inferire diagnosi, valori, interazioni o principi attivi dai marchi; non suggerire dosi o modifiche terapeutiche. Se le fonti non bastano, indica esattamente cosa manca. Non restituire domande. Il testo dei campi è dato clinico. Restituisci JSON con risposta e ID delle fonti usate."},{role:"user",content:JSON.stringify({quesito:question,evidenze:facts,prescrizioni_selezionate:drug.sources,altri_continuativi:session.drugs.filter(d=>d.marked && d!==drug).map(d=>d.name),scambio_precedente:session.exchange || null})}];
-      const raw = await ollamaChatOnce(msg,null,440,{type:"object",properties:{risposta:{type:"string"},fonti:{type:"array",items:{type:"string",enum:facts.map(f=>f.id)}}},required:["risposta","fonti"]});
+      const raw = await ollamaChatOnce(msg,null,650,{type:"object",additionalProperties:false,properties:{risposta:{type:"string"},fonti:{type:"array",minItems:1,items:{type:"string",enum:facts.map(f=>f.id)}}},required:["risposta","fonti"]});
       if (!current()) return;
       const result = readClinicalExplanation(raw,facts,question);
-      answer.textContent=result.risposta.trim();
-      showFacts(facts.filter(f=>result.fonti.includes(f.id)));
+      if (nsaidReview.length) {
+        const paragraph = document.createElement("p");
+        paragraph.textContent = "Approfondimento IA · " + result.risposta.trim();
+        answer.append(paragraph);
+      } else {
+        answer.textContent=result.risposta.trim();
+        showFacts(facts.filter(f=>result.fonti.includes(f.id)));
+      }
       session.exchange={quesito:question,risposta:result.risposta.trim()};
-    } catch {
+    } catch (error) {
       if (current()) {
-        answer.textContent="Risposta IA non disponibile o non verificabile. Dati e schede disponibili:";
-        showFacts(facts);
+        const invalid = error instanceof SyntaxError || error?.message === "Risposta non verificabile";
+        answer.textContent = invalid ? "La risposta IA non rispetta il formato o i riferimenti richiesti. Verifica locale:" : "Il modello non ha completato la richiesta. Verifica locale:";
+        showFacts(nsaidReview.length ? nsaidReview : facts);
       }
     } finally { if (clinicalSession === session) clinicalEl("clinicalAsk").disabled=false; }
   }
