@@ -19,6 +19,19 @@ function load(names, globals = {}, existingContext = null) {
   return context;
 }
 const item = () => ({ catalogCode: '90.56.3_2', exam: 'ANTIGENE CARCINOEMBRIONARIO CEA' });
+test('approfondimento Bactrim usa una scheda pertinente e lascia condizionali le interazioni', () => {
+  const c=load(['clinicalEvidence','readClinicalExplanation']);
+  const drug={name:'BACTRIM*16CPR 160MG+800MG',latest:'2025-02-12',marked:false,sources:[{product:'BACTRIM*16CPR 160MG+800MG'}]};
+  const facts=c.clinicalEvidence(drug,[drug],'2025-01-15');
+  assert.ok(facts.some(f=>f.url && f.text.includes('potassiemia')));
+  assert.ok(facts.some(f=>f.text.includes('successiva')));
+  const parse=(risposta,fonti)=>c.readClinicalExplanation(JSON.stringify({risposta,fonti}),facts,'Cosa verificare?');
+  assert.throws(()=>parse('Cosa verificare?',['F1']));
+  assert.throws(()=>parse('Risposta dichiarativa.',['inventata']));
+  assert.equal(parse('Prescrizione successiva alla sospensione riferita.',['F1','F2']).fonti.length,2);
+  const other={...drug,sources:[{product:'Prodotto sintetico'}],name:'Prodotto sintetico'};
+  assert.ok(c.clinicalEvidence(other,[other],'').every(f=>!f.url));
+});
 test('clinical review retains marked medicines, source rows and latest visible date', () => {
   const c = load(['clinicalDate','clinicalProduct','clinicalMedicines']);
   const row = (product, date, marked) => ({marked,cells:{'Farmaco / presidio sanitario':product,'Data presc.':date}});
