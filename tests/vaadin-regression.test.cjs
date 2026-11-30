@@ -1759,3 +1759,41 @@ test('griglia Patologia/Intervento riconosce righe visibili senza dedurre lo sta
   const c = load(['clinicalSections'],{document:{querySelectorAll:q=>q==='table'?[table]:[]}});
   assert.deepEqual(Array.from(c.clinicalSections()),['Patologia/Intervento · Intervento sintetico · 01/01/2020']);
 });
+
+test('cambio cartella durante Gemma scarta sia una risposta tardiva sia un errore tardivo', async () => {
+  for (const fail of [false, true]) {
+    const original = {key:'A', node:{}, table:{}, drugs:[], sections:['Problemi · A'], examRows:[]};
+    const controls = {clinicalQuestion:{value:'Riassumi'}, clinicalAnswer:{}, clinicalAsk:{}};
+    let settle;
+    const c = load(['clinicalCurrent','clinicalNsaidReview','clinicalEvidence','clinicalDashboardFacts',
+      'clinicalQuestionScope','clinicalRelevantFacts','readClinicalExplanation'],{
+      clinicalSession:original, readClinicalDashboard:()=>original, clinicalEl:key=>controls[key],
+      CONFIG:{aiModel:'modello sintetico'}, ollamaChatOnce:()=>new Promise((resolve,reject)=>{
+        settle = () => fail ? reject(Error('errore tardivo')) : resolve(JSON.stringify({risposta:'Cartella A',fonti:['F1']}));
+      })
+    });
+    vm.runInContext(source.match(/^  async function askClinicalReview\([\s\S]*?^  }/m)[0],c);
+    const pending = c.askClinicalReview();
+    assert.equal(typeof settle,'function');
+    c.clinicalSession = {key:'B'};
+    controls.clinicalAnswer.textContent='Risposta corrente per B';
+    settle();
+    await pending;
+    assert.equal(controls.clinicalAnswer.textContent,'Risposta corrente per B');
+    assert.equal(c.clinicalSession.exchange,undefined);
+    assert.equal(original.exchange,undefined);
+  }
+});
+
+test('la selezione conserva misure di altre sezioni nelle domande composte', () => {
+  const c = load(['clinicalRelevantFacts']);
+  const exams = ['Creatinina','LDL','Emoglobina','PCR','Ferritina'];
+  const measures = ['peso','frequenza cardiaca','altezza','saturazione','temperatura','circonferenza vita'];
+  for (const [i,exam] of exams.entries()) for (const [j,measure] of measures.entries()) {
+    const facts = [{id:'F1',text:'Accertamento: '+exam+' · Valore: '+(i+1)},
+      {id:'F2',text:'Dati fisiologici · '+measure+' · Valore: '+(j+50)},
+      {id:'F3',text:'Patologia/Intervento · Voce sintetica'}];
+    assert.deepEqual(Array.from(c.clinicalRelevantFacts(facts,'Quali valori di '+exam+' e '+measure+' risultano?',[]),f=>f.id),['F1','F2','F3']);
+    assert.deepEqual(Array.from(c.clinicalRelevantFacts(facts,'Quale valore di '+exam+' e a quale data?',[]),f=>f.id),['F1']);
+  }
+});

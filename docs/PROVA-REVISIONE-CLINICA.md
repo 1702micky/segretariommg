@@ -93,3 +93,15 @@ Aiuti un medico italiano. Il codice ha già scelto l'obiettivo di questo turno e
 ```
 
 Nei quattro turni sintetici Gemma ha selezionato una delle due domande ammesse e ha restituito gli identificativi corretti in 4/4 risposte. Dopo il primo caricamento, le tre risposte hanno richiesto da 6,5 a 8,9 secondi. Questa prova misura la scelta fra formulazioni già disponibili. Il confronto con il prompt completo misura invece l’interpretazione di un insieme di fatti. Per la prima versione si può usare il prompt completo su richiesta del medico e costruire direttamente le domande cronologiche dal confronto delle date.
+
+## Prova sintetica della revisione 0.16.53
+
+Sono stati usati Gemma 4 26B-A4B Q4_K_M locale, temperatura zero, `think: false`, il prompt della revisione e lo schema di risposta dell’estensione. Le prove iniziano dai dati strutturati della dashboard. La lettura del DOM e l’utilità durante una visita richiedono verifiche distinte.
+
+Set di sviluppo: quattro varianti di Omnic (sola prescrizione, beneficio riferito, sintomo riferito, sospensione riferita prima di una prescrizione), creatinina seriale con una prescrizione senza esito, creatinina più peso, rivalutazione con pressione e funzione renale. Per ogni scenario sono state specificate in anticipo le righe decisive e le informazioni attese. Sulla 0.16.52 sono state eseguite due inferenze per scenario, alternando l’ordine fra contesto completo e selezione dell’estensione. Dopo il tuning i sette casi sono stati ripetuti con la selezione definitiva.
+
+La 0.16.52 ha inviato 14 su 15 elementi decisivi con la selezione e 15 su 15 con il contesto completo. Su creatinina e peso la selezione escludeva la misura del peso. La risposta diceva che mancava in 14,6 s. Con la correzione sono arrivati entrambi i dati (22,0 s), per un totale di 15 su 15. Il controllo automatico della selezione copre inoltre 30 combinazioni sintetiche di esame e misura con due quesiti ciascuna. Il test di cambio cartella scarta una risposta o un errore tardivo.
+
+I tre scenari riservati riguardavano LDL e frequenza cardiaca, albuminuria con unità diverse e beneficio urinario con capogiri esplicitamente negati. Le sei risposte finali hanno recuperato i dati attesi. In questi esempi il contesto selezionato coincideva con quello completo. Caricamento e cache incidono sui tempi. Le 27 inferenze complessive costituiscono un confronto esplorativo su una macchina.
+
+La correttezza dei dati riportati non garantisce quella delle conclusioni. Nel quesito integrato il modello ha richiesto nuovi valori pressori e renali come necessari senza una fonte che stabilisse quel requisito. Una risposta sull’albuminuria ha aggiunto una spiegazione sul calcolo del rapporto non contenuta nelle righe fornite. L’utilità per il medico e l’appropriatezza delle verifiche suggerite restano da valutare da parte di MMG.
