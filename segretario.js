@@ -3,7 +3,7 @@
 
   // ============================================================
   // SEGRETARIO MMG
-  // Versione 0.16.46
+  // Versione 0.16.47
   //
   // - Estrazione con Qwen 3.5 4B locale
   // - Comunicazione diretta Ollama via service worker Chrome
@@ -4683,7 +4683,9 @@
                 "PROTIDOGRAMMA",
                 "TIPIZZAZIONE_LINFOCITARIA",
                 "TIPIZZAZIONE_MONOCLONALE",
-                "BENCE_JONES"
+                "BENCE_JONES",
+                "PSA_REFLEX",
+                "IGE_SPECIFICHE"
               ]
             },
             { type: "string" },
@@ -5129,6 +5131,9 @@ I seguenti gruppi NON devono essere scomposti in risultati singoli:
   delle componenti monoclonali, con eventuale commento qualitativo.
 - BENCE_JONES: ricerca della proteinuria di Bence-Jones e relativo esito
   qualitativo/commento (incluse catene leggere monoclonali urinarie).
+- PSA_REFLEX: PSA totale e libero, con rapporto solo se presente nel testo.
+- IGE_SPECIFICHE: allergeni e risultati delle IgE specifiche; non attribuire
+  un valore agli allergeni per cui il risultato non è leggibile.
 
 Per un referto lungo usa UNA sola voce l per gruppo presente nel blocco.
 Il testo ricevuto è numerato [L1], [L2], ...; line_start/line_end devono indicare
@@ -5137,6 +5142,8 @@ NON duplicare i suoi componenti in r.
 
 RISULTATI SINGOLI:
 - soltanto risultato corrente numerico semplice;
+- raw_label deve copiare il nome esatto che compare nel testo sorgente;
+- il laboratorio puo scrivere nome-valore-unita oppure nome-unita-valore: non scambiare valore e unita;
 - non confondere risultato con range, data, età o valore storico;
 - ref_min/ref_max per intervallo bilaterale chiaro; per un unico limite <x o >x compila solo max o min, lasciando vuoto l altro estremo;
 - per fasce multiple o range condizionali lascia min/max vuoti;
@@ -5397,7 +5404,9 @@ ${numberedReportText}
       const position = lines[start].toLocaleLowerCase().indexOf(label.toLocaleLowerCase());
       if (position < 0) continue;
       const tail = quote.slice(position + label.length).replace(/^\s*[:=]?\s*/, '');
-      const measurement = tail.match(/^\s*(?:[↑↓]\s*)?([<>≤≥]?\s*[+-]?\d+(?:[.,]\d+)?)\s*\*?\s*([^\s]+)\s*([\s\S]*)$/);
+      const valueFirst = tail.match(/^\s*(?:[↑↓]\s*)?([<>≤≥]?\s*[+-]?\d+(?:[.,]\d+)?)\s*\*?\s*([^\s]+)\s*([\s\S]*)$/);
+      const unitFirst = tail.match(/^\s*([A-Za-zµμ%][^\s]*)\s+([<>≤≥]?\s*[+-]?\d+(?:[.,]\d+)?)\s*([\s\S]*)$/);
+      const measurement = valueFirst || (unitFirst && [unitFirst[0], unitFirst[2], unitFirst[1], unitFirst[3]]);
       if (!measurement) continue;
       const canonical = value => String(value || '').replace(/\s/g, '').replace(',', '.').replace('≤','<=').replace('≥','>=');
       if (canonical(measurement[1]) !== canonical(item.value) || normalizeUnit(measurement[2]) !== normalizeUnit(item.unit)) continue;
@@ -9058,6 +9067,39 @@ ${sourceText}
     return resolved;
   }
 
+  async function extractUnknownLayoutSourceFirst(reportText, targetExams, progressCallback = null) {
+    const chunks = splitReportText(reportText, 3000).filter(Boolean);
+    const results = [], long_reports = [], uncertain = [], dateCandidates = [];
+    for (let i = 0; i < chunks.length; i++) {
+      progressCallback?.({phase:"target_ai_start",current:i+1,total:chunks.length,
+        targets:targetExams,resolverMode:"source_first"});
+      const parsed = await extractReportChunk(
+        chunks[i], targetExams, i + 1, chunks.length,
+        info => progressCallback?.({phase:"target_ai_stream",targets:targetExams,
+          chars:info?.chars||0,resolverMode:"source_first"})
+      );
+      for (const item of parsed.results || []) {
+        const verified = validateAiMeasurementEvidence(item, chunks[i]);
+        if (verified) {
+          results.push({...verified, exam:item.exam, _sourceFirstVerified:true});
+        } else if (normalizeExamName(chunks[i]).includes(normalizeExamName(item.raw_label || "")) && item.raw_label) {
+          uncertain.push({text:item.raw_label,
+            reason:"Valore, unita o riga sorgente IA non verificabili insieme."});
+        }
+      }
+      for (const item of parsed.long_reports || []) {
+        const kind = String(item.kind || "");
+        if (kind && reportReallyContainsLongReportKind(chunks[i],kind) &&
+            String(item.text || "").trim() && chunks[i].includes(String(item.text).trim())) {
+          long_reports.push(item);
+        }
+      }
+      uncertain.push(...(parsed.uncertain || []));
+      if (parsed.report_date) dateCandidates.push({date:parsed.report_date,evidence:parsed.report_date_evidence});
+    }
+    return {results,long_reports,uncertain,dateCandidates,batchesRun:chunks.length};
+  }
+
   async function extractGridFirstResiduals(reportText, targetExams, progressCallback=null) {
     const results=[], long_reports=[], uncertain=[], dateCandidates=[];
     const candidates=(targetExams||[]).filter(Boolean);
@@ -9251,7 +9293,13 @@ ${sourceText}
       });
 
       const ai =
-        await (overrideTargets
+        await (options.sourceFirstUnknownLayout && !knownLayout
+          ? extractUnknownLayoutSourceFirst(
+              aiSourceText,
+              aiTargets,
+              progressCallback
+            )
+          : overrideTargets
           ? extractGridFirstResidualsBound(
               aiSourceText,
               aiTargets,
@@ -9455,6 +9503,10 @@ ${sourceText}
         reportContainsLongReportCluster(reportText, kind)
       ) {
         text = genericLongReportSlice(reportText, kind);
+      }
+
+      if (!text && options.sourceFirstUnknownLayout && !knownLayout) {
+        text = mergeLongReportTexts(items);
       }
 
       if (!text && fastMode) {
@@ -17608,7 +17660,9 @@ button:disabled {
     }
 
     const residualText =
-      residualTargets.length
+      residualTargets.length && !knownLayout
+        ? String(reportText || "").trim()
+        : residualTargets.length
         ? buildResidualAiText(
             reportText,
             parserExtraction,
@@ -17698,6 +17752,8 @@ button:disabled {
               plan.residualTargets,
             aiReportTextOverride:
               plan.residualText,
+            sourceFirstUnknownLayout:
+              !plan.parserExtraction?.labLayout,
             skipLongReportAiKinds:
               plan.strongLongKinds
           }
@@ -18795,10 +18851,12 @@ button:disabled {
       ].map(item => item.exam));
       const unwrittenLongReports = (merged.longReports || [])
         .filter(item => !writtenLongExams.has(item.exam));
+      const noVerifiedResults = !merged.results?.length && !merged.longReports?.length;
 
       resultsBox.innerHTML =
         `<div class="summary">
-          <b>INSERIMENTO AUTOMATICO completato</b><br>
+          <b>${noVerifiedResults ? "ANALISI TERMINATA · nessun risultato verificato" : "INSERIMENTO AUTOMATICO completato"}</b><br>
+          ${noVerifiedResults ? "Nessun valore è stato compilato automaticamente. Controlla il referto originale e gli esami da inserire manualmente.<br>" : ""}
           Accertamenti indicizzati in Eumed: ${gridScan.count}<br>
           Esami da compilare in Eumed: ${targetExams.length}<br>
           <details><summary>Dettagli dell’analisi</summary>

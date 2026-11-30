@@ -1572,6 +1572,47 @@ test('P1 evidence supports numeric continuations, decimal commas and one-sided l
  assert.equal(result.value,'14.5');assert.equal(result.ref_max,'40');
  assert.equal(c.validateAiMeasurementEvidence({raw_label:'AST',value:'14',unit:'U/L'},'AST\nALT 14 U/L'),null);
 });
+test('unknown-layout evidence accepts unit-before-value only on the cited source row',()=>{
+ const c=evidenceContext();
+ const source='Analita sintetico mg/dL 42\nAltro analita mg/dL 91';
+ const item={raw_label:'Analita sintetico',value:'42',unit:'mg/dL',line_start:1,line_end:1};
+ const valid=c.validateAiMeasurementEvidence(item,source);
+ assert.equal(valid?.value,'42');
+ assert.equal(valid?._sourceEvidence.quote,'Analita sintetico mg/dL 42');
+ assert.equal(c.validateAiMeasurementEvidence({...item,value:'91'},source),null);
+ assert.equal(c.validateAiMeasurementEvidence({...item,line_start:2,line_end:2},source),null);
+});
+test('unknown-layout source-first reading verifies AI rows before target resolution',async()=>{
+ const c=evidenceContext();
+ c.extractReportChunk=async(text)=>({results:[
+     {exam:'Target sintetico',raw_label:'Analita sintetico',value:'42',unit:'mg/dL'},
+     {exam:'Altro target',raw_label:'Altro analita',value:'42',unit:'mg/dL'}
+   ],long_reports:[],uncertain:[],report_date:'',report_date_evidence:''});
+ c.reportReallyContainsLongReportKind=()=>false;
+ load(['splitReportText','extractUnknownLayoutSourceFirst'],{},c);
+ const source='Analita sintetico mg/dL 42\nAltro analita 91 mg/dL';
+ const result=await c.extractUnknownLayoutSourceFirst(source,['Target sintetico']);
+ assert.equal(result.batchesRun,1);
+ assert.equal(result.results.length,1);
+ assert.equal(result.results[0].exam,'Target sintetico');
+ assert.equal(result.results[0]._sourceFirstVerified,true);
+ assert.equal(result.uncertain.length,1);
+});
+test('unknown layouts send the complete source to source-first analysis',async()=>{
+ const c=load(['prepareResidualQwenPlan'],{
+   extractFromReport:async()=>({labLayout:'',results:[],longReports:[]}),
+   collectStrongResolvedTargets:()=>new Set(),
+   detectKnownLabLayout:()=>'',
+   getUnclaimedAiEvidence:()=>({count:0}),
+   shouldSendResidualTargetToQwen:()=>({send:true}),
+   buildResidualAiText:()=>{throw Error('unknown layout must not trim the source');},
+   getLongReportKind:()=>''
+ });
+ const source='Intestazione non standard\nAnalita sintetico mg/dL 42';
+ const plan=await c.prepareResidualQwenPlan(source,['Target sintetico']);
+ assert.equal(plan.residualText,source);
+ assert.deepEqual(Array.from(plan.residualTargets),['Target sintetico']);
+});
 test('AI evidence accepts a verified 24-hour unit and a flag before the value',()=>{
  const c=evidenceContext();
  const source='Fosfato Inorganico Urinario 24h\t1,0\tg/24h\t0,4 - 1,3\nCalcio Urinario 24h\t↑\t330\tmg/24h\t100 - 300';

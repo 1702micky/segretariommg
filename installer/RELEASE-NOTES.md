@@ -1,5 +1,5 @@
-Segretario MMG 0.16.46
+Segretario MMG 0.16.47
 
-- Lettura diretta degli elenchi di risultati con data, unità e valore; ogni risultato mantiene la propria data e le doppie unità vengono confrontate.
-- Le IgE specifiche SYNLAB vengono riportate nel campo testuale con i valori leggibili e l'indicazione degli allergeni senza risultato nel testo estratto.
-- I sinonimi LH/luteotropina e ACTH/adrenocorticotropo vengono riconciliati con le prestazioni Eumed, eliminando avvisi duplicati.
+- Per referti senza formato riconosciuto, l’IA locale legge il testo completo in blocchi e propone esami a partire dalle etichette originali.
+- Prima di associare un risultato a Eumed, il programma verifica sul testo sorgente nome, valore e unità, anche quando l’unità precede il valore.
+- Se nessun risultato supera la verifica, il riepilogo segnala chiaramente che nessun valore è stato compilato.
