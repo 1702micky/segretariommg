@@ -1707,3 +1707,33 @@ test('P1 date citations may retain a verified synthetic line prefix but never po
  assert.ok(x);assert.equal(x._rangeRejected,false,tail);assert.equal(x.ref_min,min);assert.equal(x.ref_max,max);
  }
  });
+
+test('dashboard collega righe di terapia ed esiti, anche senza farmaco selezionato', () => {
+  const c = load(['clinicalNsaidReview','clinicalEvidence','clinicalDashboardFacts']);
+  const row = {Accertamento:'Esame sintetico', Data:'', Valore:'', Risultato:''};
+  const drug = {name:'OMNIC*20CPS 0,4MG RM', marked:true, latest:'2025-02-12', sources:[]};
+  drug.sources.push({product:drug.name, date:drug.latest, marked:true});
+  const session = {drugs:[drug], examRows:[row], sections:["Problemi: sintetico", "Pressione: 120/80 mmHg"]};
+  const facts = c.clinicalDashboardFacts(session, 'Si può deprescrivere questo farmaco?');
+  assert.ok(facts.some(f => f.url && f.text.includes('capogiri')));
+  assert.ok(facts.some(f => f.text.includes('beneficio riferito')));
+  assert.ok(facts.every(f => !f.text.includes('non offre una scheda')));
+  const broad = c.clinicalDashboardFacts(session, 'Quali esiti sono disponibili?');
+  assert.ok(broad.some(f => f.text.includes(drug.name)));
+  assert.ok(broad.some(f => f.text.includes('Nessun esito')));
+  assert.ok(broad.some(f => f.text.includes('120/80 mmHg')));
+  const examOnly = c.clinicalDashboardFacts({drugs:[], examRows:[{...row, Valore:'12'}], sections:[]}, 'Quale valore?');
+  assert.match(examOnly[0].text,/Valore: 12/);
+  assert.equal(new Set(facts.map(f => f.id)).size, facts.length);
+});
+
+test('sezioni cliniche leggono solo i pannelli riconosciuti e visibili', () => {
+  const section = (label, value, visible = true) => {
+    const body = {innerText:value, matches:()=>false, querySelector:()=>null, getClientRects:()=>[1]};
+    return {textContent:label, childElementCount:0, nextElementSibling:body, closest:()=>null, getClientRects:()=>visible ? [1] : []};
+  };
+  const labels = [section('Problemi attivi','Problema sintetico'), section('Dati fisiologici','Peso 75 kg'),
+    section('Dati fisiologici','Pressione precedente',false), section('Anagrafica','Dato escluso')];
+  const c = load(['clinicalSections'], {document:{querySelectorAll:q=>q === 'table' ? [] : labels}});
+  assert.deepEqual(Array.from(c.clinicalSections()), ['Problemi attivi · Problema sintetico','Dati fisiologici · Peso 75 kg']);
+});

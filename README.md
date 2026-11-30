@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/1702micky/segretariommg/releases/download/v0.16.50/SegretarioMMG-Setup-0.16.50.exe"><strong>↓ Scarica per Windows</strong></a>
+  <a href="https://github.com/1702micky/segretariommg/releases/download/v0.16.51/SegretarioMMG-Setup-0.16.51.exe"><strong>↓ Scarica per Windows</strong></a>
   &nbsp; · &nbsp;
   <a href="#inizia-in-quattro-passaggi">Come si installa</a>
   &nbsp; · &nbsp;
@@ -17,11 +17,11 @@
 
 <p align="center">Windows 64 bit · Google Chrome · IA sul tuo computer</p>
 
-> **Versione pilota 0.16.50.** Prima dell’uso abituale, prova il programma e controlla i risultati in Eumed. Il programma di installazione non è ancora firmato digitalmente.
+> **Versione pilota 0.16.51.** Prima dell’uso abituale, prova il programma e controlla i risultati in Eumed. Il programma di installazione non è ancora firmato digitalmente.
 
 ## Cosa puoi fare
 
-Apri la dashboard del paziente e scegli **Revisione clinica**. Espandi un farmaco per vedere le prescrizioni visibili. Seleziona il farmaco ed eventualmente la data di sospensione riferita, quindi usa **Approfondisci** per ottenere una risposta motivata al tuo quesito dal modello locale selezionato. Il pannello confronta le date e chiede di rileggere la dashboard quando cambia il contesto. Le segnalazioni del pilota riguardano le confezioni riconosciute di aspirina, clopidogrel, omeprazolo e Bactrim 160/800. Per i quesiti sui FANS il pannello verifica anche la presenza di Reumaflex 15 mg nella terapia continuativa e di OKi 80 mg nelle righe visibili.
+Apri la dashboard del paziente e scegli **Revisione clinica**. Scrivi la domanda in linguaggio naturale. Il modello locale riceve le prescrizioni, i problemi, i dati fisiologici e gli accertamenti riconosciuti nelle sezioni visibili. Puoi chiedere di confrontare valori nel tempo o di rivalutare un farmaco indicando il nome. Le risposte rimandano alle righe utilizzate. Quando cambia la cartella o uno dei dati letti, il pannello richiede una nuova lettura.
 
 | Se vuoi… | Scegli questa modalità |
 |---|---|
@@ -58,7 +58,7 @@ Sono riconosciuti anche i referti con **ES. EMOCROMOCITOMETRICO** in italiano e 
 
 ### 1 · Scarica e avvia il setup
 
-[**Scarica Segretario MMG per Windows**](https://github.com/1702micky/segretariommg/releases/download/v0.16.50/SegretarioMMG-Setup-0.16.50.exe)
+[**Scarica Segretario MMG per Windows**](https://github.com/1702micky/segretariommg/releases/download/v0.16.51/SegretarioMMG-Setup-0.16.51.exe)
 
 Salva i lavori aperti in Chrome e chiudi gli eventuali lavori IA in corso. Il primo avviso del setup spiega che **premendo OK Chrome verrà chiuso automaticamente**, anche in background, per il tuo account: i dati non salvati potrebbero andare persi. Annullando, Chrome resta aperto. Non riaprirlo fino al messaggio finale. I download possono richiedere anche un'ora o più. Avvia il file e autorizza la richiesta di Windows. Usa lo stesso account amministratore con cui lavori in Chrome.
 
@@ -142,7 +142,7 @@ Alla riapertura Chrome carica la versione aggiornata. Non devi scaricare manualm
 
 La nuova finestra di aggiornamento mostra **versione attuale → nuova versione**, download in **MB**, barra percentuale, MB residui, velocità e tempo stimato. Seguono controllo dei file, backup e installazione. Alla fine resta aperta fino a INVIO, anche se non ci sono aggiornamenti o si verifica un errore.
 
-**Hai già una versione precedente?** Per aggiornare anche il programma di aggiornamento e il collegamento desktop, esegui il nuovo setup una volta. Puoi scegliere di non scaricare un modello IA. Per usare soltanto la nuova console manuale, scarica il [pacchetto Aggiorna](https://github.com/1702micky/segretariommg/releases/download/v0.16.50/SegretarioMMG-Aggiorna-0.16.50.zip), estrailo in una cartella e avvia **Aggiorna-Segretario.bat** dopo aver chiuso Chrome. Il pacchetto manuale non sostituisce il vecchio controllo automatico.
+**Hai già una versione precedente?** Per aggiornare anche il programma di aggiornamento e il collegamento desktop, esegui il nuovo setup una volta. Puoi scegliere di non scaricare un modello IA. Per usare soltanto la nuova console manuale, scarica il [pacchetto Aggiorna](https://github.com/1702micky/segretariommg/releases/download/v0.16.51/SegretarioMMG-Aggiorna-0.16.51.zip), estrailo in una cartella e avvia **Aggiorna-Segretario.bat** dopo aver chiuso Chrome. Il pacchetto manuale non sostituisce il vecchio controllo automatico.
 
 L’aggiornamento automatico riguarda l’estensione. Modelli IA, Ollama e programma di installazione hanno una gestione separata.
 
