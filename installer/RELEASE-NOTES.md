@@ -1,5 +1,7 @@
-Segretario MMG 0.16.49
+Segretario MMG 0.16.50
 
-- Documento specialistico: lettura locale da PDF, foto o testo, bozza di diario e indicazioni con riferimenti al documento, ricerca nel catalogo ICD-9.
-- Consensi RM e mezzo di contrasto: proposta dei dati visibili in Eumed, verifica dei campi e download di una copia compilata dei moduli PDF editabili.
-- Documento specialistico: separazione delle richieste al medico dalle frasi sugli esami gia eseguiti.
+- Documento specialistico: corretto il caricamento dell’anteprima. Le evidenze sono ricostruite dalle righe numerate del documento e l’OCR con IA usa istruzioni per le lettere specialistiche.
+- Le righe rivolte esplicitamente al paziente o al curante che il modello non ha ripreso sono mostrate per la verifica a fianco della bozza.
+- Revisione clinica: risposte più concise. Per le domande sulle sole date, il programma confronta direttamente la prescrizione visibile con la sospensione riferita.
+- Le domande sulle interazioni in assenza di schede applicabili mostrano direttamente il limite del repertorio locale.
+- Verificati in Chrome, con dati sintetici, precompilazione, salvataggio dei consensi PDF e controlli sul cambio cartella.

@@ -63,6 +63,20 @@ test('clinical review retains marked medicines, source rows and latest visible d
   assert.equal(drugs.find(d=>d.name.startsWith('Acido')).latest,'');
   assert.equal(drugs.at(-1).marked,false);
 });
+test('clinical review compares the current reported stop with the visible prescription date', () => {
+  const c = load(['clinicalNsaidReview', 'clinicalEvidence', 'clinicalChronologyOnly']);
+  const drug = { name: 'Prodotto sintetico', marked: true, latest: '2026-10-12', sources: [] };
+  const laterPrescription = c.clinicalEvidence(drug, [drug], '2026-10-04')[1].text;
+  assert.match(laterPrescription, /04\/10\/2026.*12\/10\/2026.*successiva/);
+  const earlierPrescription = c.clinicalEvidence(drug, [drug], '2026-10-17')[1].text;
+  assert.match(earlierPrescription, /17\/10\/2026.*12\/10\/2026.*precede/);
+  assert.doesNotMatch(earlierPrescription, /04\/10\/2026/);
+  assert.match(c.clinicalEvidence(drug, [drug], '2026-10-12')[1].text, /coincide/);
+  assert.equal(c.clinicalChronologyOnly('Cosa cambia nel confronto delle date?'), true);
+  assert.equal(c.clinicalChronologyOnly('Dopo la sospensione riferita, cosa verifico e perché?'), true);
+  assert.equal(c.clinicalChronologyOnly('Dopo la sospensione riferita posso riprendere la terapia?'), false);
+  assert.equal(c.clinicalChronologyOnly('Prima del rinnovo quali verifiche hanno priorità?'), false);
+});
 test('clinical review discards a pending answer after a chart switch', () => {
   const session={key:'A',node:{},table:{}};
   const status={};
