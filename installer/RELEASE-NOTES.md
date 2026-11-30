@@ -1,5 +1,4 @@
-Segretario MMG 0.16.47
+Segretario MMG 0.16.48
 
-- Per referti senza formato riconosciuto, l’IA locale legge il testo completo in blocchi e propone esami a partire dalle etichette originali.
-- Prima di associare un risultato a Eumed, il programma verifica sul testo sorgente nome, valore e unità, anche quando l’unità precede il valore.
-- Se nessun risultato supera la verifica, il riepilogo segnala chiaramente che nessun valore è stato compilato.
+- Documento specialistico: lettura locale da PDF, foto o testo, bozza di diario e indicazioni con riferimenti al documento, ricerca nel catalogo ICD-9.
+- Consensi RM e mezzo di contrasto: proposta dei dati visibili in Eumed, verifica dei campi e download di una copia compilata dei moduli PDF editabili.
