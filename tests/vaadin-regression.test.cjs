@@ -1737,3 +1737,25 @@ test('sezioni cliniche leggono solo i pannelli riconosciuti e visibili', () => {
   const c = load(['clinicalSections'], {document:{querySelectorAll:q=>q === 'table' ? [] : labels}});
   assert.deepEqual(Array.from(c.clinicalSections()), ['Problemi attivi · Problema sintetico','Dati fisiologici · Peso 75 kg']);
 });
+
+test('quesiti dashboard distinguono il prodotto assente dal riferimento ambiguo', () => {
+  const c = load(['clinicalQuestionScope','clinicalRelevantFacts']);
+  const drug = name => ({name,sources:[{product:name}]});
+  const session = {drugs:[drug('Farmaco Alfa'),drug('Omnic*20CPS 0,4MG RM')]};
+  assert.match(c.clinicalQuestionScope(session,'Si può deprescrivere questo farmaco?').reply,/quale farmaco/i);
+  assert.match(c.clinicalQuestionScope(session,'Si può deprescrivere Esempiolo?').reply,/non compare/);
+  assert.equal(c.clinicalQuestionScope(session,'Si può deprescrivere Omnic?').named.length,1);
+  const facts = [{id:'F1',text:'Accertamento: LDL · Valore: 100'}, {id:'F2',text:'Patologia/Intervento · voce sintetica'}, {id:'F3',text:'Accertamento: LDL · Valore: 90'}];
+  assert.deepEqual(Array.from(c.clinicalRelevantFacts(facts,'Quale valore di LDL risulta?',[]),f=>f.id),['F1','F3']);
+  assert.equal(c.clinicalRelevantFacts(facts,'Quali valori di LDL e quali problemi?',[]),facts);
+  assert.equal(c.clinicalRelevantFacts(facts,'Quali valori di pressione arteriosa e LDL?',[]),facts);
+  assert.equal(c.clinicalRelevantFacts(facts,'Quali valori di pressione arteriosa sono documentati?',[])[0].text.includes('non sono state riconosciute'),true);
+});
+
+test('griglia Patologia/Intervento riconosce righe visibili senza dedurre lo stato', () => {
+  const c1 = (innerText,visible=true) => ({innerText,matches:()=>true,getClientRects:()=>visible?[1]:[]});
+  const row = visible => ({getClientRects:()=>visible?[1]:[],cells:[c1(''),c1('B'),c1('Intervento sintetico'),c1('01/01/2020')]});
+  const table = {getClientRects:()=>[1], tHead:{rows:[],querySelectorAll:()=>['Patologia','Intervento'].map(textContent=>({textContent}))}, tBodies:[{rows:[row(true),row(false)]}]};
+  const c = load(['clinicalSections'],{document:{querySelectorAll:q=>q==='table'?[table]:[]}});
+  assert.deepEqual(Array.from(c.clinicalSections()),['Patologia/Intervento · Intervento sintetico · 01/01/2020']);
+});

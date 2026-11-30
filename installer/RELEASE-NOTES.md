@@ -1,4 +1,4 @@
-Segretario MMG 0.16.51
+Segretario MMG 0.16.52
 
-- Un solo campo per domande libere su farmaci, problemi, dati fisiologici e accertamenti visibili, con valori, date e unità quando disponibili.
-- Rivalutazione dei farmaci citati nella domanda con verifiche mirate e scheda di Omnic 0,4 mg capsule a rilascio modificato.
+- La revisione legge anche le righe visibili della griglia Patologia/Intervento e mostra quali sezioni sono state riconosciute.
+- Le domande puntuali possono usare un contesto ridotto. Il pannello chiede direttamente il nome per un riferimento ambiguo e segnala un nome non trovato nelle prescrizioni lette.
