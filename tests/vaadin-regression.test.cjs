@@ -77,6 +77,13 @@ test('clinical review compares the current reported stop with the visible prescr
   assert.equal(c.clinicalChronologyOnly('Dopo la sospensione riferita posso riprendere la terapia?'), false);
   assert.equal(c.clinicalChronologyOnly('Prima del rinnovo quali verifiche hanno priorità?'), false);
 });
+test('clinical review rejects a prescription status restated as proven use', () => {
+  const c = load(['readClinicalExplanation']);
+  const facts = [{ id: 'F1', text: 'Prescrizione sintetica registrata come continuativa' }];
+  const pack = risposta => JSON.stringify({ risposta, fonti: ['F1'] });
+  assert.throws(() => c.readClinicalExplanation(pack('L’assunzione di Esempio risulta continuativa.'), facts, 'Che cosa verificare?'));
+  assert.equal(c.readClinicalExplanation(pack('L’assunzione non risulta documentata.'), facts, 'Che cosa verificare?').fonti[0], 'F1');
+});
 test('clinical review discards a pending answer after a chart switch', () => {
   const session={key:'A',node:{},table:{}};
   const status={};

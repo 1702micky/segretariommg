@@ -116,3 +116,51 @@ test("doctor instructions omit independent historical exam sentences", () => {
   assert.equal(context.visitDoctorInstruction("Creatinina già eseguita."), "");
   assert.equal(context.visitDoctorInstruction("Valutare se ripetere la creatinina già eseguita."), "Valutare se ripetere la creatinina già eseguita.");
 });
+
+test("exam handoff keeps the exact source and excludes a negated repeat and historical tests", () => {
+  const source = [
+    "Per il medico curante: richiedere potassiemia dopo 14 giorni solo se indicato. Non ripetere l’emocromo.",
+    "Creatinina già eseguita.",
+    "Per il medico: prescrivere glicemia e sodio sierico tra 2 mesi.",
+    "Per il paziente: eseguire un controllo a domicilio."
+  ].join("\n");
+  const proposals = context.visitExamCandidates(source);
+  assert.equal(proposals.map(proposal => proposal.raw_label).join("|"), "potassiemia|glicemia|sodio sierico");
+  assert.match(proposals[0].evidence, /14 giorni solo se indicato/);
+  assert.match(proposals[2].evidence, /tra 2 mesi/);
+  const items = proposals.slice(0, 2).map(item => ({ item, match: { catalogCode: "1", exam: "Esame sintetico" } }));
+  const merged = context.transferredVisitExams(items);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].requestedLabels.join("|"), "potassiemia|glicemia");
+  assert.match(merged[0].evidence, /14 giorni.*2 mesi/);
+});
+
+test("explicit addressee lines survive a model omission without promoting historical instructions", () => {
+  const result = { medico: [], paziente: [] };
+  const source = "Anamnesi:\nPer il medico: richiedere emocromo.\nConclusioni:\nPer il medico: non ripetere l’emocromo.\nPer il paziente: portare il diario.";
+  context.includeExplicitVisitInstructions(source, result);
+  assert.equal(result.medico.length, 1);
+  assert.match(result.medico[0].text, /non ripetere/);
+  assert.equal(result.paziente.length, 1);
+});
+
+test("ICD candidates reject negative, suspected, and family-history mentions", () => {
+  assert.equal(context.visitProblemIsAffirmed("asma", "Sospetto di asma da verificare."), false);
+  assert.equal(context.visitProblemIsAffirmed("diabete", "Familiarità per diabete."), false);
+  assert.equal(context.visitProblemIsAffirmed("asma", "Nessun segno di asma."), false);
+  assert.equal(context.visitProblemIsAffirmed("rinite", "Familiarità per asma. Diagnosi: rinite."), true);
+});
+
+test("evidence lookup serves fixed source links without adding search terms to the URL", () => {
+  const sources = context.searchClinicalSources("clopidogrel");
+  assert.equal(sources.length, 1);
+  assert.match(sources[0].url, /^https:\/\/www.ema.europa.eu\//);
+  assert.equal(context.searchClinicalSources("termine sintetico assente").length, 0);
+});
+
+test("flat consent places text in PDF coordinates and rejects placements outside the page", () => {
+  const viewport = { scale: 2, width: 900, height: 1000, convertToPdfPoint: (x, y) => [x / 2, (1000 - y) / 2] };
+  const placed = context.consentPlacement(viewport, 100, 200, 200, "Persona sintetica");
+  assert.equal(placed.rect.join("|"), "50|384|154|400");
+  assert.equal(context.consentPlacement(viewport, 800, 200, 200, "Persona sintetica"), null);
+});
