@@ -382,6 +382,10 @@ test("model and filter count a scheduled exam once and retain the deadline in th
   assert.equal(exams.length, 1);
   assert.equal(exams[0].raw_label, "Esame Alfa");
   assert.equal(exams[0].evidence, "- Ripetere Esame Alfa tra circa 20 giorni.");
+  const optional = "Si raccomanda dosaggio di potassiemia ed eventuale ecografia tiroidea in elezione.";
+  const optionalResults = context.visitExamCandidates(optional, [{ raw_label: "eventuale ecografia tiroidea in elezione", evidence: optional }]);
+  assert.equal(optionalResults.map(item => item.raw_label).join("|"), "potassiemia|ecografia tiroidea");
+  assert.equal(optionalResults[1].evidence, optional);
 });
 
 test("ICD candidates reject negative, suspected, and family-history mentions", () => {

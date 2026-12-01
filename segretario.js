@@ -16580,19 +16580,17 @@ button:disabled {
 
   function visitExamCandidates(source, reviewed = []) {
     const candidates = new Map();
+    const examName = label => documentKey(label).replace(/^eventuale /, "").replace(/ in elezione$/, "");
     const add = (raw_label, evidence) => {
-      const name = documentKey(raw_label);
+      const name = examName(raw_label);
       const key = name + "\n" + evidence;
-      if ([...candidates.values()].some(item => documentKey(item.raw_label) === name &&
+      if ([...candidates.values()].some(item => examName(item.raw_label) === name &&
           (item.evidence.includes(evidence) || evidence.includes(item.evidence)))) return;
       candidates.set(key, { raw_label, evidence });
     };
     const rows = visitCurrentRows(visitSourceRows(source)).filter(row => row.section !== "dischargeTherapy" && !visitArranged.test(row.text));
     const currentText = rows.map(row => row.quote).join(" ");
     const lines = rows.map(row => row.text);
-    for (const item of reviewed) {
-      if (currentText.includes(item.evidence)) add(item.raw_label, item.evidence);
-    }
     const requested = /^(?:(?:per il|al|indicazioni al)\s+(?:medico(?: curante)?|curante)\s*:\s*)?(?:(?:si (?:richiede|consiglia|raccomand[ao]|prescrive)(?: di)?\s+)?(?:richiedere|prescrivere|eseguire|effettuare|ripetere)\s+|si (?:richiede|prescrive)\s+)(.+)$/i;
     for (const [index, quote] of lines.entries()) {
       if (visitContextOnly(quote) || visitAudiencePrefixes.paziente.test(quote)) continue;
@@ -16615,6 +16613,9 @@ button:disabled {
         const evidence = quote + " " + lines[index + 1];
         if (visitExamRequestEvidence(imaging, evidence)) add(imaging, rows.slice(index, index + 2).map(row => row.quote).join(" "));
       }
+    }
+    for (const item of reviewed) {
+      if (currentText.includes(item.evidence)) add(item.raw_label, item.evidence);
     }
     return [...candidates.values()];
   }
