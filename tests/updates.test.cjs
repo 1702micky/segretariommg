@@ -4,7 +4,8 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const background=fs.readFileSync(path.join(__dirname,'../background.js'),'utf8');
 const content=fs.readFileSync(path.join(__dirname,'../segretario.js'),'utf8');
 const release=(version='0.16.20')=>({tag_name:'v'+version,draft:false,prerelease:false,
-  assets:[{name:`SegretarioMMG-Setup-${version}.exe`,size:100,browser_download_url:'https://untrusted.invalid/setup.exe'}]});
+  assets:[{name:`SegretarioMMG-Setup-${version}.exe`,size:100,browser_download_url:'https://untrusted.invalid/setup.exe'},
+    {name:'segretario-mmg-update.zip',size:100,digest:'sha256:'+'1'.repeat(64)}]});
 function worker(fetch,current='0.16.15') {
   const saved={},listeners={};
   const c=vm.createContext({fetch,AbortSignal,AbortController,TextDecoder,TypeError,setTimeout,clearTimeout,setInterval,clearInterval,
@@ -28,7 +29,17 @@ test('update metadata uses only a fixed public endpoint and a locally constructe
     assert.equal(options.body,undefined);return json(release());
   });
   const status=await c.getExtensionUpdateStatus();assert.equal(status.state,'available');
+  assert.equal(status.updaterAvailable,true);
   assert.equal(status.downloadUrl,'https://github.com/1702micky/segretariommg/releases/download/v0.16.20/SegretarioMMG-Setup-0.16.20.exe');
+});
+test('local updater is offered only for a valid update archive and the setup can remain separate',async()=>{
+  const zip=release().assets[1];
+  const {c}=worker(async()=>json({...release(),assets:[zip]}));
+  const status=await c.getExtensionUpdateStatus();
+  assert.equal(status.state,'available');assert.equal(status.updaterAvailable,true);assert.equal(status.downloadUrl,'');
+  const setup=worker(async()=>json({...release(),assets:[release().assets[0],{...zip,digest:'unverified'}]}));
+  const fallback=await setup.c.getExtensionUpdateStatus();
+  assert.equal(fallback.state,'available');assert.equal(fallback.updaterAvailable,false);assert.ok(fallback.downloadUrl);
 });
 test('cached checks avoid rate limits and explicit refresh bypasses the cache',async()=>{
   let calls=0;
@@ -55,7 +66,7 @@ test('network failure is unknown, never falsely up to date; foreign senders cann
 function ui(request) {
   const node=()=>({textContent:'',style:{},hidden:false,disabled:false,removeAttribute(key){delete this[key];}});
   const c=vm.createContext({isBusy:false,extensionUpdateChecking:false,
-    extensionUpdateCheck:node(),extensionUpdateDownload:node(),extensionUpdateHelp:node(),extensionUpdateStatus:node(),
+    extensionUpdateCheck:node(),extensionUpdateLaunch:node(),extensionUpdateDownload:node(),extensionUpdateHelp:node(),extensionUpdateStatus:node(),
     requestOllamaMetadata:request});
   const start=content.indexOf('  async function refreshExtensionUpdate(');
   const tail=content.slice(start),end=tail.indexOf('\n  const aiModelRefresh');
@@ -64,15 +75,18 @@ function ui(request) {
 }
 test('home UI shows the new version and download instructions; busy work prevents checking',async()=>{
   let calls=0;
-  const c=ui(async()=>{calls++;return {update:{current:'0.16.15',latest:'0.16.20',state:'available',checkedAt:Date.now(),downloadUrl:'https://github.com/1702micky/segretariommg/releases/download/v0.16.20/SegretarioMMG-Setup-0.16.20.exe'}};});
+  const c=ui(async()=>{calls++;return {update:{current:'0.16.15',latest:'0.16.20',state:'available',checkedAt:Date.now(),updaterAvailable:true,downloadUrl:'https://github.com/1702micky/segretariommg/releases/download/v0.16.20/SegretarioMMG-Setup-0.16.20.exe'}};});
   c.isBusy=true;await c.refreshExtensionUpdate(true);assert.equal(calls,0);
   c.isBusy=false;await c.refreshExtensionUpdate(true);
   assert.match(c.extensionUpdateStatus.textContent,/0.16.20/);assert.equal(c.extensionUpdateHelp.hidden,false);
+  assert.equal(c.extensionUpdateLaunch.href,'segretariommg-update://open');
+  assert.equal(c.extensionUpdateLaunch.style.display,'block');
   assert.equal(c.extensionUpdateDownload.style.display,'block');assert.ok(c.extensionUpdateDownload.href);
 });
 test('home UI removes stale download links and displays failures without blocking model selection',async()=>{
   const c=ui(async()=>{throw Error('offline');});
-  c.extensionUpdateDownload.href='stale';await c.refreshExtensionUpdate();
+  c.extensionUpdateLaunch.href='stale';c.extensionUpdateDownload.href='stale';await c.refreshExtensionUpdate();
+  assert.equal(c.extensionUpdateLaunch.href,undefined);
   assert.equal(c.extensionUpdateDownload.href,undefined);
   assert.equal(c.extensionUpdateDownload.style.display,'none');
   assert.match(c.extensionUpdateStatus.textContent,/Impossibile verificare/);

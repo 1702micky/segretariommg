@@ -32,6 +32,7 @@ with zipfile.ZipFile(update) as z:
 with zipfile.ZipFile(package) as z:
  assert 'Setup.ps1' in z.namelist() and 'Setup.Helpers.ps1' in z.namelist() and 'runtime/Startup.ps1' in z.namelist()
  assert 'runtime/Uninstall.ps1' in z.namelist() and 'runtime/Uninstall.Helpers.ps1' in z.namelist()
+ assert 'runtime/Update.Protocol.Helpers.ps1' in z.namelist()
 manual=output/f'SegretarioMMG-Aggiorna-{version}.zip'
 manual_names=['Aggiorna-Segretario.bat','Update.ps1','Download.Helpers.ps1','Update.Console.Helpers.ps1','settings.json']
 with zipfile.ZipFile(manual,'w',zipfile.ZIP_DEFLATED) as z:

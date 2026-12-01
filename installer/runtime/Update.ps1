@@ -1,8 +1,15 @@
-﻿param([switch]$CheckOnly,[switch]$Interactive)
+﻿param([switch]$CheckOnly,[switch]$Interactive,[switch]$FromBrowser)
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'Download.Helpers.ps1')
 . (Join-Path $PSScriptRoot 'Update.Console.Helpers.ps1')
 $exitCode=0
+if ($FromBrowser -and -not $CheckOnly) {
+    $Interactive=$true
+    Write-Host 'SEGRETARIO MMG - AVVIO DA CHROME' -ForegroundColor Cyan
+    Write-Host 'Salva i lavori e chiudi completamente Chrome, anche in background.'
+    $answer=Read-Host 'Premi INVIO quando Chrome e chiuso oppure scrivi A per annullare'
+    if ($answer -ne '') { exit 0 }
+}
 $started=[Diagnostics.Stopwatch]::StartNew()
 if($Interactive){Write-Host 'SEGRETARIO MMG - AGGIORNAMENTO' -ForegroundColor Cyan;Write-Host 'Lascia Chrome chiuso fino al termine. Nessuna chiusura automatica.'}
 $Root='C:\AI\segretario-mmg-extension'

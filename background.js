@@ -96,8 +96,8 @@ async function getExtensionUpdateStatus(force = false) {
   try {
     const saved = (await chrome.storage.local.get(key))[key];
     const age = now - saved?.checkedAt;
-    if (!force && saved && typeof saved.setupAvailable === "boolean" && age >= 0 &&
-        age < (saved.setupAvailable ? 15 * 60 * 1000 : 30000)) {
+    if (!force && saved && typeof saved.setupAvailable === "boolean" && typeof saved.updateAvailable === "boolean" && age >= 0 &&
+        age < (saved.setupAvailable && saved.updateAvailable ? 15 * 60 * 1000 : 30000)) {
       compareExtensionVersions(saved.version, current);
       release = saved;
     }
@@ -114,14 +114,21 @@ async function getExtensionUpdateStatus(force = false) {
     const version = String(data.tag_name || "").replace(/^v/, "");
     compareExtensionVersions(version, current);
     if (data.draft || data.prerelease || data.tag_name !== "v" + version) throw new Error("Release stabile non disponibile.");
-    release = { version, checkedAt: now, setupAvailable: Array.isArray(data.assets) && data.assets.some(
-      asset => asset.name === `SegretarioMMG-Setup-${version}.exe` && Number(asset.size) > 0) };
+    const assets = Array.isArray(data.assets) ? data.assets : [];
+    release = {
+      version, checkedAt: now,
+      setupAvailable: assets.some(asset => asset.name === `SegretarioMMG-Setup-${version}.exe` && Number(asset.size) > 0),
+      updateAvailable: assets.some(asset => asset.name === "segretario-mmg-update.zip" &&
+        Number(asset.size) > 0 && /^sha256:[a-f0-9]{64}$/.test(asset.digest))
+    };
     try { await chrome.storage.local.set({ [key]: release }); } catch {}
   }
   const comparison = compareExtensionVersions(current, release.version);
-  const state = comparison > 0 ? "ahead" : comparison === 0 ? "current" : release.setupAvailable ? "available" : "pending";
+  const state = comparison > 0 ? "ahead" : comparison === 0 ? "current" :
+    (release.updateAvailable || release.setupAvailable ? "available" : "pending");
   return { current, latest: release.version, checkedAt: release.checkedAt, state,
-    downloadUrl: state === "available"
+    updaterAvailable: state === "available" && release.updateAvailable,
+    downloadUrl: state === "available" && release.setupAvailable
       ? `https://github.com/1702micky/segretariommg/releases/download/v${release.version}/SegretarioMMG-Setup-${release.version}.exe` : "" };
 }
 

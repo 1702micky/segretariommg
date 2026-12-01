@@ -5,7 +5,7 @@ root=Path(__file__).resolve().parents[1]
 original=(root/'installer/runtime/Update.ps1').read_text(encoding='utf-8-sig')
 with tempfile.TemporaryDirectory() as folder:
  base=Path(folder)
- for mode in ['success','current','chrome','network','digest','rollback','check','automatic']:
+ for mode in ['success','current','chrome','network','digest','rollback','check','automatic','browser','browser-chrome','browser-cancel']:
   work=base/mode;work.mkdir();installed=work/'extension';installed.mkdir();state=work/'state'
   names=['manifest.json','segretario.js','background.js','lab_catalog.json','paddle_sandbox.html','paddle_sandbox.js']
   old={n:(json.dumps({'version':'1.0.0','key':'synthetic-key'}) if n=='manifest.json' else 'OLD '+n).encode() for n in names}
@@ -21,19 +21,24 @@ with tempfile.TemporaryDirectory() as folder:
   script=original.replace("$Root='C:\\AI\\segretario-mmg-extension'",f"$Root='{installed}'").replace("$State=Join-Path $env:LOCALAPPDATA 'SegretarioMMG'",f"$State='{state}'")
   mocks=f'''
 function Invoke-RestMethod {{ if('{mode}' -eq 'network'){{throw 'Synthetic HTTP failure'}}; return ('{json.dumps(release)}'|ConvertFrom-Json) }}
-function Get-Process {{ if('{mode}' -eq 'chrome'){{return 'synthetic-chrome'}} }}
-function Read-Host {{ Write-Host 'SYNTHETIC_PAUSE';return '' }}
+function Get-Process {{ if('{mode}' -in @('chrome','browser-chrome')){{return 'synthetic-chrome'}} }}
+function Read-Host {{ Write-Host 'SYNTHETIC_PAUSE';if('{mode}' -eq 'browser-cancel'){{return 'A'}};return '' }}
 function Receive-FileWithProgress {{param($Uri,$OutFile,$Activity,$TimeoutSeconds,[switch]$ConsoleProgress); [IO.File]::Copy('{package}',$OutFile);Write-Host '10,0 MB / 10,0 MB'}}
 function Copy-Item {{param($LiteralPath,$Destination,[switch]$Force);if('{mode}' -eq 'rollback' -and $LiteralPath -like '*unpack*lab_catalog.json'){{throw 'Synthetic copy failure'}};Microsoft.PowerShell.Management\\Copy-Item -LiteralPath $LiteralPath -Destination $Destination -Force:$Force}}
 '''
   marker="$exitCode=0";script=script.replace(marker,mocks+'\n'+marker)
   path=work/'Update.ps1';path.write_text(script,encoding='utf-8-sig')
   args=['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',str(path)]+([] if mode=='automatic' else ['-Interactive'])
+  if mode.startswith('browser'):args+=['-FromBrowser']
   if mode=='check':args+=['-CheckOnly']
   result=subprocess.run(args,capture_output=True);text=result.stdout.decode('utf-8',errors='replace')
   assert result.returncode==(1 if mode in ['network','digest','rollback'] else 0),(mode,text,result.stderr)
   assert ('SYNTHETIC_PAUSE' in text)==(mode!='automatic'),(mode,text)
-  if mode in ['success','automatic']:
+  if mode.startswith('browser'):
+   assert 'AVVIO DA CHROME' in text and 'chiudi completamente Chrome' in text,(mode,text)
+   if mode=='browser-cancel':assert '[1/6]' not in text and not state.exists(),(mode,text)
+   if mode=='browser-chrome':assert 'Aggiornamento rinviato' in text,(mode,text)
+  if mode in ['success','automatic','browser']:
    assert '[6/6]' in text and '1.0.0 -> 1.1.0' in text and 'MB /' in text
    assert all((installed/n).read_bytes()==new[n] for n in names)
   else:assert all((installed/n).read_bytes()==old[n] for n in names),mode

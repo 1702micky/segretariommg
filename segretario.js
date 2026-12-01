@@ -15149,8 +15149,9 @@ button:disabled {
         <b id="extensionVersion"></b>
         <div id="extensionUpdateStatus" class="small" role="status" aria-live="polite">Verifica aggiornamenti GitHub...</div>
         <button id="extensionUpdateCheck" type="button" style="margin-top:6px">Verifica aggiornamenti</button>
-        <a id="extensionUpdateDownload" target="_blank" rel="noopener noreferrer" style="display:none;margin:8px 0;font-weight:bold">Scarica aggiornamento</a>
-        <div id="extensionUpdateHelp" class="small" hidden>Avvia il setup scaricato e salva prima i lavori in Chrome: dopo il tuo OK il setup chiudera Chrome. Gli aggiornamenti automatici richiedono Chrome completamente chiuso.</div>
+        <div id="extensionUpdateHelp" class="small" hidden>Salva i lavori in Chrome. Apri Aggiorna-Segretario, chiudi completamente Chrome e premi Invio nella finestra dell’updater. Se il collegamento non si apre, usa Aggiorna-Segretario sul desktop.</div>
+        <a id="extensionUpdateLaunch" style="display:none;margin:8px 0;font-weight:bold">Apri Aggiorna-Segretario</a>
+        <a id="extensionUpdateDownload" target="_blank" rel="noopener noreferrer" class="small" style="display:none;margin:8px 0">Scarica il setup completo</a>
       </div>
       <div class="mode-title">Cosa vuoi fare?</div>
       <div class="mode-subtitle">
@@ -15409,6 +15410,7 @@ button:disabled {
   const extensionVersion = shadow.getElementById("extensionVersion");
   const extensionUpdateStatus = shadow.getElementById("extensionUpdateStatus");
   const extensionUpdateCheck = shadow.getElementById("extensionUpdateCheck");
+  const extensionUpdateLaunch = shadow.getElementById("extensionUpdateLaunch");
   const extensionUpdateDownload = shadow.getElementById("extensionUpdateDownload");
   const extensionUpdateHelp = shadow.getElementById("extensionUpdateHelp");
   let extensionUpdateChecking = false;
@@ -15418,8 +15420,10 @@ button:disabled {
     if (isBusy || extensionUpdateChecking) return;
     extensionUpdateChecking = true;
     extensionUpdateCheck.disabled = true;
-    extensionUpdateDownload.style.display = "none";
-    extensionUpdateDownload.removeAttribute("href");
+    for (const link of [extensionUpdateLaunch, extensionUpdateDownload]) {
+      link.style.display = "none";
+      link.removeAttribute("href");
+    }
     extensionUpdateHelp.hidden = true;
     extensionUpdateStatus.textContent = "Verifica aggiornamenti GitHub...";
     try {
@@ -15428,15 +15432,21 @@ button:disabled {
       const messages = {
         current: "Sei aggiornato all'ultima versione disponibile su GitHub.",
         available: `Disponibile la versione ${info.latest}.`,
-        pending: `Versione ${info.latest} in pubblicazione: il setup non e ancora disponibile.`,
+        pending: `Versione ${info.latest} in pubblicazione: i pacchetti sono in preparazione.`,
         ahead: "La versione installata e piu recente della release GitHub rilevata."
       };
       extensionUpdateStatus.textContent = (messages[info.state] || "Stato aggiornamento non disponibile.") +
         ` Ultima verifica: ${new Date(info.checkedAt).toLocaleString("it-IT")}.`;
-      if (info.state === "available" && info.downloadUrl) {
-        extensionUpdateDownload.href = info.downloadUrl;
-        extensionUpdateDownload.style.display = "block";
-        extensionUpdateHelp.hidden = false;
+      if (info.state === "available") {
+        if (info.updaterAvailable) {
+          extensionUpdateLaunch.href = "segretariommg-update://open";
+          extensionUpdateLaunch.style.display = "block";
+          extensionUpdateHelp.hidden = false;
+        }
+        if (info.downloadUrl) {
+          extensionUpdateDownload.href = info.downloadUrl;
+          extensionUpdateDownload.style.display = "block";
+        }
       }
     } catch {
       extensionUpdateStatus.textContent = "Impossibile verificare gli aggiornamenti su GitHub. Controlla la connessione e riprova.";
@@ -20371,9 +20381,11 @@ Riporta una voce per riga pertinente. Ignora intestazioni, sezioni storiche e fi
   }
   clinicalEl("clinicalQuestion").oninput=() => invalidateClinicalAnswer(false);
   extensionUpdateCheck.addEventListener("click", () => refreshExtensionUpdate(true));
-  extensionUpdateDownload.addEventListener("click", event => {
-    if (isBusy) event.preventDefault();
-  });
+  for (const link of [extensionUpdateLaunch, extensionUpdateDownload]) {
+    link.addEventListener("click", event => {
+      if (isBusy || extensionUpdateChecking) event.preventDefault();
+    });
+  }
   aiModelSelect.addEventListener("change", () => {
     if (isBusy || aiModelsLoading) return;
     aiModelSelectionTask = applyAiModelSelection(aiModelSelect.value);

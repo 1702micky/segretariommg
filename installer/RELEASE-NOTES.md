@@ -1,4 +1,6 @@
-Segretario MMG 0.16.56
+Segretario MMG 0.16.57
+
+- Aggiornamenti: il pannello apre Aggiorna-Segretario tramite il collegamento Windows registrato dal setup. La console chiede di chiudere Chrome e attende la conferma prima di iniziare. Il setup completo resta scaricabile a parte.
 
 - Referti ULSS 6: riconoscimento deterministico della calprotectina fecale in ug/g feci e degli anticorpi anti-transglutaminasi IgA, distinti dalle IgA totali.
 - Referti ULSS 6: raccolta dei risultati delle IgE specifiche per allergene anche quando il pannello prosegue su più pagine.

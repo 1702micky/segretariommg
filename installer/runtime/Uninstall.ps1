@@ -65,6 +65,12 @@ try {
             if($link.Arguments -like ('*"'+$shortcut.script+'"*')){Remove-Item -LiteralPath $shortcut.path -Force}
         }
     }
+    $protocolHelpers=Join-Path $PSScriptRoot 'Update.Protocol.Helpers.ps1'
+    if (Test-Path -LiteralPath $protocolHelpers -PathType Leaf) {
+        Assert-NoReparsePoint $protocolHelpers
+        . $protocolHelpers
+        Remove-SegretarioUpdateProtocol (Join-Path $Root 'installer\runtime\Update.ps1')
+    }
     $cachedInstaller=Join-Path $State 'OllamaSetup.exe'
     Assert-NoReparsePoint $cachedInstaller
     if((Test-Path -LiteralPath $cachedInstaller) -and -not (Get-Item -LiteralPath $cachedInstaller).PSIsContainer){
