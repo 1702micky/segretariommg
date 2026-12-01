@@ -1,4 +1,7 @@
-Segretario MMG 0.16.57
+Segretario MMG 0.16.58
+
+- Documento specialistico: le conclusioni alimentano diario, indicazioni e richieste anche quando il modello locale è indisponibile. Le bozze escludono anagrafica, firme e informazioni amministrative.
+- L’analisi conserva le voci accorpate dall’OCR, le posologie e le scadenze. Distingue la diagnostica già eseguita dalla RM richiesta per il controllo e mostra il quesito clinico come tale, con le eventuali proposte del catalogo ICD-9.
 
 - Aggiornamenti: il pannello apre Aggiorna-Segretario tramite il collegamento Windows registrato dal setup. La console chiede di chiudere Chrome e attende la conferma prima di iniziare. Il setup completo resta scaricabile a parte.
 

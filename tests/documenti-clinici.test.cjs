@@ -65,9 +65,56 @@ test("one specialist analysis delivers diary, diagnosis and exam evidence togeth
 });
 
 test("specialist source joins OCR line breaks before assigning evidence references", () => {
-  const lines = context.visitSourceLines("Per il curante: non ripetere\nl'emocromo.\nControllo tra 2 mesi.");
+  const lines = context.visitSourceRows("Per il curante: non ripetere\nl'emocromo.\nControllo tra 2 mesi.").map(row => row.quote);
   assert.equal(lines.length, 2);
   assert.equal(lines[0], "Per il curante: non ripetere l'emocromo.");
+});
+
+test("orthopedic OCR yields the plan even when the model is offline or points at unrelated lines", async () => {
+  const source = [
+    "Cognome e nome: Persona Sintetica\tId paziente: ESEMPIO-TEST",
+    "Visita ortopedica", "Quesito clinico", "Algie spalla SX dopo trauma",
+    "Anamnesi: dolore in miglioramento.",
+    "Esami strumentali - Laboratoristici", "Ecografia spalla sinistra: eseguita.",
+    "RM spalla sinistra: alterazione del profilo osseo compatibile con frattura.",
+    "Sintomi ed Esame Obiettivo", "Movimenti conservati.",
+    "Conclusioni", "- esegua ciclo di magnetoterapia\t- esegua valutazione fisiatrica",
+    "- Farmaco Esempio 1 cp/die per 12 giorni", "- controllo con RM spalla sinistra a 45 giorni.",
+    "Solo se il dolore persiste.", "Il Medico", "Contattare il centralino per informazioni sul ticket."
+  ].join("\n");
+  context.inputText = source;
+  for (const offline of [true, false]) {
+    let prompt;
+    context.ollamaChatOnce = async messages => {
+      prompt = messages[1].content;
+      if (offline) throw new Error("Modello non disponibile");
+      return JSON.stringify({
+        diario: [{ riga: 3, testo: "Dolore in miglioramento." }],
+        paziente: [{ riga: 3 }, { riga: 4 }], medico: [],
+        problemi: [{ riga: 5, testo: "frattura" }], esami: [{ riga: 4, testo: "ecografia spalla sinistra" }]
+      });
+    };
+    vm.runInContext(`
+      visitText.value = inputText;
+      documentSession = {};
+      loadVisitCatalog = async () => [];
+      renderVisitResult = (_session, result) => { globalThis.visitResult = result; };
+      renderVisitExamChoices = async (_session, source, reviewed) => { globalThis.examResult = visitExamCandidates(source, reviewed); };
+    `, context);
+    await vm.runInContext("analyzeVisit(documentSession)", context);
+    assert.doesNotMatch(prompt, /Persona Sintetica|ESEMPIO-TEST|centralino/);
+    const { diario, paziente, medico, problemi } = context.visitResult;
+    assert.equal(diario.length, 5);
+    assert.match(diario[0].text, /Visita ortopedica.*compatibile con frattura/);
+    assert.equal(paziente.length, 4);
+    assert.match(paziente[2].text, /1 cp\/die per 12 giorni/);
+    assert.match(medico.map(item => item.text).join("\n"), /valutazione fisiatrica/);
+    assert.match(medico.at(-1).text, /45 giorni\. Solo se il dolore persiste/);
+    assert.equal(problemi.length, 1);
+    assert.equal(problemi[0].question, true);
+    assert.equal(context.examResult.map(exam => exam.raw_label).join("|"), "RM spalla sinistra");
+    assert.match(context.examResult[0].evidence, /45 giorni\. Solo se il dolore persiste/);
+  }
 });
 
 test("specialist instructions omit source lines that only state history or address the other recipient", () => {
@@ -108,6 +155,7 @@ test("ICD search uses catalogue entries and gives a code match priority", () => 
     labels.map(label => ({ code, label, parent: catalog[code.split(".")[0]]?.[0] })));
   assert.equal(context.findVisitCodes(entries, "401.9")[0].code, "401.9");
   assert.equal(context.findVisitCodes(entries, "ipertensione essenziale")[0].code, "401");
+  assert.equal(context.findVisitCodes(entries, "ALGIE SPALLA SX DOPO TRAUMA")[0].code, "719.4");
   assert.equal(context.findVisitCodes(entries, "diagnosi sintetica inesistente").length, 0);
 });
 
@@ -151,6 +199,8 @@ test("radiology requested for a later visit stays visible even when the lab cata
   assert.equal(context.visitExamCandidates(future)[0].raw_label, "RX torace");
   assert.match(context.visitExamCandidates(future)[0].evidence, /2 mesi/);
   assert.equal(context.visitExamCandidates(previous).some(item => /RX/i.test(item.raw_label)), false);
+  const noRepeat = "Conclusioni\n- Non eseguire RM spalla sinistra.\n- Prescrivere emocromo.";
+  assert.equal(context.visitExamCandidates(noRepeat).map(exam => exam.raw_label).join("|"), "emocromo");
   const reviewed = context.readVisitExamItems([{ riga: 1, testo: "RX torace" }, { riga: 1, testo: "ecografia" }], [future]);
   assert.equal(reviewed.length, 1);
   assert.equal(reviewed[0].evidence, future);
