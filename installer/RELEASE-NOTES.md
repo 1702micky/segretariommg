@@ -1,7 +1,5 @@
-Segretario MMG 0.16.54
+Segretario MMG 0.16.55
 
-- Documento specialistico: selezione delle richieste esplicite e passaggio controllato a Prescrivi esami da lista con fonte, condizioni e scadenze visibili.
-- Nuova azione nello stesso pannello per proporre codici ICD-9 dal testo del diario; conferma e copia manuali.
-- Consensi RM e mezzo di contrasto: anteprima multipagina e posizionamento manuale dei dati sui PDF senza campi.
-- Consulta le fonti: indice locale di fonti pubbliche con link originali.
-- Indicazioni esplicite completate dal testo originale e verifica della formulazione di prescrizione continuativa nella Revisione clinica.
+- Documento specialistico: un solo flusso per diario, indicazioni, proposte ICD-9 ed esami richiesti. Le letture OCR sono disponibili come pulsanti.
+- Gli esami richiesti per la visita di controllo compaiono anche quando vanno verificati a parte perché assenti dal catalogo locale.
+- Documento specialistico, Consensi, Revisione clinica e Consulta le fonti condividono controlli e stile delle sezioni Inserimento referto.

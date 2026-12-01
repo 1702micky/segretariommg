@@ -31,27 +31,37 @@ test("specialist preview keeps exact instructions and rejects unsupported quanti
   assert.equal(result.problemi.length, 1);
 });
 
-test("specialist analysis parses real JSON once and retains a condition on the following line", async () => {
+test("one specialist analysis delivers diary, diagnosis and exam evidence together", async () => {
   let request;
+  let calls = 0;
   context.ollamaChatOnce = async (messages, _progress, _budget, schema) => {
+    calls += 1;
     request = { messages, schema };
     return JSON.stringify({
       diario: [{ riga: 1, fino: 2, testo: "Contattare il curante a 7 giorni se compaiono sintomi." }],
-      paziente: [{ riga: 1, fino: 2 }], medico: [{ riga: 0 }, { riga: 2, fino: 1 }], problemi: []
+      paziente: [{ riga: 1, fino: 2 }], medico: [{ riga: 0 }, { riga: 2, fino: 1 }],
+      problemi: [{ riga: 3, testo: "rinite" }],
+      esami: [{ riga: 4, testo: "RX torace" }]
     });
   };
-  context.inputText = "Contattare il curante a 7 giorni.\nSolo se compaiono sintomi.";
+  context.inputText = "Contattare il curante a 7 giorni.\nSolo se compaiono sintomi.\nDiagnosi: rinite.\nRX torace per la visita di controllo tra 2 mesi.";
   vm.runInContext(`
     visitText.value = inputText;
     documentSession = {};
     loadVisitCatalog = async () => [];
     renderVisitResult = (_session, result) => { globalThis.visitResult = result; };
+    renderVisitExamChoices = async (_session, _source, exams) => { globalThis.examResult = exams; };
   `, context);
   await vm.runInContext("analyzeVisit(documentSession)", context);
+  assert.equal(calls, 1);
+  assert.ok(request.schema.required.includes("esami"));
   assert.match(request.messages[1].content, /\[2\] Solo se compaiono sintomi/);
   assert.equal(context.visitResult.diario.length, 1);
   assert.equal(context.visitResult.paziente[0].text, "Contattare il curante a 7 giorni. Solo se compaiono sintomi.");
   assert.equal(context.visitResult.medico.length, 0);
+  assert.equal(context.visitResult.problemi[0].text, "rinite");
+  assert.equal(context.examResult[0].raw_label, "RX torace");
+  assert.match(context.examResult[0].evidence, /2 mesi/);
 });
 
 test("specialist source joins OCR line breaks before assigning evidence references", () => {
@@ -133,6 +143,31 @@ test("exam handoff keeps the exact source and excludes a negated repeat and hist
   assert.equal(merged.length, 1);
   assert.equal(merged[0].requestedLabels.join("|"), "potassiemia|glicemia");
   assert.match(merged[0].evidence, /14 giorni.*2 mesi/);
+});
+
+test("radiology requested for a later visit stays visible even when the lab catalogue has no entry", () => {
+  const future = "RX torace in due proiezioni per la visita di controllo tra 2 mesi.";
+  const previous = "RX torace già eseguito. Richiedere emocromo.";
+  assert.equal(context.visitExamCandidates(future)[0].raw_label, "RX torace");
+  assert.match(context.visitExamCandidates(future)[0].evidence, /2 mesi/);
+  assert.equal(context.visitExamCandidates(previous).some(item => /RX/i.test(item.raw_label)), false);
+  const reviewed = context.readVisitExamItems([{ riga: 1, testo: "RX torace" }, { riga: 1, testo: "ecografia" }], [future]);
+  assert.equal(reviewed.length, 1);
+  assert.equal(reviewed[0].evidence, future);
+});
+
+test("exam output merges an OCR follow-up and a model proposal without duplicating names", () => {
+  const lines = [
+    "Diagnosi: rinite.",
+    "RX torace per la visita di controllo tra 2 mesi.",
+    "Per il curante: prescrivere creatinina. Non ripetere l’emocromo."
+  ];
+  const reviewed = context.readVisitExamItems([
+    { riga: 2, testo: "RX torace" }, { riga: 3, testo: "prescrivere creatinina" }, { riga: 3, testo: "emocromo" }
+  ], lines);
+  const complete = context.visitExamCandidates(lines.join("\n"), reviewed);
+  assert.equal(complete.map(item => item.raw_label).join("|"), "RX torace|creatinina");
+  assert.equal(complete[0].evidence, lines[1]);
 });
 
 test("explicit addressee lines survive a model omission without promoting historical instructions", () => {
