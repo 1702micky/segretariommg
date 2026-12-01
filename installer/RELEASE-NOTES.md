@@ -1,4 +1,7 @@
-Segretario MMG 0.16.58
+Segretario MMG 0.16.59
+
+- Documento specialistico: diario centrato sulle decisioni e sui controlli. Le indicazioni per il paziente riportano terapia e attività per casa; quelle per il medico raccolgono gli interventi da gestire.
+- Nelle lettere di dimissione hanno priorità la terapia finale, anche su più pagine, e le istruzioni dopo il ricovero. Esami già svolti o in corso restano fuori dalle nuove richieste. Ogni passaggio condiviso da più esami viene mostrato una sola volta.
 
 - Documento specialistico: le conclusioni alimentano diario, indicazioni e richieste anche quando il modello locale è indisponibile. Le bozze escludono anagrafica, firme e informazioni amministrative.
 - L’analisi conserva le voci accorpate dall’OCR, le posologie e le scadenze. Distingue la diagnostica già eseguita dalla RM richiesta per il controllo e mostra il quesito clinico come tale, con le eventuali proposte del catalogo ICD-9.

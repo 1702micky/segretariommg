@@ -89,9 +89,9 @@ test("orthopedic OCR yields the plan even when the model is offline or points at
       prompt = messages[1].content;
       if (offline) throw new Error("Modello non disponibile");
       return JSON.stringify({
-        diario: [{ riga: 3, testo: "Dolore in miglioramento." }],
-        paziente: [{ riga: 3 }, { riga: 4 }], medico: [],
-        problemi: [{ riga: 5, testo: "frattura" }], esami: [{ riga: 4, testo: "ecografia spalla sinistra" }]
+        diario: [{ riga: 1, testo: "Dolore in miglioramento." }],
+        paziente: [{ riga: 1 }], medico: [],
+        problemi: [{ riga: 1, testo: "frattura" }], esami: [{ riga: 1, testo: "ecografia spalla sinistra" }]
       });
     };
     vm.runInContext(`
@@ -102,10 +102,11 @@ test("orthopedic OCR yields the plan even when the model is offline or points at
       renderVisitExamChoices = async (_session, source, reviewed) => { globalThis.examResult = visitExamCandidates(source, reviewed); };
     `, context);
     await vm.runInContext("analyzeVisit(documentSession)", context);
-    assert.doesNotMatch(prompt, /Persona Sintetica|ESEMPIO-TEST|centralino/);
+    assert.doesNotMatch(prompt, /Persona Sintetica|ESEMPIO-TEST|centralino|in miglioramento|compatibile con frattura/);
     const { diario, paziente, medico, problemi } = context.visitResult;
-    assert.equal(diario.length, 5);
-    assert.match(diario[0].text, /Visita ortopedica.*compatibile con frattura/);
+    assert.equal(diario.length, 4);
+    assert.match(diario[0].text, /Visita ortopedica.*magnetoterapia/);
+    assert.doesNotMatch(diario.map(item => item.text).join("\n"), /frattura/);
     assert.equal(paziente.length, 4);
     assert.match(paziente[2].text, /1 cp\/die per 12 giorni/);
     assert.match(medico.map(item => item.text).join("\n"), /valutazione fisiatrica/);
@@ -115,6 +116,55 @@ test("orthopedic OCR yields the plan even when the model is offline or points at
     assert.equal(context.examResult.map(exam => exam.raw_label).join("|"), "RM spalla sinistra");
     assert.match(context.examResult[0].evidence, /45 giorni\. Solo se il dolore persiste/);
   }
+});
+
+test("discharge plan excludes inpatient actions and separates home instructions from clinician work", async () => {
+  context.inputText = [
+    "=== PAGINA 1 - TESTO PDF ===", "Anamnesi patologica remota", "Storia clinica sintetica.",
+    "Terapia: Farmaco Anteriore 10 mg una compressa.", "Decorso clinico:", "Accertamenti e procedure",
+    "RX torace per la visita di controllo: già eseguito.", "Controllo: sintomi durante la degenza.",
+    "Si raccomanda dosaggio di glicemia dopo 2 giorni.", "Conclusioni", "Prescrivere glicemia dopo 6 giorni.",
+    "Diagnosi di dimissione: rinite; dislipidemia", "Terapia farmacologica alla dimissione:",
+    "Farmaco Abituale 5 mg 1 cp al mattino", "Documento Numero: SYNTH pag. 1/2",
+    "=== PAGINA 2 - TESTO PDF ===", "UOC Medicina Generale", "Direttore: Persona Sintetica",
+    "Farmaco Temporaneo 1 bustina per altri 4 giorni poi STOP", "Istruzioni a domicilio e follow-up:",
+    "- Si raccomanda regolare dosaggio di potassiemia, albuminemia,", "e di magnesemia ed eventuale ecografia tiroidea in elezione.",
+    "- Controllo a 45 giorni.", "- Attivata assistenza domiciliare per le medicazioni.",
+    "- È in corso il dosaggio di Esame Sintetico, l’esito verrà comunicato dall’ospedale.",
+    "- Si consiglia uso di integratori: alimento A a colazione; alimento B nel pomeriggio.",
+    "Cordiali saluti", "Contattare il centralino per informazioni."
+  ].join("\n");
+  let prompt;
+  context.ollamaChatOnce = async messages => {
+    prompt = messages[1].content;
+    const number = word => Number(prompt.split("\n").find(line => line.includes(word))?.match(/^\[(\d+)\]/)?.[1]);
+    return JSON.stringify({
+      diario: [{ riga: number("dislipidemia"), testo: "La dislipidemia è una diagnosi." }],
+      paziente: [{ riga: number("dislipidemia") }, { riga: number("potassiemia") }],
+      medico: [{ riga: number("Farmaco Abituale") }, { riga: number("Attivata assistenza") }],
+      problemi: [], esami: [{ riga: number("Esame Sintetico"), testo: "Esame Sintetico" }]
+    });
+  };
+  vm.runInContext(`
+    visitText.value = inputText;
+    documentSession = {};
+    loadVisitCatalog = async () => [];
+    renderVisitResult = (_session, result) => { globalThis.visitResult = result; };
+    renderVisitExamChoices = async (_session, source, reviewed) => { globalThis.examResult = visitExamCandidates(source, reviewed); };
+  `, context);
+  await vm.runInContext("analyzeVisit(documentSession)", context);
+  const { diario, paziente, medico, problemi } = context.visitResult;
+  const text = items => items.map(item => item.text).join("\n");
+  assert.doesNotMatch(prompt, /Storia clinica|Farmaco Anteriore|RX torace|glicemia|centralino|Direttore/);
+  assert.doesNotMatch(text(diario), /dislipidemia|Farmaco Abituale/);
+  assert.match(text(diario), /4 giorni poi STOP[\s\S]*45 giorni[\s\S]*Attivata assistenza[\s\S]*verrà comunicato/);
+  assert.match(text(paziente), /Farmaco Abituale 5 mg 1 cp[\s\S]*alimento A a colazione; alimento B nel pomeriggio/);
+  assert.doesNotMatch(text(paziente), /dislipidemia|potassiemia|glicemia/);
+  assert.match(text(medico), /magnesemia ed eventuale ecografia/);
+  assert.doesNotMatch(text(medico), /Farmaco Abituale|Attivata assistenza|Esame Sintetico|alimento/);
+  assert.equal(problemi.map(item => item.text).join("|"), "rinite|dislipidemia");
+  assert.equal(context.examResult.map(exam => exam.raw_label).join("|"), "potassiemia|albuminemia|magnesemia|ecografia tiroidea");
+  assert.match(context.examResult.at(-1).evidence, /eventuale ecografia tiroidea in elezione/);
 });
 
 test("specialist instructions omit source lines that only state history or address the other recipient", () => {
