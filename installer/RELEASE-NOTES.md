@@ -1,4 +1,7 @@
-Segretario MMG 0.16.59
+Segretario MMG 0.16.60
+
+- Documento specialistico. Nelle dimissioni il medico trova anche i passaggi del decorso che descrivono una sospensione da mantenere, un controllo concordato o un’indicazione per il rientro a casa. La frase originale compare tra i passaggi da confrontare con il piano finale.
+- Il filtro riconosce ulteriori intestazioni della terapia e del follow-up e le indicazioni in testo libero. Distingue la terapia domiciliare prescritta da un elenco domiciliare di collocazione incerta. Le citazioni su più righe rispettano i confini delle sezioni e delle righe di origine.
 
 - Documento specialistico: diario centrato sulle decisioni e sui controlli. Le indicazioni per il paziente riportano terapia e attività per casa; quelle per il medico raccolgono gli interventi da gestire.
 - Nelle lettere di dimissione hanno priorità la terapia finale, anche su più pagine, e le istruzioni dopo il ricovero. Esami già svolti o in corso restano fuori dalle nuove richieste. Ogni passaggio condiviso da più esami viene mostrato una sola volta.

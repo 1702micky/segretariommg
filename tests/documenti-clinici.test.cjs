@@ -167,6 +167,101 @@ test("discharge plan excludes inpatient actions and separates home instructions 
   assert.match(context.examResult.at(-1).evidence, /eventuale ecografia tiroidea in elezione/);
 });
 
+test("narrative orders remain visible for reconciliation with a different final order, online and offline", async () => {
+  const document = [
+    "Decorso clinico", "Durante la degenza è stato sospeso Farmaco Alfa.",
+    "Da mantenere sospeso fino alla visita.", "Solo se persiste il disturbo.",
+    "Alla precedente dimissione era stato consigliato di ripetere la glicemia a domicilio.",
+    "Concordato controllo ambulatoriale tra 4 mesi.", "Terapia domiciliare prescritta – Riprendere Farmaco Alfa 1 cp.",
+    "Indicazioni per il rientro a casa: misurare la pressione per 7 giorni."
+  ].join("\n");
+  for (const offline of [false, true]) {
+    let prompt;
+    context.ollamaChatOnce = async messages => {
+      prompt = messages[1].content;
+      if (offline) throw Error("offline");
+      return JSON.stringify({ diario: [], paziente: [], medico: [], problemi: [], esami: [] });
+    };
+    context.inputText = document;
+    vm.runInContext(`
+      visitText.value = inputText;
+      documentSession = {};
+      loadVisitCatalog = async () => [];
+      renderVisitResult = (_session, result, _catalog, uncovered) => { globalThis.visitResult = result; globalThis.review = uncovered.outsidePlan; };
+      renderVisitExamChoices = async (_session, source, extras) => { globalThis.examResult = visitExamCandidates(source, extras); };
+    `, context);
+    await vm.runInContext("analyzeVisit(documentSession)", context);
+    assert.doesNotMatch(prompt, /mantenere sospeso|glicemia|4 mesi/);
+    assert.equal(context.review.length, 2);
+    assert.match(context.review[0], /Farmaco Alfa\. Da mantenere sospeso fino alla visita\. Solo se persiste il disturbo\./);
+    assert.match(context.review[1], /4 mesi/);
+    const patient = context.visitResult.paziente.map(item => item.text).join("\n");
+    assert.match(patient, /Riprendere Farmaco Alfa 1 cp\.[\s\S]*7 giorni/);
+    assert.doesNotMatch(patient, /sospeso|glicemia|4 mesi/);
+    assert.equal(context.examResult.length, 0);
+  }
+});
+
+test("home therapy depends on its heading and context across different layouts", () => {
+  const drug = "Farmaco Beta 10 mg al mattino.";
+  const layouts = [
+    ["Decorso clinico\nTerapia a domicilio: " + drug, false, true],
+    ["Anamnesi farmacologica\nTerapia domiciliare all’ingresso: " + drug, false, false],
+    ["Indicazioni post-dimissione: contattare il curante.\nTerapia farmacologica domiciliare al ricovero: " + drug, false, false],
+    ["Indicazioni post-dimissione: contattare il curante.\nTerapia a domicilio: " + drug, true, false],
+    ["Diagnosi alla dimissione: rinite.\nTerapia a domicilio: " + drug, true, false],
+    ["Diagnosi alla dimissione: rinite.\nAnamnesi\nTerapia a domicilio: " + drug, false, true],
+    ["Terapia da seguire a casa — " + drug + "\nControlli post dimissione – Controllo a 45 giorni.", true, false],
+    ["Al rientro a casa, assumere " + drug, true, false]
+  ];
+  for (const [source, active, review] of layouts) {
+    const rows = context.visitSourceRows(source);
+    const result = { diario: [], paziente: [], medico: [], problemi: [] };
+    context.localVisitItems(rows, result, false);
+    assert.equal(result.paziente.some(item => item.text.includes(drug)), active, source);
+    assert.equal(context.visitOutsidePlan(rows, new Set(context.visitCurrentRows(rows))).some(text => text.includes(drug)), review, source);
+  }
+});
+
+test("free text keeps a narrative exam with its condition apart from an explicit instruction on the same line", () => {
+  const source = "Al rientro a casa, misurare la pressione. Il consulente propone di ripetere la creatinina a domicilio. Solo se permane il disturbo.";
+  const rows = context.visitSourceRows(source);
+  const current = context.visitCurrentRows(rows);
+  assert.equal(current.length, 1);
+  assert.equal(current[0].text, "Al rientro a casa, misurare la pressione.");
+  assert.equal(context.visitOutsidePlan(rows, new Set(current)).join("|"), "Il consulente propone di ripetere la creatinina a domicilio. Solo se permane il disturbo.");
+  assert.equal(context.visitExamCandidates(source).length, 0);
+});
+
+test("filtered citations cannot join two orders across discarded text or distinct plan sections", () => {
+  for (const divider of ["Decorso clinico\nTesto del ricovero.\nConclusioni", "Conclusioni"]) {
+    const rows = context.visitCurrentRows(context.visitSourceRows("Conclusioni\nPrescrivere glicemia.\n" + divider + "\nRichiedere creatinina."));
+    const lines = rows.map(row => row.quote);
+    const range = { riga: 1, fino: 2, testo: "creatinina" };
+    const items = context.readVisitItems({ diario: [], paziente: [], medico: [range], problemi: [] }, lines, rows);
+    assert.equal(items.medico.length, 0);
+    assert.equal(context.readVisitExamItems([range], lines, rows).length, 0);
+  }
+});
+
+test("an unfamiliar layout retains timed orders for review without making ward or past orders actionable", () => {
+  const source = [
+    "Anamnesi:", "Evoluzione e prossimi passi", "Ripetere emocromo tra quattro settimane.",
+    "Controllo tra 2 giorni in reparto.", "Alla precedente visita era stato programmato controllo tra 3 mesi."
+  ].join("\n");
+  const rows = context.visitSourceRows(source);
+  assert.equal(context.visitOutsidePlan(rows, new Set(context.visitCurrentRows(rows))).join("|"), "Ripetere emocromo tra quattro settimane.");
+  const diagnosis = context.visitSourceRows("Diagnosi alla dimissione: rinite.")[0];
+  assert.ok(context.visitProblemRow(diagnosis, false));
+  assert.equal(context.visitExamCandidates(source).length, 0);
+  const prose = "Alla precedente dimissione era stato consigliato di eseguire ecografia a domicilio. A casa, misurare la pressione.";
+  assert.equal(context.visitCurrentRows(context.visitSourceRows(prose)).map(row => row.text).join("|"), "A casa, misurare la pressione.");
+  const conditional = context.visitSourceRows("Alla precedente visita era stato prescritto Farmaco Alfa; da oggi, sospendere Farmaco Alfa.\nSolo se compare il disturbo.");
+  const result = { diario: [], paziente: [], medico: [], problemi: [] };
+  context.localVisitItems(conditional, result, false);
+  assert.equal(result.paziente.map(item => item.text).join("|"), "da oggi, sospendere Farmaco Alfa. Solo se compare il disturbo.");
+});
+
 test("specialist instructions omit source lines that only state history or address the other recipient", () => {
   const lines = [
     "Visita internistica. Familiarità per diabete mellito. Nessun segno di scompenso cardiaco.",
@@ -277,6 +372,16 @@ test("explicit addressee lines survive a model omission without promoting histor
   assert.equal(result.medico.length, 1);
   assert.match(result.medico[0].text, /non ripetere/);
   assert.equal(result.paziente.length, 1);
+});
+
+test("model and filter count a scheduled exam once and retain the deadline in the source", () => {
+  const source = "Controlli post-dimissione:\n- Ripetere Esame Alfa tra circa 20 giorni.";
+  const rows = context.visitCurrentRows(context.visitSourceRows(source));
+  const reviewed = context.readVisitExamItems([{ riga: 1, testo: "Esame Alfa tra circa 20 giorni" }], rows.map(row => row.quote), rows);
+  const exams = context.visitExamCandidates(source, reviewed);
+  assert.equal(exams.length, 1);
+  assert.equal(exams[0].raw_label, "Esame Alfa");
+  assert.equal(exams[0].evidence, "- Ripetere Esame Alfa tra circa 20 giorni.");
 });
 
 test("ICD candidates reject negative, suspected, and family-history mentions", () => {

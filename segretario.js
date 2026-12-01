@@ -16064,14 +16064,15 @@ button:disabled {
   }
 
   const visitSections = {
-    dischargeTherapy: /^terapia (?:farmacologica )?(?:alla|di) dimissione/i,
-    dischargePlan: /^(?:(?:istruzioni|indicazioni) (?:a domicilio|per (?:la dimissione|il domicilio)|alla dimissione)(?: e follow[ -]?up)?|(?:programma|piano) (?:di dimissione|post[ -]dimissione|dopo la dimissione)|follow[ -]?up (?:dopo la dimissione|post[ -]dimissione))/i,
+    dischargeTherapy: /^(?:terapia (?:farmacologica )?(?:(?:consigliata |prescritta )?(?:alla|di|dopo la) dimissione|(?:da seguire|da proseguire|prescritta|consigliata) (?:a domicilio|a casa)|domiciliare (?:prescritta|consigliata))|prescrizioni (?:terapeutiche )?alla dimissione)/i,
+    dischargePlan: /^(?:(?:istruzioni|indicazioni|raccomandazioni|controlli) (?:a domicilio|per (?:la dimissione|il domicilio|il rientro a casa)|alla dimissione|dopo la dimissione|post[ -]?dimissione)(?: e follow[ -]?up)?|(?:programma|piano) (?:di dimissione|post[ -]?dimissione|dopo la dimissione)|follow[ -]?up (?:dopo la dimissione|post[ -]?dimissione))/i,
+    homeTherapy: /^terapia (?:farmacologica )?(?:a domicilio|domiciliare)/i,
     question: /^(?:quesito clinico|motivo (?:della visita|dell['’]accesso))/i,
-    history: /^(?:anamnesi(?: patologica(?: remota| prossima)?| familiare)?|cenni anamnestici|indicazioni precedenti|terapia (?:precedente|in corso|abituale|all['’]ingresso)|storico|decorso (?:clinico|ospedaliero)|accertamenti e procedure|consulenze(?: specialistiche)?)/i,
+    history: /^(?:anamnesi(?: patologica(?: remota| prossima)?| familiare| farmacologica)?|cenni anamnestici|indicazioni precedenti|terapia (?:farmacologica )?(?:domiciliare |a domicilio )?(?:precedente|in corso|abituale|all['’](?:ingresso|ammissione)|al ricovero|prima del ricovero)|storico|decorso (?:clinico|ospedaliero)|accertamenti e procedure|consulenze(?: specialistiche)?)/i,
     findings: /^(?:esami (?:strumentali(?:\s*[-–/]\s*laboratoristic[oi])?|di laboratorio|eseguiti|microbiologici)|(?:sintomi ed )?esame obiettivo(?: all['’]ingresso)?|esiti degli esami|condizioni (?:del paziente )?alla dimissione(?: e diagnosi di dimissione)?)/i,
-    dischargeDiagnosis: /^diagnosi di dimissione/i,
+    dischargeDiagnosis: /^diagnosi (?:di|alla) dimissione/i,
     diagnosis: /^diagnosi(?: della visita)?/i,
-    plan: /^(?:conclusioni(?: e indicazioni)?|indicazioni(?: attuali| terapeutiche| e terapia)?|piano(?: attuale| terapeutico)?|terapia(?: attuale| consigliata| prescritta)?|raccomandazioni|controlli(?: programmati| consigliati| e follow[ -]?up)?|follow[ -]?up)/i,
+    plan: /^(?:conclusioni(?: e (?:indicazioni|raccomandazioni))?|indicazioni(?: attuali| terapeutiche| e terapia)?|piano(?: attuale| terapeutico)?|terapia(?: attuale| consigliata| prescritta)?|raccomandazioni|controlli(?: programmati| consigliati| e follow[ -]?up)?|follow[ -]?up(?: e controlli)?)/i,
     footer: /^(?:informazion[ei](?: sul ticket)?\s*$|documento (?:firmato|numero)\b|(?:\d{1,2}[./]\d{1,2}[./]\d{2,4}\s+)?(?:il|la) medic[oa]\b|firma\b|n\.?\s*referto\b|(?:cordiali|distinti) saluti\b)/i
   };
 
@@ -16088,16 +16089,19 @@ button:disabled {
     const rows = [];
     let section = "body";
     let sectionBeforeFooter = section;
+    let lastHeading;
+    let block = 0;
     let previous = null;
     for (const line of source.split(/\r?\n|\t+(?=\s*[-–—•*]+\s*\p{L})/u).map(visitWhitespace).filter(Boolean)) {
       if (line.startsWith("=== PAGINA ")) {
         if (section === "footer") section = sectionBeforeFooter;
+        block++;
         previous = null;
         continue;
       }
       const heading = Object.entries(visitSections).find(([key, pattern]) => {
         const match = pattern.exec(line);
-        return match && (key === "footer" || /^\s*(?:[:.]|$)/.test(line.slice(match[0].length)));
+        return match && (key === "footer" || /^\s*(?:[:.]|[-–—]\s|$)/.test(line.slice(match[0].length)));
       });
       if (heading) {
         const [key, pattern] = heading;
@@ -16105,28 +16109,35 @@ button:disabled {
         if (key === "footer" && section !== "footer") sectionBeforeFooter = section;
         // "Terapia:" da sola può descrivere i farmaci già assunti all'ingresso.
         const headingText = pattern.exec(line)[0];
-        if (key !== "plan" || visitCurrentRow({ section }) || !/^terapia$/i.test(headingText)) section = key;
+        const afterDischargeDiagnosis = section === "dischargeDiagnosis" || (lastHeading === "dischargeDiagnosis" && rows.at(-1)?.section === "dischargeDiagnosis");
+        if (key === "homeTherapy" && (visitDischargeRow({ section }) || afterDischargeDiagnosis)) section = "dischargeTherapy";
+        else if (key === "homeTherapy" && section === "plan") section = "plan";
+        else if (key !== "plan" || visitCurrentRow({ section }) || !/^terapia$/i.test(headingText)) section = key;
+        lastHeading = key;
+        block++;
         previous = null;
-        const content = line.slice(headingText.length).replace(/^\s*[:.]?\s*/, "");
+        const content = line.slice(headingText.length).replace(/^\s*(?:[:.]|[-–—]\s)?\s*/, "");
         if (content && section !== "footer" && !visitAdministrativeLine(content)) {
-          previous = { text: content, quote: line, section };
+          previous = { text: content, quote: line, section, block };
           rows.push(previous);
           if (key === "diagnosis" || key === "dischargeDiagnosis" || key === "question") section = previousSection;
         }
         continue;
       }
       if (section === "footer" || visitAdministrativeLine(line)) {
+        block++;
         previous = null;
         continue;
       }
       if (/^visita\s+[\p{L} -]{3,65}$/iu.test(line)) {
-        rows.push({ text: line, quote: line, section: "title" });
+        rows.push({ text: line, quote: line, section: "title", block: ++block });
         previous = null;
         continue;
       }
       const text = visitUnbullet(line);
       // Una nuova raccomandazione può iniziare in minuscolo dopo una riga senza punto.
-      const condition = visitCurrentRow({ section }) && section !== "body" && visitQualifier.test(text);
+      const condition = visitQualifier.test(text) && visitCurrentRow({ section }) &&
+        (section !== "body" || visitPlanPrefix.test(previous?.text.split(visitSentenceBoundary).at(-1) || ""));
       const imaging = visitImagingName(text);
       const independentImaging = imaging && text.toLowerCase().startsWith(imaging.toLowerCase());
       const continuation = previous && text === line && (condition || (!/[.!?;:]$/.test(previous.text) &&
@@ -16135,11 +16146,39 @@ button:disabled {
         previous.text += " " + text;
         previous.quote += " " + line;
       } else {
-        previous = { text, quote: line, section };
+        previous = { text, quote: line, section, block };
         rows.push(previous);
       }
     }
-    return rows;
+    // In testo libero, isolare i passaggi incerti anche se condividono la riga con un ordine esplicito.
+    const classified = rows.flatMap(row => {
+      if (row.section !== "body") return [row];
+      const parts = row.text.split(visitSentenceBoundary);
+      const sections = parts.map(part => {
+        if (visitPriorDecision.test(part)) return "history";
+        if (visitReviewCandidate(part, row.section) && !visitDecisionText({ ...row, text: part })) return "narrative";
+        return "body";
+      });
+      if (sections.every(section => section === "body")) return [row];
+      const fragments = [];
+      for (const [index, part] of parts.entries()) {
+        const previousPart = fragments.at(-1);
+        if (previousPart && visitQualifier.test(part)) {
+          previousPart.text += " " + part;
+          previousPart.quote = previousPart.text;
+        } else {
+          fragments.push({ text: part, quote: part, block: row.block, section: sections[index] });
+        }
+      }
+      return fragments;
+    });
+    classified.forEach((row, index) => { row.sourceIndex = index; });
+    return classified;
+  }
+
+  function visitAdjacentRows(rows) {
+    return rows.every((row, index) => !index || (row.section === rows[index - 1].section && row.block === rows[index - 1].block &&
+      (row.sourceIndex == null || row.sourceIndex === rows[index - 1].sourceIndex + 1)));
   }
 
   function visitContextOnly(text) {
@@ -16176,6 +16215,7 @@ button:disabled {
         const selected = lines.slice(first - 1, last);
         if (selected.some(visitAdministrativeLine)) continue;
         const references = rows?.slice(first - 1, last);
+        if (references && !visitAdjacentRows(references)) continue;
         const quote = selected.join(" ");
         if (quote.length < 4 || quote.length > 950 || quote.startsWith("=== PAGINA ")) continue;
         const draft = visitWhitespace(item.testo);
@@ -16318,7 +16358,7 @@ button:disabled {
     medico: /(?:^|[.!?]\s+)(?:per il|al|indicazioni al)\s+(?:medico(?: curante)?|curante)\s*:/i
   };
 
-  const visitDirective = /^(?:si\s+(?:richiede|consiglia|raccomand[ao]|prescrive|mantiene|sospende|conferma|programma)|(?:non\s+)?(?:esegu(?:ire|a)|effettu(?:are|i)|ripet(?:ere|a)|richied(?:ere|a)|prescriv(?:ere|a)|prenot(?:are|i)|iniziare|aggiungere|assumere|sospendere|proseguire|continuare|mantenere|usare|utilizzare|evitare|portare|contattare|valutare|monitorare|misurare|programmare))\b/i;
+  const visitDirective = /^(?:si\s+(?:richiede|consiglia|raccomand[ao]|prescrive|mantiene|sospende|conferma|programma|concorda)|(?:non\s+)?(?:esegu(?:ire|a)|effettu(?:are|i)|ripet(?:ere|a)|richied(?:ere|a)|prescriv(?:ere|a)|prenot(?:are|i)|iniziare|aggiungere|assumere|sospendere|proseguire|continuare|mantenere|riprendere|ridurre|aumentare|scalare|usare|utilizzare|evitare|portare|contattare|valutare|monitorare|misurare|programmare))\b/i;
   const visitFollowup = /^(?:(?:visita di |nuovo )?controllo|follow[ -]?up|rivalutazione)\b(?=.{0,150}\b(?:con|mediante|da programmare|tra|fra|dopo|entro|a\s+\d+|programmato|previsto)\b)/i;
   const visitDosage = /\b(?:\d+(?:[.,]\d+)?|un[oa]?)\s*(?:mg|mcg|g|u\.?i\.?|ml|gocce|cpr?|\bc\s*(?=x\s*\d)|compress[ae]|spruzz[oi]|capsul[ae]|bustin[ae])\b/i;
   const visitProcedure = /\b(?:magnetoterapia|fisioterapia|fkt|riabilitazione|(?:valutazione|visita)\s+(?:fisiatric[ao]|specialistica))\b/i;
@@ -16326,6 +16366,45 @@ button:disabled {
   const visitQualifier = /^(?:(?:solo|soltanto) se|in caso di|a condizione che|qualora|fino a|per altri|per \d+|da consumare)\b/i;
   const visitChange = /\b(?:poi\s+(?:stop|sospendere)|da sospendere|(?:sospendere|sospes[oa]|sostituire|ridurre|aumentare|scalare|iniziare|aggiungere|riprendere|stop)\b)/i;
   const visitArranged = /^(?:attivat[oaie]|organizzat[oaie]|(?:[èe] in corso|in attesa)\b|(?:comunicheremo|verr[àa] comunicat[oa])\b)/i;
+  const visitPlanPrefix = /^(?:(?:al|dal) (?:rientro|ritorno) (?:a casa|al domicilio)|(?:alla|dopo la) dimissione|a domicilio|a casa|da oggi|oggi)\b[\s,:–-]+/i;
+  const visitSentenceBoundary = /(?<=[.!?])\s+(?=\p{Lu})|(?<=[;,])\s+(?=(?:[Aa]l (?:rientro|ritorno)|[Aa]lla dimissione|[Aa] domicilio|[Dd]a oggi|[Oo]ggi)\b)/u;
+  const visitPriorDecision = /^(?:(?:alla|nella|al|nel) )?(?:precedente (?:visita|dimissione|ricovero)|(?:visita|dimissione|ricovero) precedent[ei])\b|\b(?:era|erano|aveva|avevano) (?:stat[oaie] )?(?:consigliat|programmat|prescritt|concordat|raccomandat)\w*/i;
+
+  function visitReviewCandidate(part, section, noPlan = false) {
+    const home = /\b(?:(?:dopo la|alla) dimissione|post[ -]?dimissione|(?:al|dal) (?:rientro|ritorno) (?:a casa|al domicilio)|a (?:casa|domicilio))\b/i;
+    const directive = /\b(?:proseguire|continuare|mantenere|sospendere|riprendere|iniziare|ridurre|aumentare|assumere|eseguire|effettuare|ripetere|prescrivere|prenotare|monitorare|contattare|evitare|si (?:raccomanda|consiglia|concorda|programma))\b/i;
+    const ongoing = /\b(?:(?:da|di) mantenere sospes[oaie]|(?:resta|rimane|mantenere) sospes[oaie]|non riprendere (?:fino|prima)|da (?:riprendere|rivalutare) (?:solo |soltanto )?(?:dopo|al|alla|se))\b/i;
+    const scheduled = /\b(?:(?:concordat[oa]|programmat[oa]|previst[oa]|fissat[oa]|si (?:programma|concorda)) (?:un[oa]? )?(?:controllo|rivalutazione|visita)|(?:controllo|rivalutazione|visita) (?:ambulatoriale )?(?:concordat[oa]|programmat[oa]|previst[oa]|fissat[oa]))\b/i;
+    if (visitPriorDecision.test(part) || /\b(?:gi[àa]|poi) (?:eseguit|effettuat|ripres|annullat)\w*/i.test(part)) return false;
+    const time = /\b(?:tra|fra|entro|in data)\b|\b(?:il|a)\s+\d/i.test(part);
+    const inpatient = /\b(?:durante (?:la degenza|il ricovero)|in reparto|prima della dimissione)\b/i.test(part);
+    return (section === "homeTherapy" && (visitDosage.test(part) || directive.test(part))) ||
+      ongoing.test(part) || (home.test(part) && directive.test(part)) ||
+      (!inpatient && time && (scheduled.test(part) || (noPlan && (visitDirective.test(part) || visitFollowup.test(part)))));
+  }
+
+  function visitOutsidePlan(rows, current) {
+    const passages = new Set();
+    const noPlan = !rows.some(row => row.section === "plan" || visitDischargeRow(row));
+    for (const [index, row] of rows.entries()) {
+      if (row.section === "question" || row.section === "title") continue;
+      const parts = row.text.split(visitSentenceBoundary);
+      for (const [partIndex, part] of parts.entries()) {
+        if (current.has(row) && visitDecisionText({ ...row, text: part })) continue;
+        if (!visitReviewCandidate(part, row.section, noPlan)) continue;
+        // Conservare soggetto, condizioni e negazioni vicine alla frase segnalata.
+        const evidence = [part];
+        if (/^(?:da mantenere|(?:resta|rimane) sospes|da riprendere)/i.test(part)) {
+          const before = parts[partIndex - 1] || (rows[index - 1]?.block === row.block ? rows[index - 1]?.text.split(visitSentenceBoundary).at(-1) : "");
+          if (before) evidence.unshift(before);
+        }
+        const after = parts[partIndex + 1] || (rows[index + 1]?.block === row.block ? rows[index + 1]?.text.split(visitSentenceBoundary)[0] : "");
+        if (visitQualifier.test(after)) evidence.push(after);
+        passages.add(evidence.join(" "));
+      }
+    }
+    return [...passages];
+  }
 
   function visitDischargeRow(row) {
     return row.section === "dischargeTherapy" || row.section === "dischargePlan";
@@ -16341,6 +16420,7 @@ button:disabled {
   }
 
   function visitAction(text, section) {
+    text = text.replace(visitPlanPrefix, "");
     return visitDirective.test(text) || visitFollowup.test(text) || visitMonitoring.test(text) ||
       Object.values(visitAudiencePrefixes).some(prefix => prefix.test(text)) ||
       (section === "dischargePlan" && visitArranged.test(text)) ||
@@ -16405,14 +16485,14 @@ button:disabled {
   }
 
   function visitProblemRow(row, discharge) {
-    return discharge ? row.section === "dischargeDiagnosis" : row.section === "diagnosis" || row.section === "question";
+    return row.section === "dischargeDiagnosis" || (!discharge && (row.section === "diagnosis" || row.section === "question"));
   }
 
   function localVisitItems(rows, result, aiIncomplete) {
     const discharge = rows.some(visitDischargeRow);
     const actions = visitCurrentRows(rows).flatMap(row => {
-      if (row.section === "body" && !aiIncomplete && !Object.values(visitAudiencePrefixes).some(prefix => prefix.test(row.text))) return [];
       const text = visitDecisionText(row);
+      if (row.section === "body" && !aiIncomplete && !visitPlanPrefix.test(text) && !Object.values(visitAudiencePrefixes).some(prefix => prefix.test(row.text))) return [];
       return text ? [{ ...row, text }] : [];
     });
     for (const action of actions) {
@@ -16485,11 +16565,13 @@ button:disabled {
       const last = item?.fino ?? first;
       if (!Number.isInteger(first) || !Number.isInteger(last) || first < 1 ||
           last < first || last > lines.length || last - first > 2 || typeof item.testo !== "string") return [];
-      if (rows?.slice(first - 1, last).some(row => !visitCurrentRow(row) || row.section === "dischargeTherapy" || visitArranged.test(row.text))) return [];
+      const references = rows?.slice(first - 1, last);
+      if (references && (!visitAdjacentRows(references) || references.some(row => !visitCurrentRow(row) || row.section === "dischargeTherapy" || visitArranged.test(row.text)))) return [];
       const raw_label = visitWhitespace(item.testo)
         .replace(/^(?:si (?:richiede|consiglia|raccomanda|prescrive)(?: di)?\s+)?(?:richiedere|prescrivere|eseguire|effettuare|ripetere|prenotare)\s+/i, "")
         .replace(/^(?:(?:il dosaggio di|un[oa]?|il|la)\s+|l['’])/i, "")
-        .replace(/[.;]+$/, "");
+        .replace(/[.;]+$/, "")
+        .replace(/\s+(?:tra|fra|entro)\s+(?:circa\s+)?\d+\s+(?:giorn[oi]|settiman[ae]|mes[ei]|ann[oi])$/i, "");
       const evidence = lines.slice(first - 1, last).join(" ");
       if (raw_label.length > 100 || visitProcedure.test(raw_label) || !visitExamRequestEvidence(raw_label, evidence)) return [];
       return [{ raw_label, evidence }];
@@ -16515,7 +16597,8 @@ button:disabled {
     for (const [index, quote] of lines.entries()) {
       if (visitContextOnly(quote) || visitAudiencePrefixes.paziente.test(quote)) continue;
       for (const fragment of quote.split(/(?<=[.!?;])\s+/)) {
-        const match = visitMonitoring.exec(fragment) || requested.exec(fragment);
+        const action = fragment.replace(visitPlanPrefix, "");
+        const match = visitMonitoring.exec(action) || requested.exec(action);
         if (!match) continue;
         const exams = match[1]
           .split(/\s+(?:tra|fra|dopo|entro|prima di|a distanza|ogni|solo se|soltanto se|se|in caso|qualora|salvo|a meno che|a\s+\d)\b/i)[0]
@@ -16523,14 +16606,14 @@ button:disabled {
         for (const entry of exams.split(/\s*,\s*|\s+ed?\s+/i)) {
           const label = entry.replace(/^(?:(?:ed?|di|eventuale)\s+)+/i, "").replace(/\s+in elezione$/i, "").trim();
           if (!label || label.length > 100 || visitDosage.test(label) || visitProcedure.test(label) || /\b(?:gi[àa]|precedent[ei]|eseguit[oaie]|svol[t][oaie]|non|niente)\b/i.test(label)) continue;
-          add(label, quote);
+          add(label, rows[index].quote);
         }
       }
       const imaging = visitImagingName(quote);
-      if (imaging && visitExamRequestEvidence(imaging, quote)) add(imaging, quote);
-      else if (imaging && /^(?:prima del controllo|per la visita di controllo|da eseguire|da effettuare)\b/i.test(lines[index + 1] || "")) {
+      if (imaging && visitExamRequestEvidence(imaging, quote)) add(imaging, rows[index].quote);
+      else if (imaging && rows[index + 1] && visitAdjacentRows(rows.slice(index, index + 2)) && /^(?:prima del controllo|per la visita di controllo|da eseguire|da effettuare)\b/i.test(lines[index + 1])) {
         const evidence = quote + " " + lines[index + 1];
-        if (visitExamRequestEvidence(imaging, evidence)) add(imaging, evidence);
+        if (visitExamRequestEvidence(imaging, evidence)) add(imaging, rows.slice(index, index + 2).map(row => row.quote).join(" "));
       }
     }
     return [...candidates.values()];
@@ -16672,6 +16755,12 @@ button:disabled {
         for (const line of uncovered[key]) appendDocumentElement(evidence, "blockquote", line);
       }
       if (key !== "medico") continue;
+      if (uncovered.outsidePlan?.length) {
+        const review = appendDocumentElement(section, "details", "");
+        review.open = true;
+        appendDocumentElement(review, "summary", "Passaggi da confrontare con il piano finale (" + uncovered.outsidePlan.length + ")");
+        for (const passage of uncovered.outsidePlan) appendDocumentElement(review, "blockquote", passage);
+      }
       const codes = renderVisitProblems(section, result.problemi, catalog);
       if (codes.length || items.length) documentCopyButton(section, () => [
         session.doctorCopy?.(),
@@ -16727,12 +16816,13 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     result.diario = result.diario.slice(0, 10);
     includeExplicitVisitInstructions(source, result);
     const uncovered = visitUncoveredInstructions(source, result);
+    uncovered.outsidePlan = visitOutsidePlan(rows, scope);
     renderVisitResult(session, result, catalog || [], uncovered);
     await renderVisitExamChoices(session, source, reviewExams);
     if (documentSession !== session) return;
     documentStatus.textContent = "Bozze pronte. Confrontale con il documento prima dell’uso." +
       (aiIncomplete ? " Analisi locale: la lettura delle indicazioni è disponibile anche senza una risposta IA completa." : "") +
-      (uncovered.paziente.length || uncovered.medico.length ? " Controlla anche i passaggi originali evidenziati." : "") +
+      (uncovered.paziente.length || uncovered.medico.length || uncovered.outsidePlan.length ? " Controlla anche i passaggi originali evidenziati." : "") +
       (source.includes(" - OCR IA NON COMPLETATO ===") ? " Alcune pagine non sono state lette." : "") +
       (catalog ? "" : " Catalogo ICD-9 non disponibile.");
   }
