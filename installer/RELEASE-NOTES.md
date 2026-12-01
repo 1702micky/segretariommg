@@ -1,4 +1,7 @@
-Segretario MMG 0.16.55
+Segretario MMG 0.16.56
+
+- Referti ULSS 6: riconoscimento deterministico della calprotectina fecale in ug/g feci e degli anticorpi anti-transglutaminasi IgA, distinti dalle IgA totali.
+- Referti ULSS 6: raccolta dei risultati delle IgE specifiche per allergene anche quando il pannello prosegue su più pagine.
 
 - Documento specialistico: un solo flusso per diario, indicazioni, proposte ICD-9 ed esami richiesti. Le letture OCR sono disponibili come pulsanti.
 - Gli esami richiesti per la visita di controllo compaiono anche quando vanno verificati a parte perché assenti dal catalogo locale.

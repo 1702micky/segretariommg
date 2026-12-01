@@ -368,6 +368,44 @@ test('Synlab specific IgE long report keeps measured allergens and flags missing
   assert.match(report,/F1 - Albume: risultato non indicato nel testo/);
 });
 
+test('ULSS6 allergen panel spans pages without using the IgE total result', () => {
+  const c=load(['normalizeExamName','getLongReportKind','reportReallyContainsLongReportKind',
+    'cleanReportLines','buildUlss6SpecificIgeReport']);
+  const source=['P-IgE TOTALI\t75\tkU/L\t0 - 160',
+    'DIAG. ALLERGOLOGICA (IgE specifiche)\t-\tkUa/L\t< 0.1 kUa/L',
+    'g205 rPhl p 1, Phleum pratense\t<0.10\tkUa/L',
+    '=== PAGINA 2 - TESTO PDF ===',
+    'd209 rDer p 23, D. Pteronyssinus\t2.53\tkUa/L'].join('\n');
+  assert.equal(c.reportReallyContainsLongReportKind(source,'IGE_SPECIFICHE'),true);
+  const text=c.buildUlss6SpecificIgeReport(source);
+  assert.match(text,/g205 rPhl p 1, Phleum pratense: <0.10 kUa\/L/);
+  assert.match(text,/d209 rDer p 23, D\. Pteronyssinus: 2.53 kUa\/L/);
+  assert.doesNotMatch(text,/P-IgE TOTALI|\b75\b/);
+});
+
+test('ULSS6 fecal calprotectin and anti-tTG IgA resolve separately from serum IgA', () => {
+  const c=reportContext();
+  load(['extractUlss6DirectResults','normalizedUnitLoose','unitCompatibleWithConcept',
+    'resolveExamName','chooseResolutionForModelResult','estimateResolvedGridTargets'],{},c);
+  load(['normalizeOcrDisplayUnit','isLikelyLabUnitToken','detectUrineClusterRange',
+    'isUrineComponentLabel','extractPaddleTabularResults'],{},c);
+  const targets=['CALPROTECTINA [FECI]','ANTICORPI ANTI TRANSGLUTAMINASI (tTG) (IgA)','IMMUNOGLOBULINE - IgA [S]'];
+  c.getAvailableExams=()=>targets;
+  c.getLongReportKind=()=>'';
+  const fecal=c.extractUlss6DirectResults('CALPROTECTINA FECALE\t20\tug/g feci\t< 50');
+  assert.deepEqual(Array.from(fecal,x=>[x.value,x.unit]),[['20','ug/g']]);
+  assert.equal(c.estimateResolvedGridTargets(fecal).has(targets[0]),true);
+  assert.equal(c.getExamConcept('S-Ac Anti-TRANSGLUTAMINASI IgA'),'TTG_IGA');
+  assert.equal(c.getExamConcept(targets[1]),'TTG_IGA');
+  assert.equal(c.getExamConcept(targets[2]),'IGA');
+  assert.equal(c.chooseResolutionForModelResult('S-Ac Anti-TRANSGLUTAMINASI IgA',
+    'S-Ac Anti-TRANSGLUTAMINASI IgA','U/mL').resolution.exam,targets[1]);
+  const ttg=c.extractPaddleTabularResults('S-Ac Anti-TRANSGLUTAMINASI IgA\t<0.1\tU/mL\t< 7 ASSENTI');
+  assert.equal(ttg.length,1);
+  assert.equal(c.estimateResolvedGridTargets(ttg).has(targets[1]),true);
+  assert.equal(c.unitCompatibleWithConcept('TTG_IGA','mg/dL'),false);
+});
+
 test('LH and ACTH source names share their Eumed concepts', () => {
   const c=load(['normalizeExamName','detectSpecimen','getExamConcept']);
   assert.equal(c.getExamConcept('s - ORMONE LUTEINIZZANTE (LH)'),c.getExamConcept('LUTEOTROPINA (LH) [S]'));
@@ -1270,6 +1308,12 @@ test('AOU fecal calprotectin and serum antibodies resolve from their own rows', 
   assert.deepEqual([...context.estimateResolvedGridTargets(raw)].sort(), [...targets].sort());
   assert.equal(resolve(raw[1], 'ng/L').reason, 'unit_mismatch');
   assert.equal(resolve(raw[2], 'mg/dL').reason, 'unit_mismatch');
+
+  const fecalWithSpecimen = context.extractAouPadovaResults(
+    'CALPROTECTINA FECALE\t20\tug/g feci\t< 50'
+  );
+  assert.deepEqual(Array.from(fecalWithSpecimen, item => [item.value,item.unit]), [['20','ug/g']]);
+  assert.equal(context.estimateResolvedGridTargets(fecalWithSpecimen).has(targets[0]),true);
 
   targets[1] = 'HELICOBACTER PYLORI ANTIGENE NELLE FECI RICERCA DIRETTA';
   const absent = resolve(raw[0]);

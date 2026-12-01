@@ -403,6 +403,13 @@
   function getExamConcept(text) {
     const n = normalizeExamName(text);
 
+    // Anti-transglutaminasi IgA e IgA totale sono prestazioni diverse.
+    if (n.includes("TRANSGLUTAMIN")) {
+      if (/\bIGA\b/.test(n) && !/\bIGG\b/.test(n)) return "TTG_IGA";
+      if (/\bIGG\b/.test(n) && !/\bIGA\b/.test(n)) return "TTG_IGG";
+      return null;
+    }
+
     if (/\bAMILASI\b/.test(n) && !/ISOENZIM|PANCREATIC|DRENAGGIO/.test(n)) {
       return detectSpecimen(text) === "URINE" ? "AMYLASE_URINE" : "AMYLASE";
     }
@@ -6079,7 +6086,7 @@ ${numberedReportText}
 
   function isLikelyLabUnitToken(text) {
     const u = normalizeUnit(text).replace(/\s*crea(?:tinina)?$/i, "");
-    return /^(?:mg\/g|mg\/dl|mg\/l|mmol\/l|umol\/l|nmol\/l|ng\/ml|ng\/l|pg\/ml|ug\/l|ug\/dl|u\/l|ui\/l|mu\/l|miu\/l|mui\/l|meq\/l|mg\/24h|g\/24h|mmol\/24h|%|g\/dl|g\/l|10\^?[369]\/l|x10\^?[369]\/l|fl|pg)$/.test(u);
+    return /^(?:mg\/g|mg\/dl|mg\/l|mmol\/l|umol\/l|nmol\/l|ng\/ml|ng\/l|pg\/ml|ug\/l|ug\/dl|u\/l|ui\/l|u\/ml|ku\/l|kua\/l|mu\/l|miu\/l|mui\/l|meq\/l|mg\/24h|g\/24h|mmol\/24h|%|g\/dl|g\/l|10\^?[369]\/l|x10\^?[369]\/l|fl|pg)$/.test(u);
   }
 
   function isUrineComponentLabel(text) {
@@ -6591,8 +6598,12 @@ ${numberedReportText}
     const n = normalizeExamName(reportText);
 
     if (kind === "IGE_SPECIFICHE") {
-      return n.includes("DOSAGGIO IGE SPECIFICHE ALLERGOLOGICHE") &&
-        /\bS\s*-\s*[A-Z]\d+\s*-/i.test(reportText);
+      return (
+        (n.includes("DOSAGGIO IGE SPECIFICHE ALLERGOLOGICHE") &&
+          /\bS\s*-\s*[A-Z]\d+\s*-/i.test(reportText)) ||
+        (n.includes("DIAG ALLERGOLOGICA IGE SPECIFICHE") &&
+          /^\s*[a-z]\d{1,3}\s+[^\n]*?kUa\s*\/\s*L\b/im.test(reportText))
+      );
     }
 
     if (kind === "EMOCROMO") {
@@ -7286,6 +7297,8 @@ ${sourceText}
         "miu/l", "miu/ml",
         "mui/l", "mui/ml"
       ],
+      TTG_IGA: ["u/ml", "au/ml", "ku/l"],
+      TTG_IGG: ["u/ml", "au/ml", "ku/l"],
       FT4: [
         "pmol/l", "ng/dl", "ng/l", "pg/ml"
       ],
@@ -8001,7 +8014,8 @@ ${sourceText}
     const patterns=[
       /^(VES)\s+([<>≤≥]?\s*\d+(?:[.,]\d+)?)\s*(?:\*\s*)?(mm\/h)(?:\s+(.*))?$/i,
       /^(NT[- ]?proBNP)\s+([<>≤≥]?\s*\d+(?:[.,]\d+)?)\s*(?:\*\s*)?(ng\/L)(?:\s+(.*))?$/i,
-      /^(P-?PROTEINA C REATTIVA(?: ultra-sensibile)?)\s+([<>≤≥]?\s*\d+(?:[.,]\d+)?)\s*(?:\*\s*)?(mg\/L|mg\/dL)(?:\s+(.*))?$/i
+      /^(P-?PROTEINA C REATTIVA(?: ultra-sensibile)?)\s+([<>≤≥]?\s*\d+(?:[.,]\d+)?)\s*(?:\*\s*)?(mg\/L|mg\/dL)(?:\s+(.*))?$/i,
+      /^(CALPROTECTINA FECALE)\s+([<>≤≥]?\s*\d+(?:[.,]\d+)?)\s*(ug\/g)(?:\s+feci)?(?:\s+(.*))?$/i
     ];
     for(const line of lines){
       for(const re of patterns){const m=line.match(re);if(!m)continue;const range=parseBilateralRangeFromTail(m[4]||"");out.push({exam:m[1],value:m[2].replace(/\s+/g,""),unit:m[3],ref_min:range?.min||"",ref_max:range?.max||"",ref_unit:range?m[3]:"",reference_text:m[4]||"",raw_label:m[1],evidence:line,_deterministic:true,_layout:"ULSS6_SCHIAVONIA"});break;}
@@ -8029,6 +8043,7 @@ ${sourceText}
       if(/\bEMOCROMO\b/.test(n)) kinds.push("EMOCROMO");
       if(n.includes("ELETTROFORESI PROTEICA")) kinds.push("PROTIDOGRAMMA");
       if(n.includes("ESAME CHIMICO FISICO URINE")||n.includes("ESAME CITOFLUORIMETRICO E MICROSCOPICO URINE")) kinds.push("URINE");
+      if(reportReallyContainsLongReportKind(reportText,"IGE_SPECIFICHE")) kinds.push("IGE_SPECIFICHE");
     }
 
     if (reportReallyContainsLongReportKind(reportText, "TIPIZZAZIONE_MONOCLONALE")) {
@@ -8139,6 +8154,25 @@ ${sourceText}
       .join("\n")
       .trim();
   }
+  function buildUlss6SpecificIgeReport(reportText) {
+    const lines = cleanReportLines(reportText);
+    const start = lines.findIndex(line => /DIAG\.\s*ALLERGOLOGICA\s*\(\s*IgE\s+specifiche\s*\)/i.test(line));
+    if (start < 0) return "";
+    const rows = [], missing = [];
+    const coded = /^([a-z]\d{1,3})\s+(.+)$/i;
+    const measured = /^(.+?)\s+([<>≤≥]?\s*\d+(?:[.,]\d+)?)\s+(kUa\s*\/\s*L)\b/i;
+    for (const line of lines.slice(start + 1)) {
+      const m = line.match(coded);
+      if (!m) continue;
+      const result = m[2].match(measured);
+      if (result) rows.push(`${m[1]} ${result[1].trim()}: ${result[2].replace(/\s+/g, "")} ${result[3].replace(/\s+/g, "")}`);
+      else if (!/\b(?:Pagina|Referto|Data|Richiesta)\b/i.test(line)) missing.push(`${m[1]} ${m[2].trim()}: risultato non indicato nel testo`);
+    }
+    if (rows.length < 2) return "";
+    if (missing.length) rows.push("Risultati non indicati nel testo estratto:", ...missing);
+    return rows.join("\n");
+  }
+
   function buildSynlabSpecificIgeReport(reportText) {
     const lines = String(reportText || "").replace(/\r/g, "").split("\n");
     const start = lines.findIndex(line => /DOSAGGIO\s+IgE\s+SPECIFICHE\s+ALLERGOLOGICHE/i.test(line));
@@ -8253,6 +8287,7 @@ ${sourceText}
     if (layout === "INLINE_CBC_CHEMISTRY" && kind === "EMOCROMO") return extractExplicitCbcSection(reportText);
     if(kind==="PSA_REFLEX")return buildPsaReflexLongReport(reportText);
     if(kind==="IGE_SPECIFICHE" && layout==="SYNLAB_DATA_MEDICA")return buildSynlabSpecificIgeReport(reportText);
+    if(kind==="IGE_SPECIFICHE" && layout==="ULSS6_SCHIAVONIA")return buildUlss6SpecificIgeReport(reportText);
     if(layout==="SYNLAB_DATA_MEDICA")return buildSynlabLongReport(reportText,kind);
     if(layout==="AOU_PADOVA"){
       if(kind==="EMOCROMO")return buildAouCbcLongReport(reportText);
@@ -8665,6 +8700,8 @@ ${sourceText}
 
     const map = {
       TSH:["TSH","TIREOTROPINA"],
+      TTG_IGA:["TRANSGLUTAMINASI IGA","ANTI TRANSGLUTAMINASI IGA","TTG IGA"],
+      TTG_IGG:["TRANSGLUTAMINASI IGG","ANTI TRANSGLUTAMINASI IGG","TTG IGG"],
       LH:["LH","LUTEOTROPINA","ORMONE LUTEINIZZANTE"],
       ACTH:["ACTH","CORTICOTROPINA","ADRENOCORTICOTROPO"],
       FT4:["FT4","TIROXINA"],
