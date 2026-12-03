@@ -410,3 +410,47 @@ test("flat consent places text in PDF coordinates and rejects placements outside
   assert.equal(placed.rect.join("|"), "50|384|154|400");
   assert.equal(context.consentPlacement(viewport, 800, 200, 200, "Persona sintetica"), null);
 });
+
+test("future orders inside findings reach the diary and exam preview with the original conditions", () => {
+  const request = "Ripetere ecografia addominale tra 3 mesi.";
+  const condition = "Solo se persistono i sintomi.";
+  for (const heading of ["Esame obiettivo", "Esami strumentali"]) {
+    const source = [heading, "Ecografia già eseguita. " + request, condition].join("\n");
+    const result = {diario:[], medico:[], paziente:[], problemi:[]};
+    context.localVisitItems(context.visitSourceRows(source),result,false);
+    const exams = context.visitExamCandidates(source);
+    assert.equal(exams.length,1);
+    assert.equal(exams[0].evidence,request + " " + condition);
+    assert.ok(result.diario.some(item => item.text.includes(request + " " + condition)));
+  }
+  for (const source of [
+    "Anamnesi\n" + request, "Esame obiettivo all'ingresso\n" + request,
+    "Esame obiettivo\nAlla precedente visita era stato consigliato:\n" + request,
+    "Esame obiettivo\nEcografia addominale già eseguita.",
+    "Esame obiettivo\nSi raccomanda di evitare ecografia addominale.",
+    "Esame obiettivo\nNon ripetere ecografia addominale tra 3 mesi."
+  ]) assert.equal(context.visitExamCandidates(source).length,0);
+});
+
+test("specialist analysis recovers a conditional follow-up when the local model omits it or is offline", async () => {
+  const request = "Ripetere ecografia addominale tra 3 mesi.";
+  const qualifier = "Solo se persistono i sintomi.";
+  context.inputText = ["Visita specialistica", "Esame obiettivo:", request, qualifier].join("\n");
+  for (const offline of [false,true]) {
+    context.ollamaChatOnce = async () => {
+      if (offline) throw Error("offline");
+      return JSON.stringify({diario:[],paziente:[],medico:[],problemi:[],esami:[]});
+    };
+    vm.runInContext(`
+      visitText.value = inputText;
+      documentSession = {};
+      loadVisitCatalog = async () => [];
+      renderVisitResult = (_session,result) => { globalThis.visitResult = result; };
+      renderVisitExamChoices = async (_session,source,extras) => { globalThis.examResult = visitExamCandidates(source,extras); };
+    `,context);
+    await vm.runInContext("analyzeVisit(documentSession)",context);
+    assert.ok(context.visitResult.diario.some(item => item.text.includes(request + " " + qualifier)));
+    assert.equal(context.examResult.length,1);
+    assert.equal(context.examResult[0].evidence,request + " " + qualifier);
+  }
+});

@@ -1216,6 +1216,7 @@ button:disabled {
     homeTherapy: /^terapia (?:farmacologica )?(?:a domicilio|domiciliare)/i,
     question: /^(?:quesito clinico|motivo (?:della visita|dell['’]accesso))/i,
     history: /^(?:anamnesi(?: patologica(?: remota| prossima)?| familiare| farmacologica)?|cenni anamnestici|indicazioni precedenti|terapia (?:farmacologica )?(?:domiciliare |a domicilio )?(?:precedente|in corso|abituale|all['’](?:ingresso|ammissione)|al ricovero|prima del ricovero)|storico|decorso (?:clinico|ospedaliero)|accertamenti e procedure|consulenze(?: specialistiche)?)/i,
+    admissionFindings: /^(?:sintomi ed )?esame obiettivo all['’]ingresso/i,
     findings: /^(?:esami (?:strumentali(?:\s*[-–/]\s*laboratoristic[oi])?|di laboratorio|eseguiti|microbiologici)|(?:sintomi ed )?esame obiettivo(?: all['’]ingresso)?|esiti degli esami|condizioni (?:del paziente )?alla dimissione(?: e diagnosi di dimissione)?)/i,
     dischargeDiagnosis: /^diagnosi (?:di|alla) dimissione/i,
     diagnosis: /^diagnosi(?: della visita)?/i,
@@ -1230,6 +1231,40 @@ button:disabled {
 
   function visitUnbullet(line) {
     return line.replace(/^(?:[-–—•*]+\s*|\d{1,2}[.)]\s+)/, "");
+  }
+
+  // Nei reperti obiettivi può comparire un ordine autonomo per il futuro.
+  // Limitare il recupero a quella frase e alle sue condizioni, preservando la fonte.
+  function visitFindingsDecisions(rows) {
+    const output = [];
+    const examOrder = /^(?:(?:non\s+)?(?:ripetere|eseguire|effettuare|richiedere|prescrivere|prenotare)\s+|si (?:consiglia|raccomanda|richiede|prescrive)\s+)/i;
+    const qualification = text => visitQualifier.test(text) ||
+      /^(?:(?:non prima di|entro|tra|fra|dopo)\s+(?:circa\s+)?\d+\b|se\s+|salvo\s+)/i.test(text);
+    for (const row of rows) {
+      if (row.section !== "findings") {
+        output.push(row);
+        continue;
+      }
+      const parts = row.text.split(/(?<=[.!?;])\s+/);
+      for (const part of parts) {
+        const previous = output.at(-1);
+        if (previous?.fromFindings && previous.block === row.block && qualification(part)) {
+          previous.text += " " + part;
+          previous.quote += " " + part;
+          continue;
+        }
+        const text = part.replace(visitPlanPrefix, "");
+        const attributed = previous?.block === row.block &&
+          (visitPriorDecision.test(previous.text) || /(?:precedente|pregress[oa]|riferit[oa]|consigliat[oa]|raccomandat[oa])[^.!?]*:\s*$/i.test(previous.text) ||
+           qualification(previous.text) && !previous.fromFindings);
+        const decision = !attributed && !visitPriorDecision.test(part) &&
+          (examOrder.test(text) || visitFollowup.test(text)) && !visitArranged.test(text);
+        // Conservare anche l’intestazione quando la direttiva occupa tutta la riga.
+        output.push({...row, text: part, quote: parts.length === 1 ? row.quote : part,
+          section: decision ? "plan" : "findings", fromFindings: decision});
+      }
+    }
+    return output;
   }
 
   function visitSourceRows(source) {
@@ -1298,7 +1333,7 @@ button:disabled {
       }
     }
     // In testo libero, isolare i passaggi incerti anche se condividono la riga con un ordine esplicito.
-    const classified = rows.flatMap(row => {
+    const classified = visitFindingsDecisions(rows).flatMap(row => {
       if (row.section !== "body") return [row];
       const parts = row.text.split(visitSentenceBoundary);
       const sections = parts.map(part => {
@@ -1613,7 +1648,7 @@ button:disabled {
     if (section === "dischargeTherapy") return visitAction(text, section) ? text : "";
     const decision = [];
     for (const part of text.split(/(?<=[.!?])\s+/)) {
-      if (visitAction(part, section) || (decision.length && visitQualifier.test(part))) decision.push(part);
+      if (visitAction(part, section) || (decision.length && (visitQualifier.test(part) || row.fromFindings))) decision.push(part);
     }
     return decision.join(" ");
   }
@@ -1695,6 +1730,8 @@ button:disabled {
     ]));
   }
 
+  const visitExamProhibition = /\b(?:evitare|annullare|sconsigliat[oaie]|controindicat[oaie]|non\s+(?:è\s+)?(?:pi[uù]\s+)?(?:necessari[oaie]|indicat[oaie]|raccomandat[oaie]|richiest[oaie]|consigliat[oaie]|prescritt[oaie]))\b/i;
+
   function visitExamRequestEvidence(label, quote) {
     const key = " " + documentKey(label) + " ";
     const hasLabel = text => (" " + documentKey(text) + " ").includes(key);
@@ -1702,7 +1739,7 @@ button:disabled {
     const future = /\b(?:richiedere|prescrivere|esegu(?:ire|a)|effettu(?:are|i)|ripetere|prenotare|si richiede|si prescrive|si consiglia|si raccomand[ao]|da eseguire|da effettuare|prima del controllo|visita di controllo|controllo con|prossim[oa] controll[oa]|al prossimo controllo|al follow[ -]?up|previo|previa)\b/i;
     const past = /\b(?:non\s+(?:richiedere|prescrivere|esegu(?:ire|a)|effettu(?:are|i)|ripetere)|(?:gi[àa]|precedentemente|ha)\s+(?:eseguit|effettuat|prescritt|svolt)\w*|(?:non|senza) (?:necessit[àa]|indicazione)|referto (?:precedente|pregresso))\b/i;
     return quote.split(/(?<=[.!?;])\s+/).some(sentence =>
-      hasLabel(sentence) && (future.test(sentence) || visitMonitoring.test(visitUnbullet(sentence))) && !past.test(sentence) &&
+      hasLabel(sentence) && (future.test(sentence) || visitMonitoring.test(visitUnbullet(sentence))) && !past.test(sentence) && !visitExamProhibition.test(sentence) &&
       !/\b(?:risultat[oi]|valori)\b[^.!?]{0,80}:|\b(?:normale|nella norma)\b/i.test(sentence));
   }
 
@@ -1744,7 +1781,7 @@ button:disabled {
       for (const fragment of quote.split(/(?<=[.!?;])\s+/)) {
         const action = fragment.replace(visitPlanPrefix, "");
         const match = visitMonitoring.exec(action) || requested.exec(action);
-        if (!match) continue;
+        if (!match || visitExamProhibition.test(action)) continue;
         const exams = match[1]
           .split(/\s+(?:tra|fra|dopo|entro|prima di|a distanza|ogni|solo se|soltanto se|se|in caso|qualora|salvo|a meno che|a\s+\d)\b/i)[0]
           .replace(/[.;]+$/, "").replace(/^(?:(?:un[oa]?|il|la|gli esami di|il dosaggio di)\s+|l['’])/i, "");
