@@ -5,7 +5,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 // Exercise production functions directly, without loading Eumed or patient data.
-const source = fs.readFileSync(path.join(__dirname, '../segretario.js'), 'utf8');
+const scripts = require('../manifest.json').content_scripts[0].js;
+const source = scripts.map(file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8')).join('\n');
 const labMatching = require('../vendor/segretario-mmg/lab-matching.js');
 function load(names, globals = {}, existingContext = null) {
   const context = existingContext || vm.createContext({ sleep: async () => {}, ...globals });

@@ -7,14 +7,16 @@ const path = require("node:path");
 const source = fs.readFileSync(path.join(__dirname, "../segretario.js"), "utf8");
 const start = source.indexOf("  let documentSession = null;");
 const end = source.indexOf('  clinicalEl("modeVisit").onclick', start);
-const jsonStart = source.indexOf("  function extractJSONObject(");
-const jsonEnd = source.indexOf("  function attachOriginalLongReportText(", jsonStart);
+const ollamaSource = fs.readFileSync(path.join(__dirname, "../vendor/segretario-mmg/ollama-extraction.js"), "utf8");
+const jsonStart = ollamaSource.indexOf("  function extractJSONObject(");
+const jsonEnd = ollamaSource.indexOf("  function attachOriginalLongReportText(", jsonStart);
 const context = vm.createContext({
   clinicalEl: () => ({}),
   location: { href: "/synthetic" },
   document: { querySelectorAll: () => [] }
 });
-vm.runInContext(source.slice(jsonStart, jsonEnd) + source.slice(start, end), context);
+assert.ok(jsonStart >= 0 && jsonEnd > jsonStart && start >= 0 && end > start);
+vm.runInContext(ollamaSource.slice(jsonStart, jsonEnd) + source.slice(start, end), context);
 
 test("specialist preview keeps exact instructions and rejects unsupported quantities and diagnoses", () => {
   const quote = "Ripetere emocromo tra 3 mesi solo se indicato al controllo.";

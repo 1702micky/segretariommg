@@ -4,13 +4,22 @@ La pagina iniziale è dedicata a chi usa il programma. Qui sono raccolti i rifer
 
 ## Codice dell'estensione
 
-Chrome carica in ordine i tre script dichiarati in `manifest.json`. In `vendor/segretario-mmg/` si trova codice del progetto: questa posizione permette anche agli updater già installati di distribuirlo.
+Chrome carica i content script nell'ordine dichiarato in `manifest.json`, nel mondo isolato dell'estensione. I file in `vendor/segretario-mmg/` sono codice del progetto, distribuito anche agli updater già installati. Si possono modificare direttamente senza generare un bundle.
 
-- `lab-matching.js` contiene le funzioni pure per nomi e sinonimi degli esami, campioni, unità e punteggio di corrispondenza.
-- `update-panel.js` contiene il markup del pannello aggiornamenti, gli eventi e gli stati di attesa ed errore.
-- `segretario.js` collega i due moduli al resto dell'interfaccia e gestisce i flussi Eumed.
+| Per intervenire su | File |
+| --- | --- |
+| Impostazioni, identità dell'estensione, date e utilità condivise | `extension-context.js` |
+| Lettura delle griglie, selezione delle righe, scrittura campi e referti estesi | `eumed-grid.js`, `eumed-fields.js`, `eumed-long-reports.js` |
+| Confronto di esami, campioni, unità e scelta dal catalogo | `lab-matching.js`, `exam-resolver.js` |
+| Conversioni, valori, intervalli e formati dei laboratori | `measurement-values.js`, `report-measurements.js`, `report-layouts.js` |
+| Estrazione locale con Ollama e analisi di esami già prescritti | `ollama-extraction.js`, `prescribed-extraction.js` |
+| Lettura di PDF e immagini, OCR locale | `local-documents.js` |
+| Referti senza prescrizione: catalogo, estrazione, inserimento | `unprescribed-catalog.js`, `unprescribed-extraction.js`, `unprescribed-entry.js` |
+| Prescrizione da lista | `prescription-list.js` |
+| Pannello aggiornamenti | `update-panel.js` |
+| Interfaccia, revisione clinica e coordinamento dei flussi | `segretario.js` |
 
-I test Node importano i due moduli direttamente. Per verificare anche la loro integrazione, eseguire tutti i test con `node --test tests/*.test.cjs` (Node 22).
+I file di flusso condividono lo stato dell'istanza. L'inizializzazione dell'interfaccia avviene per ultima. Per un nuovo content script aggiornare il manifest e l'elenco dei file ammessi in `.gitignore`. La build verifica che ogni script del manifest sia nel pacchetto di aggiornamento.
 
 ## Test
 

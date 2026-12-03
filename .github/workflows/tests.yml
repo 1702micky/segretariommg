@@ -22,12 +22,18 @@ jobs:
       - name: Unit tests
         shell: pwsh
         run: |
-          node --check segretario.js
+          $manifest = Get-Content manifest.json -Raw | ConvertFrom-Json
+          foreach ($script in $manifest.content_scripts[0].js) {
+            node --check $script
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node --check background.js
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node --test tests/vaadin-regression.test.cjs tests/ollama-models.test.cjs tests/diagnostics.test.cjs tests/updates.test.cjs tests/documenti-clinici.test.cjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Synthetic Chrome startup
+        run: python tests/content-startup.test.py
       # Test PowerShell isolati: non installano o avviano Ollama.
       - name: Installer regression checks
         shell: powershell
