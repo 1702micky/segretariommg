@@ -6,9 +6,14 @@ const vm = require('node:vm');
 
 // Exercise production functions directly, without loading Eumed or patient data.
 const source = fs.readFileSync(path.join(__dirname, '../segretario.js'), 'utf8');
+const labMatching = require('../vendor/segretario-mmg/lab-matching.js');
 function load(names, globals = {}, existingContext = null) {
   const context = existingContext || vm.createContext({ sleep: async () => {}, ...globals });
   for (const name of names) {
+    if (Object.hasOwn(labMatching, name)) {
+      context[name] = labMatching[name];
+      continue;
+    }
     const match = new RegExp(`^  (?:async )?function ${name}\\(`, 'm').exec(source);
     assert.ok(match, `Production function ${name} exists`);
     const tail = source.slice(match.index + match[0].length);
@@ -464,7 +469,7 @@ test('timed urine measurements retain their source units and numeric ranges', ()
 test('ULSS6 serum amylase and TSH mU/L remain source-bound', () => {
   const c = resolverContext();
   c.getLongReportKind = () => '';
-  vm.runInContext(source.match(/  function specimenCompatible\([\s\S]*?\n  \}/)[0], c);
+  c.specimenCompatible = labMatching.specimenCompatible;
   load(['normalizeUnit','normalizedUnitLoose','unitCompatibleWithConcept','normalizeOcrDisplayUnit',
     'isLikelyLabUnitToken','detectUrineClusterRange','isUrineComponentLabel',
     'parseBilateralRangeFromTail','shouldSuppressAutomaticRange','extractPaddleTabularResults',
@@ -509,7 +514,7 @@ test('serum cupremia and plasma zinc resolve to the matching Eumed targets', () 
   load(['getLongReportKind','parseInlineSpecimenMeasurement','parseAnchoredMeasurementLine',
     'parsePureBilateralRangeLine','parseNearbyBilateralRange','extractSpecimenAnchoredResults',
     'normalizedUnitLoose','unitCompatibleWithConcept','resolveExamName'],{},c);
-  vm.runInContext(source.match(/  function specimenCompatible\([\s\S]*?\n  \}/)[0],c);
+  c.specimenCompatible = labMatching.specimenCompatible;
   c.getAvailableExams=()=>['RAME [S]','ZINCO [S]',
     'IgE SPECIFICHE ALLERGOLOGICHE QUANTITATIVO PER INALANTI E ALIMENTI. Fino a 12 allergeni'];
   const rows=c.extractSpecimenAnchoredResults([
@@ -1116,8 +1121,7 @@ test('Italian CBC ends before a following SI-prefixed VES test',()=>{
 
 test('the production Eumed resolver keeps existing matrix-specific and complex rows out of transfer',()=>{
   const c=transferContext();
-  const specimenStart=source.indexOf('  function specimenCompatible(');
-  vm.runInContext(source.slice(specimenStart,source.indexOf('  const CATALOG_QUERY_ALIASES',specimenStart)),c);
+  c.specimenCompatible = labMatching.specimenCompatible;
   load(['matchCatalog','gridMatchesCatalogEntry','resolveExamName'],{},c);
   vm.runInContext(source.match(/  const EXAM_ALIASES = \{[\s\S]*?\n  \};/)[0],c);
   c.getAvailableExams=()=>['CREATININA [S] con eventuale eGFR','ESAME EMOCROMOCITOMETRICO','CALCIO TOTALE [S]','VITAMINA D (25 OH)',

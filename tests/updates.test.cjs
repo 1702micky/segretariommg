@@ -2,7 +2,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const background=fs.readFileSync(path.join(__dirname,'../background.js'),'utf8');
-const content=fs.readFileSync(path.join(__dirname,'../segretario.js'),'utf8');
+const updatePanel = require('../vendor/segretario-mmg/update-panel.js');
 const release=(version='0.16.20')=>({tag_name:'v'+version,draft:false,prerelease:false,
   assets:[{name:`SegretarioMMG-Setup-${version}.exe`,size:100,browser_download_url:'https://untrusted.invalid/setup.exe'},
     {name:'segretario-mmg-update.zip',size:100,digest:'sha256:'+'1'.repeat(64)}]});
@@ -64,20 +64,21 @@ test('network failure is unknown, never falsely up to date; foreign senders cann
 });
 
 function ui(request) {
-  const node=()=>({textContent:'',style:{},hidden:false,disabled:false,removeAttribute(key){delete this[key];}});
-  const c=vm.createContext({isBusy:false,extensionUpdateChecking:false,
-    extensionUpdateCheck:node(),extensionUpdateLaunch:node(),extensionUpdateDownload:node(),extensionUpdateHelp:node(),extensionUpdateStatus:node(),
-    requestOllamaMetadata:request});
-  const start=content.indexOf('  async function refreshExtensionUpdate(');
-  const tail=content.slice(start),end=tail.indexOf('\n  const aiModelRefresh');
-  assert.ok(start>=0&&end>0);
-  vm.runInContext(tail.slice(0,end),c);return c;
+  const c = { isBusy: false };
+  for (const [, id] of updatePanel.markup.matchAll(/id="([^"]+)"/g)) {
+    c[id] = { style: {}, removeAttribute(key) { delete this[key]; },
+      addEventListener(type, handler) { this[type] = handler; } };
+  }
+  const panel = updatePanel.attach({getElementById: id => c[id]}, {
+    version: '0.16.15', isBusy: () => c.isBusy, requestUpdate: request
+  });
+  return Object.assign(c, panel);
 }
 test('home UI shows the new version and download instructions; busy work prevents checking',async()=>{
   let calls=0;
   const c=ui(async()=>{calls++;return {update:{current:'0.16.15',latest:'0.16.20',state:'available',checkedAt:Date.now(),updaterAvailable:true,downloadUrl:'https://github.com/1702micky/segretariommg/releases/download/v0.16.20/SegretarioMMG-Setup-0.16.20.exe'}};});
-  c.isBusy=true;await c.refreshExtensionUpdate(true);assert.equal(calls,0);
-  c.isBusy=false;await c.refreshExtensionUpdate(true);
+  c.isBusy=true;await c.refresh(true);assert.equal(calls,0);
+  c.isBusy=false;await c.refresh(true);
   assert.match(c.extensionUpdateStatus.textContent,/0.16.20/);assert.equal(c.extensionUpdateHelp.hidden,false);
   assert.equal(c.extensionUpdateLaunch.href,'segretariommg-update://open');
   assert.equal(c.extensionUpdateLaunch.style.display,'block');
@@ -85,10 +86,33 @@ test('home UI shows the new version and download instructions; busy work prevent
 });
 test('home UI removes stale download links and displays failures without blocking model selection',async()=>{
   const c=ui(async()=>{throw Error('offline');});
-  c.extensionUpdateLaunch.href='stale';c.extensionUpdateDownload.href='stale';await c.refreshExtensionUpdate();
+  c.extensionUpdateLaunch.href='stale';c.extensionUpdateDownload.href='stale';await c.refresh();
   assert.equal(c.extensionUpdateLaunch.href,undefined);
   assert.equal(c.extensionUpdateDownload.href,undefined);
   assert.equal(c.extensionUpdateDownload.style.display,'none');
   assert.match(c.extensionUpdateStatus.textContent,/Impossibile verificare/);
   assert.equal(c.extensionUpdateCheck.disabled,false);
+});
+
+test('update panel coordinates clicks, pending requests and busy state', async () => {
+  let finish;
+  let calls = 0;
+  const c = ui(message => {
+    calls++;
+    assert.equal(message.force, true);
+    return new Promise(resolve => { finish = resolve; });
+  });
+  const pending = c.extensionUpdateCheck.click();
+  await c.extensionUpdateCheck.click();
+  assert.equal(calls, 1);
+  let prevented = false;
+  c.extensionUpdateLaunch.click({preventDefault() { prevented = true; }});
+  assert.equal(prevented, true);
+  c.isBusy = true;
+  finish({update: {state: 'current', checkedAt: Date.now()}});
+  await pending;
+  assert.equal(c.extensionUpdateCheck.disabled, true);
+  c.isBusy = false;
+  c.syncBusy();
+  assert.equal(c.extensionUpdateCheck.disabled, false);
 });

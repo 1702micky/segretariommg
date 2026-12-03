@@ -2,6 +2,16 @@
 
 La pagina iniziale è dedicata a chi usa il programma. Qui sono raccolti i riferimenti per chi lo mantiene.
 
+## Codice dell'estensione
+
+Chrome carica in ordine i tre script dichiarati in `manifest.json`. In `vendor/segretario-mmg/` si trova codice del progetto: questa posizione permette anche agli updater già installati di distribuirlo.
+
+- `lab-matching.js` contiene le funzioni pure per nomi e sinonimi degli esami, campioni, unità e punteggio di corrispondenza.
+- `update-panel.js` contiene il markup del pannello aggiornamenti, gli eventi e gli stati di attesa ed errore.
+- `segretario.js` collega i due moduli al resto dell'interfaccia e gestisce i flussi Eumed.
+
+I test Node importano i due moduli direttamente. Per verificare anche la loro integrazione, eseguire tutti i test con `node --test tests/*.test.cjs` (Node 22).
+
 ## Test
 
 ```powershell

@@ -1,6 +1,10 @@
 work/
 outputs/
-vendor/
+vendor/*
+!vendor/segretario-mmg/
+vendor/segretario-mmg/*
+!vendor/segretario-mmg/lab-matching.js
+!vendor/segretario-mmg/update-panel.js
 __pycache__/
 *.log
 *.pdf

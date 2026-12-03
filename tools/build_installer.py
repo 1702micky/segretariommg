@@ -6,6 +6,9 @@ output=root/'outputs';output.mkdir(exist_ok=True)
 version=json.loads((root/'manifest.json').read_text())['version']
 names=['manifest.json','segretario.js','background.js','lab_catalog.json','paddle_sandbox.html','paddle_sandbox.js','README.txt','VERIFICA_PADDLEOCR_BROWSER.ps1','PaddleOCR_Browser/paddleocr_bridge.mjs']
 names += [p.relative_to(root).as_posix() for p in (root/'vendor').rglob('*') if p.is_file()]
+for content_script in json.loads((root/'manifest.json').read_text())['content_scripts']:
+ for script in content_script['js']:
+  if script not in names:raise ValueError(f'Content script missing from update inventory: {script}')
 assert len(names)==len(set(names))
 assert all('..' not in Path(n).parts for n in names)
 inventory={'version':version,'files':[{'path':n,'sha256':hashlib.sha256((root/n).read_bytes()).hexdigest()} for n in names]}
