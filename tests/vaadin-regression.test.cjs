@@ -9,7 +9,7 @@ const scripts = require('../manifest.json').content_scripts[0].js;
 const source = scripts.map(file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8')).join('\n');
 const labMatching = require('../vendor/segretario-mmg/lab-matching.js');
 function load(names, globals = {}, existingContext = null) {
-  const context = existingContext || vm.createContext({ sleep: async () => {}, ...globals });
+  const context = existingContext || vm.createContext({ SegretarioLab: labMatching, sleep: async () => {}, ...globals });
   for (const name of names) {
     if (Object.hasOwn(labMatching, name)) {
       context[name] = labMatching[name];
@@ -1852,4 +1852,32 @@ test('la selezione conserva misure di altre sezioni nelle domande composte', () 
     assert.deepEqual(Array.from(c.clinicalRelevantFacts(facts,'Quali valori di '+exam+' e '+measure+' risultano?',[]),f=>f.id),['F1','F2','F3']);
     assert.deepEqual(Array.from(c.clinicalRelevantFacts(facts,'Quale valore di '+exam+' e a quale data?',[]),f=>f.id),['F1']);
   }
+});
+
+test('mixed chemistry and complete urine panels keep values in their source section', () => {
+  const c = transferContext();
+  load(['normalizeOcrDisplayUnit','isLikelyLabUnitToken','detectUrineClusterRange','isUrineComponentLabel'],{},c);
+  load(['rawResultCoveredByUnprescribedComplex'],{},c);
+  for (const markers of [[], ['Peso specifico 1,016', 'Nitriti assenti', 'Urobilinogeno normale']]) {
+    const source = ['SYNLAB DATA MEDICA', 'DATA REFERTO', 'CHIMICA CLINICA',
+      'GLUCOSIO\t95\tmg/dL', 'U - ESAME URINE COMPLETO',
+      'Glucosio\t18\tmg/dL', 'Proteine\t12\tmg/dL', ...markers,
+      'CHIMICA CLINICA', 'GLUCOSIO\t96\tmg/dL'].join('\n');
+    const raw = c.extractUnprescribedDeterministicRaw(source, 'SYNLAB_DATA_MEDICA');
+    assert.deepEqual(Array.from(raw, row => row.value), ['95', '96']);
+    assert.ok(raw.every(row => !c.rawResultCoveredByUnprescribedComplex(row,[{complexKind:'URINE'}])));
+    assert.ok(raw.every(row => c.prepareUnprescribedNumericCandidate(row,'',{}).item.catalogCode === '90.27.1_2'));
+    const urine = c.buildSynlabLongReport(source, 'URINE');
+    assert.match(urine, /Glucosio\s+18/);
+    assert.match(urine, /Proteine\s+12/);
+    assert.doesNotMatch(urine, /95|96|CHIMICA CLINICA/);
+  }
+});
+
+test('AI numeric evidence cannot turn a urine panel component into a serum result', () => {
+  const c = evidenceContext();
+  const source = 'U - ESAME URINE COMPLETO\nGlucosio 18 mg/dL\nCHIMICA CLINICA\nGlucosio 95 mg/dL';
+  const item = { raw_label: 'Glucosio', unit: 'mg/dL' };
+  assert.equal(c.validateAiMeasurementEvidence({...item,value:'18'},source),null);
+  assert.ok(c.validateAiMeasurementEvidence({...item,value:'95'},source));
 });

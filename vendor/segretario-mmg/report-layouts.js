@@ -459,7 +459,12 @@
     return rows.join("\n");
   }
 
-  function buildSynlabLongReport(reportText,kind){const lines=cleanReportLines(reportText);if(kind==="EMOCROMO"){const section=sliceKnownSection(lines,line=>/ESAME EMOCROMOCITOMETRICO|EMOCROMO COMPLETO/i.test(line),line=>/^(?:SI|P|S|U|B)\s*-\s*/i.test(line)&&!/EMOCROM/i.test(line));return cleanupKnownLongReportLines(section).join("\n").trim();}if(kind==="URINE"){const section=sliceKnownSection(lines,line=>/^(?:U\s*-\s*)?ESAME URINE COMPLETO/i.test(line),line=>/^\(\*\)\s*=/.test(line)||/^\[SIGNIT_/i.test(line)||/^Firmato digitalmente/i.test(line));return cleanupKnownLongReportLines(section).join("\n").trim();}if(kind==="PROTIDOGRAMMA"){const section=sliceKnownSection(lines,line=>/PROTIDOGRAMMA/i.test(line)||(/ELETTROFORESI/i.test(line)&&/PROTEIN/i.test(line)),line=>/^(?:P|S|U)\s*-\s*/i.test(line));return cleanupKnownLongReportLines(section).join("\n").trim();}return "";}
+  function buildSynlabLongReport(reportText,kind){const lines=cleanReportLines(reportText);if(kind==="EMOCROMO"){const section=sliceKnownSection(lines,line=>/ESAME EMOCROMOCITOMETRICO|EMOCROMO COMPLETO/i.test(line),line=>/^(?:SI|P|S|U|B)\s*-\s*/i.test(line)&&!/EMOCROM/i.test(line));return cleanupKnownLongReportLines(section).join("\n").trim();}if(kind==="URINE"){
+      const sections = SegretarioLab.urinalysisSections(lines);
+      return sections.map(({start, end}) =>
+        cleanupKnownLongReportLines(lines.slice(start, end + 1)).join("\n")
+      ).join("\n").trim();
+    }if(kind==="PROTIDOGRAMMA"){const section=sliceKnownSection(lines,line=>/PROTIDOGRAMMA/i.test(line)||(/ELETTROFORESI/i.test(line)&&/PROTEIN/i.test(line)),line=>/^(?:P|S|U)\s*-\s*/i.test(line));return cleanupKnownLongReportLines(section).join("\n").trim();}return "";}
 
   function buildUlss6LongReport(reportText,kind){
     const lines=cleanReportLines(reportText);
@@ -472,7 +477,7 @@
       return cleanupKnownLongReportLines(section).join("\n").trim();
     }
     if(kind==="URINE"){
-      const section=sliceKnownSection(lines,line=>/^U[_ -]ESAME CHIMICO FISICO URINE/i.test(line),line=>/^IMPORTANTE:/i.test(line));
+      const section = SegretarioLab.urinalysisSections(lines).flatMap(({start, end}) => lines.slice(start, end + 1));
       const hasRatioTarget=getAvailableExams().some(exam=>{
         const n=normalizeExamName(exam);
         return /RAPPORTO.*(?:ALBUMINA|ALB).*CREAT|\bRAC\b/.test(n) ||

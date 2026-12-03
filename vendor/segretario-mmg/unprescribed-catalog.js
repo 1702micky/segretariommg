@@ -902,7 +902,7 @@
     if (kinds.has("PSA_REFLEX") && ["PSA_TOTAL", "PSA_FREE"].includes(concept)) return true;
 
     if (kinds.has("EMOCROMO") && isLongReportComponent(label, new Set(["EMOCROMO"]))) return true;
-    if (kinds.has("URINE") && isLongReportComponent(label, new Set(["URINE"]))) return true;
+    if (!item._outsideUrinePanel && kinds.has("URINE") && isLongReportComponent(label, new Set(["URINE"]))) return true;
     if (kinds.has("PROTIDOGRAMMA") && isLongReportComponent(label, new Set(["PROTIDOGRAMMA"]))) return true;
     if (kinds.has("TIPIZZAZIONE_LINFOCITARIA") && isLongReportComponent(label, new Set(["TIPIZZAZIONE_LINFOCITARIA"]))) return true;
     if (kinds.has("TIPIZZAZIONE_MONOCLONALE") && isLongReportComponent(label, new Set(["TIPIZZAZIONE_MONOCLONALE"]))) return true;

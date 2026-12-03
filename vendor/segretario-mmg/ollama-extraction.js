@@ -747,8 +747,10 @@ ${numberedReportText}
     const key = normalizeExamName(label);
     if (!key) return null;
     const starts = lines.map((line, index) => normalizeExamName(line).includes(key) ? index : -1).filter(i => i >= 0);
+    const urineSections = SegretarioLab.isUrineComponentLabel(label) ? SegretarioLab.urinalysisSections(lines) : [];
     const candidates = [];
     for (const start of starts) {
+      if (urineSections.some(section => start >= section.start && start <= section.end)) continue;
       if (item.line_start != null && Number(item.line_start) !== start + 1) continue;
       let end = start;
       // Continuations may contain units/numbers, never another named examination.

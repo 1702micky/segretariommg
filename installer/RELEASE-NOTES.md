@@ -1,3 +1,3 @@
-Segretario MMG 0.16.63
+Segretario MMG 0.16.64
 
-- Organizzati in file distinti la lettura dei referti, la selezione degli esami, la compilazione delle griglie, la prescrizione da lista e la lettura locale dei documenti.
+- Nei referti misti, il parser riconosce le sezioni urinarie esplicite e separa glucosio e altri componenti dalla chimica clinica adiacente. La verifica delle proposte IA controlla anche la posizione della riga nel pannello urine.

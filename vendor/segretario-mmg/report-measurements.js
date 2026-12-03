@@ -162,6 +162,7 @@
       .split("\n")
       .map(line => line.replace(/\s+/g, " ").trim());
 
+    const urineSections = SegretarioLab.urinalysisSections(lines);
     const out = [];
 
     for (let i = 0; i < lines.length; i++) {
@@ -219,6 +220,8 @@
       }
 
       if (!label || !measurement) continue;
+      if (specimen === "U" && urineSections.some(section => i >= section.start && i <= section.end) &&
+          SegretarioLab.isUrineComponentLabel(label)) continue;
 
       // Emocromo e urine complete vengono gestiti come referti lunghi.
       if (getLongReportKind(label)) continue;
@@ -308,15 +311,6 @@
     return /^(?:mg\/g|mg\/dl|mg\/l|mmol\/l|umol\/l|nmol\/l|ng\/ml|ng\/l|pg\/ml|ug\/l|ug\/dl|u\/l|ui\/l|u\/ml|ku\/l|kua\/l|mu\/l|miu\/l|mui\/l|meq\/l|mg\/24h|g\/24h|mmol\/24h|%|g\/dl|g\/l|10\^?[369]\/l|x10\^?[369]\/l|fl|pg)$/.test(u);
   }
 
-  function isUrineComponentLabel(text) {
-    const n = normalizeExamName(text);
-    return [
-      "PESO SPECIFICO","DENSITA","PH","NITRITI","UROBILINOGENO",
-      "CORPI CHETONICI","CELLULE EPITELIALI","BATTERI","CILINDRI",
-      "CRISTALLI","SEDIMENTO","LEUCOCITI","ERITROCITI","PROTEINE",
-      "ALBUMINA","GLUCOSIO","EMOGLOBINA","BILIRUBINA"
-    ].some(term => n.includes(term));
-  }
 
   function detectUrineClusterRange(lines) {
     const strong = [
@@ -347,11 +341,20 @@
     // Sia Paddle sia PDF.js ricostruiscono colonne tramite TAB.
     if (!lines.some(line => line.includes("\t"))) return [];
 
-    const urineRange = detectUrineClusterRange(lines);
+    const urineSections = SegretarioLab.urinalysisSections(lines);
+    const hasExplicitUrinePanel = urineSections.length > 0;
+    let inChemistry = false;
+    if (!hasExplicitUrinePanel) {
+      const inferred = detectUrineClusterRange(lines);
+      if (inferred) urineSections.push(inferred);
+    }
     const out = [];
 
     for (let i = 0; i < lines.length; i++) {
       const rawLine = String(lines[i] || "").trim();
+      if (/^(?:CHIMICA CLINICA|BIOCHIMICA(?: CLINICA)?)\s*[:.]?$/i.test(rawLine)) inChemistry = true;
+      const inUrine = urineSections.some(section => i >= section.start && i <= section.end);
+      if (inUrine || /^(?:EMATOLOGIA|EMOCROMO|IMMUNOLOGIA)\b/i.test(rawLine)) inChemistry = false;
       if (!rawLine || !rawLine.includes("\t")) continue;
 
       const cells = rawLine
@@ -395,10 +398,8 @@
       // Dentro il cluster urine non trasformare componenti (es. Glucosio
       // urinario) nella corrispondente prestazione sierica.
       if (
-        urineRange &&
-        i >= urineRange.start &&
-        i <= urineRange.end &&
-        isUrineComponentLabel(label)
+        inUrine && SegretarioLab.detectSpecimen(label) !== "SERUM" &&
+        SegretarioLab.isUrineComponentLabel(label)
       ) {
         continue;
       }
@@ -434,6 +435,7 @@
         raw_label: label,
         evidence: rawLine.replace(/\t+/g, " | "),
         _deterministic: true,
+        _outsideUrinePanel: hasExplicitUrinePanel && !inUrine && inChemistry && SegretarioLab.detectSpecimen(label) !== "URINE",
         _paddleTabular: true
       });
     }
@@ -496,6 +498,10 @@
     }
 
     if (kind === "URINE") {
+      const lines = String(reportText || "").split(/\r?\n/);
+      if (SegretarioLab.urinalysisSections(lines).some(({start, end}) =>
+        lines.slice(start + 1, end + 1).some(line =>
+          SegretarioLab.isUrineComponentLabel(line.split("\t")[0]) && /\t\s*[<>≤≥]?\s*\d/.test(line)))) return true;
       const strong = [
         "PESO SPECIFICO", "DENSITA", "NITRITI",
         "UROBILINOGENO", "CORPI CHETONICI",
@@ -529,6 +535,17 @@
       .map(line => line.trim());
 
     if (!lines.length) return "";
+
+    if (kind === "URINE") {
+      const sections = SegretarioLab.urinalysisSections(lines);
+      if (sections.length) return sections.map(({start, end}) => {
+        const panel = lines.slice(start, end + 1);
+        let last = panel.findLastIndex(line => SegretarioLab.isUrineComponentLabel(line));
+        if (last < 1) return "";
+        while (last + 1 < panel.length && /^(?:[<>≤≥+\d]|negativ|assent|normal)/i.test(panel[last + 1])) last++;
+        return panel.slice(0, last + 1).filter(Boolean).join("\n");
+      }).filter(Boolean).join("\n");
+    }
 
     const patterns =
       kind === "EMOCROMO"

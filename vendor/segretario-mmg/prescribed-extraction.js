@@ -511,7 +511,10 @@
     const rejected = [];
     const recognizedNotInGrid = [];
 
+    const nonUrineKinds = new Set(detectedLongKinds);
+    nonUrineKinds.delete("URINE");
     for (const item of rawResults) {
+      const itemLongKinds = item._outsideUrinePanel ? nonUrineKinds : detectedLongKinds;
       let aiExam = cleanModelLabLabel(item.exam ?? "");
       let rawLabel = cleanModelLabLabel(item.raw_label ?? "");
       let rawValue = String(item.value ?? "").trim();
@@ -530,7 +533,7 @@
 
       if (comparatorMatch) {
         if (
-          isLongReportComponent(`${rawLabel} ${aiExam}`, detectedLongKinds) ||
+          isLongReportComponent(`${rawLabel} ${aiExam}`, itemLongKinds) ||
           isHbA1cLabel(`${rawLabel} ${aiExam}`) ||
           isHbA1cAuxiliaryLine(`${rawLabel} ${aiExam}`)
         ) {
@@ -563,7 +566,7 @@
         if (
           isLongReportComponent(
             `${rawLabel} ${aiExam}`,
-            detectedLongKinds
+            itemLongKinds
           )
         ) {
           continue;
@@ -627,7 +630,7 @@
         getLongReportKind(resolution.exam) &&
         isLongReportComponent(
           `${rawLabel} ${aiExam}`,
-          detectedLongKinds
+          itemLongKinds
         )
       ) {
         // Es. PSA totale/libero -> PSA Reflex:
@@ -641,7 +644,7 @@
         if (
           isLongReportComponent(
             componentText,
-            detectedLongKinds
+            itemLongKinds
           )
         ) {
           continue;

@@ -11,6 +11,37 @@ const SegretarioLab = (() => {
       .trim();
   }
 
+  function isUrineComponentLabel(text) {
+    const n = normalizeExamName(text);
+    return [
+      "PESO SPECIFICO","DENSITA","PH","NITRITI","UROBILINOGENO",
+      "CORPI CHETONICI","CELLULE EPITELIALI","BATTERI","CILINDRI",
+      "CRISTALLI","SEDIMENTO","LEUCOCITI","ERITROCITI","PROTEINE",
+      "ALBUMINA","GLUCOSIO","EMOGLOBINA","BILIRUBINA"
+    ].some(term => n.includes(term));
+  }
+
+  // Indici nelle righe originali: ignorare una pagina o uno spazio cambia
+  // l'allineamento tra l'analita e la sezione del PDF.
+  function urinalysisSections(lines) {
+    const sections = [];
+    let section = null;
+    const heading = /^(?:U\s*[-–_]\s*)?(?:ESAME (?:DELLE )?URINE(?: COMPLETO)?|ESAME COMPLETO (?:DELLE )?URINE|PROFILO URINARIO|ESAME (?:CHIMICO[ -]FISICO|CITOFLUORIMETRICO E MICROSCOPICO) (?:DELLE )?URINE)\s*[:.]?$/i;
+    const boundary = /^(?:(?:SI|S|P|PL|B)\s*[-–]\s*\S|(?:CHIMICA CLINICA|BIOCHIMICA(?: CLINICA)?|EMATOLOGIA|IMMUNOCHIMICA|IMMUNOLOGIA|EMOCROMO(?: COMPLETO)?|PROFILO (?:EMATOLOGICO|PROTEICO))\s*[:.]?$|IMPORTANTE:|Firmato digitalmente\b|\[SIGNIT_|\(\*\)\s*=)/i;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (heading.test(line)) {
+        section = {start: i, end: i};
+        sections.push(section);
+      } else if (boundary.test(line) || /\[(?:S|P|SG|U)\]|^U\s*[-–]\s*.*\b24\s*(?:H|ORE)\b/i.test(line.split("\t")[0])) {
+        section = null;
+      } else if (section) {
+        section.end = i;
+      }
+    }
+    return sections;
+  }
+
   function detectSpecimen(text) {
     const n = normalizeExamName(text);
     if (/\[\s*U\s*\]/i.test(String(text))) return "URINE";
@@ -582,6 +613,8 @@ const SegretarioLab = (() => {
   }
 
   return {
+    urinalysisSections,
+    isUrineComponentLabel,
     normalizeExamName,
     detectSpecimen,
     specimenCompatible,
