@@ -156,7 +156,7 @@
     if (urine && /ACIDO CITRICO|CITRAT/.test(n) && timed) return exact("90.02.2_3");
     if (urine && /ACIDO OSSALICO|OSSALAT/.test(n)) return exact("90.35.3_0");
 
-    if (/COLESTEROLO NON HDL/.test(n)) return { blocked: true, reason: "Colesterolo non-HDL: dato derivato senza prestazione autonoma univoca nel catalogo. Consulta il valore nel referto originale." };
+    if (/\bNON HDL\b/.test(n)) return { blocked: true, reason: "Colesterolo non-HDL: dato derivato senza prestazione autonoma univoca nel catalogo. Consulta il valore nel referto originale." };
     if (detectSpecimen(query) !== "URINE" && /^COLESTEROLO(?: TOTALE)?(?: S)?$/.test(stripSpecimenPrefix(query))) return exact("90.14.3_0");
 
     // Il rapporto albumina/creatinina non e' il dosaggio della creatinina

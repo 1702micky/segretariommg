@@ -349,49 +349,51 @@
       if (inferred) urineSections.push(inferred);
     }
     const out = [];
+    const numberCell = /^[<>≤≥]?\s*[+-]?\d+(?:[.,]\d+)?$/;
+    let columns = null;
 
     for (let i = 0; i < lines.length; i++) {
       const rawLine = String(lines[i] || "").trim();
       if (/^(?:CHIMICA CLINICA|BIOCHIMICA(?: CLINICA)?)\s*[:.]?$/i.test(rawLine)) inChemistry = true;
       const inUrine = urineSections.some(section => i >= section.start && i <= section.end);
       if (inUrine || /^(?:EMATOLOGIA|EMOCROMO|IMMUNOLOGIA)\b/i.test(rawLine)) inChemistry = false;
-      if (!rawLine || !rawLine.includes("\t")) continue;
+      if (rawLine.startsWith("=== PAGINA ") || /^(?:CHIMICA CLINICA|EMATOLOGIA|IMMUNOLOGIA)\s*[:.]?$/i.test(rawLine)) columns = null;
+      if (!rawLine.includes("\t")) continue;
 
-      const cells = rawLine
-        .split(/\t+/)
-        .map(x => x.trim())
-        .filter(Boolean);
-
+      const cells = rawLine.split(/\t+/).map(cell => cell.trim())
+        .filter(cell => cell && !/^(?:[*+!↑↓]+|[HL])$/i.test(cell));
       if (cells.length < 3) continue;
 
-      let unitIndex = -1;
-
-      for (let j = 1; j < cells.length; j++) {
-        if (isLikelyLabUnitToken(cells[j])) {
-          unitIndex = j;
-          break;
-        }
+      const headings = cells.map(normalizeExamName);
+      const unitColumn = headings.findIndex(h => /^(?:UNITA(?: DI MISURA)?|U M|UM|U D M)$/.test(h));
+      if (unitColumn >= 0 && headings.some(h => /RISULTAT|ESITO|VALORE|PRECEDENT|RIFERIMENTO|INTERVALLO/.test(h))) {
+        const values = headings.map((h, j) => /^(?:RISULTAT[OI]|ESITO|VALORE)(?: ATTUALE)?$/.test(h) ? j : -1).filter(j => j >= 0);
+        columns = {
+          count: cells.length, unit: unitColumn, value: values.length === 1 ? values[0] : -1,
+          label: headings.findIndex(h => /^(?:ESAM[EI]|ANALITA|ANALISI|COSTITUENTE|PARAMETRO|DESCRIZIONE)$/.test(h)),
+          range: headings.findIndex(h => /INTERVALLO|RIFERIMENTO/.test(h))
+        };
+        continue;
       }
 
-      if (unitIndex < 1) continue;
-
-      let valueIndex = -1;
-
-      for (let j = unitIndex - 1; j >= 1; j--) {
-        if (/^[<>≤≥]?\s*[+-]?\d+(?:[.,]\d+)?$/.test(cells[j])) {
-          valueIndex = j;
-          break;
-        }
+      let unitIndex, valueIndex, label, tail;
+      if (columns) {
+        // Una cella mancante può spostare il precedente o il limite nella colonna del risultato.
+        if (cells.length !== columns.count || columns.value < 1 ||
+            !isLikelyLabUnitToken(cells[columns.unit]) || !numberCell.test(cells[columns.value])) continue;
+        unitIndex = columns.unit;
+        valueIndex = columns.value;
+        label = cells[columns.label >= 0 ? columns.label : 0];
+        tail = cells[columns.range] || "";
+      } else {
+        unitIndex = cells.findIndex((cell, j) => j > 0 && isLikelyLabUnitToken(cell));
+        if (unitIndex < 2) continue;
+        valueIndex = cells.slice(0, unitIndex).findLastIndex(cell => numberCell.test(cell));
+        if (valueIndex < 1) continue;
+        label = cells.slice(0, valueIndex).join(" ");
+        tail = cells.slice(unitIndex + 1).join(" ");
       }
-
-      if (valueIndex < 1) continue;
-
-      const label = cells
-        .slice(0, valueIndex)
-        .filter(cell => !/^[*+!\u2191\u2193HL]+$/.test(cell))
-        .join(" ")
-        .replace(/^[*+!↑↓HhLl]+\s*/, "")
-        .trim();
+      label = label.replace(/^[*+!↑↓]+\s*|^[HL]\s+/i, "").trim();
 
       if (!label || getLongReportKind(label)) continue;
 
@@ -411,7 +413,6 @@
 
       const value = cells[valueIndex];
       const unit = normalizeOcrDisplayUnit(cells[unitIndex].replace(/\s+crea(?:t(?:inina)?)?\.?$/i, ""));
-      const tail = cells.slice(unitIndex + 1).join(" ");
       const range = !shouldSuppressAutomaticRange(concept) &&
         /^[+-]?\d+(?:[.,]\d+)?\s*[-–]\s*[+-]?\d+(?:[.,]\d+)?$/.test(tail)
         ? parseBilateralRangeFromTail(tail) : null;

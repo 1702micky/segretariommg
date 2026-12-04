@@ -386,11 +386,25 @@
     return text;
   }
 
+  async function withLocalPdf(file, action) {
+    const api = await getPdfJs();
+    const task = api.getDocument({
+      data: new Uint8Array(await file.arrayBuffer()),
+      wasmUrl: extensionUrl("vendor/pdfjs-wasm/", "decoder immagini PDF"),
+      useWorkerFetch: true,
+      isEvalSupported: false,
+      enableXfa: false
+    });
+    try { return await action(await task.promise); }
+    finally { await task.destroy(); }
+  }
+
   async function extractTextFromPdfFile(file, progressCallback=null, options={}) {
     const mode=options.mode||"auto"; // auto | paddle | qwen
-    const pdfjs=await getPdfJs();
-    const bytes=new Uint8Array(await file.arrayBuffer());
-    const pdf=await pdfjs.getDocument({data:bytes}).promise;
+    return withLocalPdf(file, pdf => extractPdfPages(pdf, mode, progressCallback, options));
+  }
+
+  async function extractPdfPages(pdf, mode, progressCallback, options) {
     const pageTexts=[];
     let pagesNeedingOcr=0;
     const pages=[];

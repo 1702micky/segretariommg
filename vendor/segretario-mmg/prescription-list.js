@@ -289,28 +289,27 @@ Output JSON compatto:
       );
     }
 
-    const pdfjs = await getPdfJs();
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const pdf = await pdfjs.getDocument({ data: bytes }).promise;
-    if (pdf.numPages > CONFIG.pdfVisionMaxPages) {
-      throw new Error(`PDF di ${pdf.numPages} pagine; limite IA Vision ${CONFIG.pdfVisionMaxPages}.`);
-    }
+    return withLocalPdf(file, async pdf => {
+      if (pdf.numPages > CONFIG.pdfVisionMaxPages) {
+        throw new Error(`PDF di ${pdf.numPages} pagine; limite IA Vision ${CONFIG.pdfVisionMaxPages}.`);
+      }
 
-    const payloads = [];
-    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
-      progressCallback?.({ phase: "prescription_pdf_page", current: pageNumber, total: pdf.numPages });
-      const page = await pdf.getPage(pageNumber);
-      const imageBase64 = await renderPdfPageToBase64(page);
-      payloads.push(
-        await extractPrescriptionListWithQwenVision(
-          imageBase64,
-          `pagina ${pageNumber}/${pdf.numPages}`,
-          progressCallback
-        )
-      );
-    }
+      const payloads = [];
+      for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+        progressCallback?.({ phase: "prescription_pdf_page", current: pageNumber, total: pdf.numPages });
+        const page = await pdf.getPage(pageNumber);
+        const imageBase64 = await renderPdfPageToBase64(page);
+        payloads.push(
+          await extractPrescriptionListWithQwenVision(
+            imageBase64,
+            `pagina ${pageNumber}/${pdf.numPages}`,
+            progressCallback
+          )
+        );
+      }
 
-    return mergePrescriptionListPayloads(payloads);
+      return mergePrescriptionListPayloads(payloads);
+    });
   }
 
   function buildPrescriptionDecisionContext(rawItems) {

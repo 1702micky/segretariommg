@@ -28,10 +28,7 @@ jobs:
         run: python tools/check_release.py
       - name: Prepare PDF runtime
         shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force vendor | Out-Null
-          Invoke-WebRequest https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.mjs -OutFile vendor/pdf.mjs
-          Invoke-WebRequest https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.worker.mjs -OutFile vendor/pdf.worker.mjs
+        run: .\INSTALLA_PDFJS.ps1 -NonInteractive
       - name: Prepare and check OCR runtime
         shell: powershell
         run: |

@@ -1974,3 +1974,64 @@ test('AI numeric evidence cannot turn a urine panel component into a serum resul
   assert.equal(c.validateAiMeasurementEvidence({...item,value:'18'},source),null);
   assert.ok(c.validateAiMeasurementEvidence({...item,value:'95'},source));
 });
+
+test('scan tables use current result, unit and reference headers without consuming older values or analyte initials', () => {
+  const c = transferContext();
+  load(['normalizeOcrDisplayUnit','isLikelyLabUnitToken','detectUrineClusterRange','isUrineComponentLabel'],{},c);
+  const source = [
+    'Esame\tUnità\tRisultato\tIntervallo\tPrecedente',
+    'Glucosio\tmg/dL\t94\t70 - 105\t81',
+    'Creatinina\tmg/dL\t0,82\t0,55 - 1,05\t0,76',
+    'Sodio\tmmol/L\t135 - 145\t139',
+    'Esame\tPrecedente\tUnità\tValori di riferimento\tEsito',
+    'HDL\t42\tmg/dL\t40 - 80\t53',
+    'Esame\tPrecedente\tUnità\tIntervallo',
+    'Sodio\t137\tmmol/L\t135 - 145',
+    '=== PAGINA 2 - OCR LETTURA RAPIDA ===',
+    'LDH\t190\tU/L\t120 - 240'
+  ].join('\n');
+  const rows = c.extractPaddleTabularResults(source);
+  assert.deepEqual(Array.from(rows,r=>[r.raw_label,r.value,r.unit]), [
+    ['Glucosio','94','mg/dL'],['Creatinina','0,82','mg/dL'],['HDL','53','mg/dL'],['LDH','190','U/L']
+  ]);
+  assert.equal(rows[1].ref_min,'0,55');
+  assert.equal(rows[1].ref_max,'1,05');
+});
+
+test('PDF text and OCR extraction release the PDF.js task after success and failure', async () => {
+  let destroyed = 0;
+  let outcome = 'ok';
+  const c = load(['withLocalPdf','extractTextFromPdfFile'], {
+    extensionUrl: path => 'chrome-extension://synthetic/' + path,
+    getPdfJs: async () => ({ getDocument(options) {
+      assert.equal(options.wasmUrl, 'chrome-extension://synthetic/vendor/pdfjs-wasm/');
+      assert.equal(options.useWorkerFetch, true);
+      return { promise: outcome === 'load-error' ? Promise.reject(Error('load')) : Promise.resolve({}),
+        destroy: async () => { destroyed++; } };
+    }}),
+    extractPdfPages: async () => { if (outcome === 'ocr-error') throw Error('ocr'); return 'synthetic'; }
+  });
+  const file = {arrayBuffer: async () => new ArrayBuffer(8)};
+  assert.equal(await c.extractTextFromPdfFile(file), 'synthetic');
+  outcome = 'ocr-error';
+  await assert.rejects(c.extractTextFromPdfFile(file), /ocr/);
+  outcome = 'load-error';
+  await assert.rejects(c.extractTextFromPdfFile(file), /load/);
+  assert.equal(destroyed,3);
+});
+
+test('a single grid row cannot substitute HDL for non-HDL or urine glucose for serum glucose', () => {
+  const c = resolverContext();
+  load(['resolveExamName','matchCatalog','gridMatchesCatalogEntry'],{},c);
+  vm.runInContext(source.match(/  const EXAM_ALIASES = \{[\s\S]*?\n  \};/)[0],c);
+  for (const [source,opposite] of [
+    ['HDL','COLESTEROLO NON-HDL'], ['Colesterolo non-HDL','COLESTEROLO HDL'],
+    ['Glucosio [S]','GLUCOSIO [U]'], ['Glucosio [U]','GLUCOSIO [S]']
+  ]) {
+    c.getAvailableExams = () => [opposite];
+    assert.equal(c.resolveExamName(source).success,false);
+    c.getAvailableExams = () => [opposite,source];
+    assert.equal(c.resolveExamName(source).exam,source);
+  }
+  assert.equal(c.matchCatalogForCreation('non-HDL',{}).blocked,true);
+});

@@ -1,5 +1,6 @@
-Segretario MMG 0.16.66
+Segretario MMG 0.16.67
 
-- Referti AOU Padova di microbiologia: riconosciuto il formato sierologico con esiti distribuiti su più pagine.
-- Il valore numerico Parvovirus B19 IgG in UI/mL viene associato alla prestazione IgG; IgM e IgG restano distinti.
-- Gli esiti qualitativi presenti nel referto sono elencati per inserimento manuale, senza segnalarli come assenti in Eumed. I target realmente assenti non avviano un'analisi IA inutile.
+- Le scansioni fax CCITT, JBIG2 e JPEG 2000 vengono decodificate in locale prima del riconoscimento del testo.
+- Nelle tabelle PDF e OCR con intestazioni riconosciute, legge il risultato attuale anche dopo l’unità e distingue valori precedenti e intervalli. Conserva le iniziali di esami come HDL e LDH.
+- Dopo la lettura delle pagine, il documento PDF e il relativo worker vengono rilasciati anche se l’OCR termina con un errore.
+- Verifica anche matrice e tipo di esame prima di associare il glucosio e il colesterolo HDL o non-HDL alle righe disponibili.

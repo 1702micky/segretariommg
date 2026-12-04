@@ -236,11 +236,13 @@ const SegretarioLab = (() => {
       return "CALCIUM_TOTAL";
     }
 
-    if (n.includes("COLESTEROLO") && n.includes("HDL")) {
+    if (/\bNON HDL\b/.test(n)) return "NON_HDL";
+
+    if (/^(?:[SP] )?HDL$/.test(n) || (n.includes("COLESTEROLO") && n.includes("HDL"))) {
       return "HDL";
     }
 
-    if (n.includes("COLESTEROLO") && n.includes("LDL")) {
+    if (/^(?:[SP] )?LDL$/.test(n) || (n.includes("COLESTEROLO") && n.includes("LDL"))) {
       return "LDL";
     }
 

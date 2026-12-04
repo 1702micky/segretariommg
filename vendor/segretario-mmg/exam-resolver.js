@@ -81,8 +81,7 @@
     };
   }
 
-  function gridMatchesCatalogEntry(entry, query) {
-    const exams = getAvailableExams();
+  function gridMatchesCatalogEntry(entry, query, exams = getAvailableExams()) {
     const aliases = [
       entry?.name,
       ...(Array.isArray(entry?.aliases) ? entry.aliases : [])
@@ -110,8 +109,9 @@
 
 
   function resolveExamName(query) {
-    const exams = getAvailableExams();
     const q = normalizeExamName(query);
+    const nonHdl = /\bNON HDL\b/.test(q);
+    const exams = getAvailableExams().filter(exam => /\bNON HDL\b/.test(normalizeExamName(exam)) === nonHdl);
 
     if (!q) {
       return {
@@ -154,6 +154,8 @@
         };
       }
     }
+
+    if (specialConcept === "NON_HDL" && !exams.length) return { success: false, reason: "not_found", query };
 
     if (specialConcept === "ACR") {
       const acr = exams.filter(exam => {
@@ -274,7 +276,7 @@
     if (specialConcept === "GLUCOSE") {
       const matches = exams.filter(exam => {
         const n = normalizeExamName(exam);
-        return n.includes("GLUCOSIO") &&
+        return specimenCompatible(query, exam) && n.includes("GLUCOSIO") &&
                !n.includes("URIN") &&
                !n.includes("CURVA") &&
                !n.includes("CARICO");
@@ -517,7 +519,8 @@
     if (catalogMatch?.entry) {
       const gridMatches = gridMatchesCatalogEntry(
         catalogMatch.entry,
-        query
+        query,
+        exams
       );
 
       if (gridMatches.length === 1) {

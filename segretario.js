@@ -2088,13 +2088,6 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     return { title, values, key: JSON.stringify([location.href, identity.innerText, values]) };
   }
 
-  async function withConsentPdf(file, action) {
-    const api = await getPdfJs();
-    const task = api.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, enableXfa: false });
-    try { return await action(await task.promise); }
-    finally { await task.destroy(); }
-  }
-
   function consentFieldValue(field, patient) {
     const key = consentKey(field.name.split(".").at(-1));
     const value = patient?.values[key] || "";
@@ -2144,7 +2137,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     try {
       const { AnnotationEditorType } = await getPdfJs();
       if (!Number.isInteger(AnnotationEditorType?.FREETEXT)) throw new Error("Il runtime PDF non supporta il posizionamento di testo.");
-      const bytes = await withConsentPdf(file, pdf => {
+      const bytes = await withLocalPdf(file, pdf => {
         placements.forEach(({ page, rect, value, fontSize }, index) => {
           // Formato delle nuove annotazioni nella versione PDF.js distribuita con l’estensione.
           pdf.annotationStorage.setValue("pdfjs_internal_editor_" + index, {
@@ -2155,7 +2148,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         return pdf.saveDocument();
       });
       const copy = new Blob([bytes], { type: "application/pdf" });
-      await withConsentPdf(copy, async pdf => {
+      await withLocalPdf(copy, async pdf => {
         for (const pageNumber of new Set(placements.map(placement => placement.page))) {
           const page = await pdf.getPage(pageNumber);
           const annotations = await page.getAnnotations();
@@ -2243,7 +2236,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       save.disabled = previous.disabled = next.disabled = true;
       overlay.replaceChildren();
       try {
-        const shown = await withConsentPdf(file, async pdf => {
+        const shown = await withLocalPdf(file, async pdf => {
           const page = await pdf.getPage(number);
           const view = page.getViewport({ scale: 1.4, rotation: 0 });
           canvas.width = Math.ceil(view.width);
@@ -2298,7 +2291,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
   async function prepareConsent(session, file) {
     if (!file || !/\.pdf$/i.test(file.name)) throw new Error("Carica il modulo PDF.");
     const patient = readConsentPatient();
-    const form = await withConsentPdf(file, async pdf => {
+    const form = await withLocalPdf(file, async pdf => {
       const { info } = await pdf.getMetadata();
       if (info.IsSignaturesPresent) throw new Error("Il modulo contiene firme digitali. Usa il modello originale da compilare.");
       const permissions = await pdf.getPermissions();
@@ -2371,14 +2364,14 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       const updates = inputs.map(({ widgets, field, existing }) => ({ widgets, value: field.value.trim(), existing }))
         .filter(({ value, existing }) => value !== existing);
       if (!updates.length) throw new Error("Compila almeno un campo prima di scaricare.");
-      const bytes = await withConsentPdf(file, pdf => {
+      const bytes = await withLocalPdf(file, pdf => {
         for (const { widgets, value } of updates) {
           for (const widget of widgets) pdf.annotationStorage.setValue(widget.id, { value });
         }
         return pdf.saveDocument();
       });
       const copy = new Blob([bytes], { type: "application/pdf" });
-      await withConsentPdf(copy, async pdf => {
+      await withLocalPdf(copy, async pdf => {
         const fields = await consentPdfFields(pdf);
         for (const { widgets, value } of updates) {
           const saved = fields.get(widgets[0].name);
