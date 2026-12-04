@@ -4080,6 +4080,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
 
     for (const item of [
       ...mergeUncertain,
+      ...(parserExtraction?.uncertain || []).filter(item => item?._manualQualitativeTarget),
       ...(hybridExtraction?.uncertain || [])
     ]) {
       // Se il parser deterministico ha già fornito il risultato accettato,
@@ -4389,12 +4390,21 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     const skippedNoEvidenceTargets = [];
     const residualTargets = [];
     const semanticRescueTargets = [];
+    const manualQualitativeTargets = new Set(
+      (parserExtraction?.uncertain || [])
+        .map(item => item?._manualQualitativeTarget)
+        .filter(Boolean)
+    );
     const unclaimedEvidence = getUnclaimedAiEvidence(
       reportText,
       parserExtraction
     );
 
     for (const exam of unresolvedTargets) {
+      if (manualQualitativeTargets.has(exam)) {
+        skippedNoEvidenceTargets.push(exam);
+        continue;
+      }
       const gate = shouldSendResidualTargetToQwen(
         reportText,
         exam,
@@ -4406,7 +4416,8 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       } else if (
         gate.reason === "no_text_anchor" &&
         unclaimedEvidence.count > 0 &&
-        knownLayout !== "DATED_RESULT_LIST"
+        knownLayout !== "DATED_RESULT_LIST" &&
+        knownLayout !== "AOU_PADOVA_SEROLOGY"
       ) {
         // v0.15.15: se il parser ha lasciato righe di laboratorio reali non
         // consumate, IA può tentare un'associazione SEMANTICA anche se il
@@ -4986,6 +4997,9 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     const targetExams = (extraction?.targetedAiTargets || []).filter(Boolean);
     const normalizedReport =
       normalizeExamName(reportText);
+    const qualitativeItems = (extraction?.uncertain || [])
+      .filter(item => item?._manualQualitativeTarget)
+      .map(item => ({name: item._manualQualitativeTarget, reason: item.reason}));
 
     function targetHasReportEvidence(exam) {
       if (!normalizedReport) return true;
@@ -5046,7 +5060,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         .filter(x => x.name);
 
     const rawAmbiguousItems = [
-      ...(extraction?.uncertain || []).map(item => ({
+      ...(extraction?.uncertain || []).filter(item => !item?._manualQualitativeTarget).map(item => ({
         name: auditItemName(item) || "Dato non risolto",
         reason: String(item?.reason || "").trim()
       })),
@@ -5118,7 +5132,8 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     const resolvedNames = new Set(
       [
         ...(extraction?.results || []).map(x => x?.exam),
-        ...(extraction?.longReports || []).map(x => x?.exam)
+        ...(extraction?.longReports || []).map(x => x?.exam),
+        ...qualitativeItems.map(x => x.name)
       ]
         .filter(Boolean)
         .map(normalizeExamName)
@@ -5154,6 +5169,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     return {
       presentInReportAbsentEumed: dedupeNamed(presentInReportAbsentEumed),
       eumedNotFound: dedupeNamed(eumedNotFound),
+      qualitativeItems: dedupeNamed(qualitativeItems),
       ambiguousItems,
       transferText: buildPrescribedTransferText(extraction,reportText)
     };
@@ -5162,6 +5178,17 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
   function renderEumedAudit(audit) {
     const blocks = [];
     if (audit.transferText) blocks.push(renderPrescribedTransferBlock(audit.transferText));
+
+    if (audit.qualitativeItems?.length) {
+      blocks.push(`
+        <div class="row warning">
+          <b>Esiti presenti da riportare manualmente</b>
+          ${audit.qualitativeItems
+            .map(x => `<span class="small">• ${escapeHtml(x.name)} — ${escapeHtml(x.reason || "")}</span>`)
+            .join("")}
+        </div>
+      `);
+    }
 
     if (audit.presentInReportAbsentEumed.length) {
       blocks.push(`

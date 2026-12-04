@@ -7,6 +7,10 @@
     if (n.includes("CERBA HEALTHCARE") && n.includes("CHIMICA CLINICA") &&
         n.includes("VALORI DI RIFERIMENTO")) return "CERBA_HEALTHCARE";
     if (n.includes("SYNLAB DATA MEDICA") || (n.includes("WWW SYNLAB IT") && n.includes("DATA REFERTO"))) return "SYNLAB_DATA_MEDICA";
+    if (/AZIENDA OSPEDALE UNIVERSITA (?:DI )?PADOVA/.test(n) &&
+        n.includes("MICROBIOLOGIA E VIROLOGIA") &&
+        n.includes("INDAGINE SIEROIMMUNOLOGICA") &&
+        n.includes("ESAME RISULTATO")) return "AOU_PADOVA_SEROLOGY";
     if ((n.includes("AZIENDA OSPEDALE UNIVERSITA DI PADOVA") || n.includes("U O C MEDICINA DI LABORATORIO")) && n.includes("COSTITUENTE") && n.includes("INT DI RIFERIMENTO")) return "AOU_PADOVA";
     // Schiavonia può comparire come Azienda ULSS 6 Euganea oppure con il nome
     // esplicito del presidio. Manteniamo un unico parser/layout per entrambi.
@@ -553,7 +557,7 @@
     if(layout==="ULSS6_SCHIAVONIA")return buildUlss6LongReport(reportText,kind);
     return "";
   }
-  function getKnownLayoutDisplayName(layout){if(layout==="DATED_RESULT_LIST")return "Elenco risultati con date";if(layout==="INLINE_CBC_CHEMISTRY")return "Tabella emocromo / chimica clinica";if(layout==="CERBA_HEALTHCARE")return "Cerba HealthCare";if(layout==="SYNLAB_DATA_MEDICA")return "SYNLAB / Data Medica";if(layout==="AOU_PADOVA")return "AOU Padova";if(layout==="ULSS6_SCHIAVONIA")return "ULSS 6 / Schiavonia";return "";}
+  function getKnownLayoutDisplayName(layout){if(layout==="DATED_RESULT_LIST")return "Elenco risultati con date";if(layout==="INLINE_CBC_CHEMISTRY")return "Tabella emocromo / chimica clinica";if(layout==="CERBA_HEALTHCARE")return "Cerba HealthCare";if(layout==="AOU_PADOVA")return "AOU Padova";if(layout==="AOU_PADOVA_SEROLOGY")return "AOU Padova / microbiologia";if(layout==="ULSS6_SCHIAVONIA")return "ULSS 6 / Schiavonia";return "";}
 
   function sourceSupportScoreForResult(item, reportText) {
     const report = normalizeExamName(reportText);
@@ -968,6 +972,8 @@
       TRIGLYCERIDES:["TRIGLICERIDI"],
       GLUCOSE:["GLUCOSIO","GLICEMIA"],
       IRON:["FERRO","SIDEREMIA"],
+      PARVOVIRUS_B19_IGG:["PARVOVIRUS B19 IGG"],
+      PARVOVIRUS_B19_IGM:["PARVOVIRUS B19 IGM"],
       FECAL_CALPROTECTIN:["CALPROTECTINA"],
       GASTRIC_PARIETAL_ANTIBODIES:["PARETE GASTRICA","CELLULE PARIETALI GASTRICHE"],
       H_PYLORI_ANTIBODIES:["H PYLORI","HELICOBACTER PYLORI"],

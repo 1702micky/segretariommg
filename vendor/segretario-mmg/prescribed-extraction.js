@@ -104,6 +104,8 @@
     } else if(knownLayout==="AOU_PADOVA"){
       rawResults.push(...extractAouPadovaResults(reportText));
       const acr=extractAcrResult(reportText,"AOU_PADOVA"); if(acr)rawResults.push(acr);
+    } else if(knownLayout==="AOU_PADOVA_SEROLOGY"){
+      uncertain.push(...extractAouSerologyManualResults(reportText,availableExams));
     } else if(knownLayout==="ULSS6_SCHIAVONIA"){
       rawResults.push(...extractSpecimenAnchoredResults(reportText));
       rawResults.push(...extractUlss6DirectResults(reportText));

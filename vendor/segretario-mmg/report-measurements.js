@@ -308,7 +308,7 @@
 
   function isLikelyLabUnitToken(text) {
     const u = normalizeUnit(text).replace(/\s*crea(?:tinina)?$/i, "");
-    return /^(?:mg\/g|mg\/dl|mg\/l|mmol\/l|umol\/l|nmol\/l|ng\/ml|ng\/l|pg\/ml|ug\/l|ug\/dl|u\/l|ui\/l|u\/ml|ku\/l|kua\/l|mu\/l|miu\/l|mui\/l|meq\/l|mg\/24h|g\/24h|mmol\/24h|%|g\/dl|g\/l|10\^?[369]\/l|x10\^?[369]\/l|fl|pg)$/.test(u);
+    return /^(?:mg\/g|mg\/dl|mg\/l|mmol\/l|umol\/l|nmol\/l|ng\/ml|ng\/l|pg\/ml|ug\/l|ug\/dl|u\/l|ui\/l|ui\/ml|u\/ml|ku\/l|kua\/l|mu\/l|miu\/l|mui\/l|meq\/l|mg\/24h|g\/24h|mmol\/24h|%|g\/dl|g\/l|10\^?[369]\/l|x10\^?[369]\/l|fl|pg)$/.test(u);
   }
 
 
@@ -441,6 +441,51 @@
     }
 
     return out;
+  }
+
+  function extractAouSerologyManualResults(reportText, availableExams) {
+    const lines = String(reportText || "").split(/\r?\n/)
+      .map(line => line.replace(/\t+/g, " ").replace(/\s+/g, " ").trim());
+    const status = "(Negativo|Positivo|Dubbio|Non reattivo|Reattivo)";
+    const uniqueValue = expression => {
+      const matches = lines.map(line => line.match(expression)).filter(Boolean);
+      return matches.length === 1 ? matches[0][1] : "";
+    };
+    const uniqueTarget = predicate => {
+      const matches = (availableExams || []).filter(exam => predicate(normalizeExamName(exam)));
+      return matches.length === 1 ? matches[0] : "";
+    };
+    const manual = [];
+    const add = (target, outcome) => {
+      if (target && outcome) manual.push({
+        text: target,
+        reason: `Nel referto: ${outcome}. Esito da riportare manualmente.`,
+        _manualQualitativeTarget: target
+      });
+    };
+
+    const hbs = uniqueValue(new RegExp(`^HBs\\s*Ag\\s+${status}$`, "i"));
+    add(uniqueTarget(n => /^VIRUS EPATITE B HBV ANTIGENE HBSAG\b/.test(n)),
+      hbs && `HBs Ag ${hbs}`);
+    const hcv = uniqueValue(new RegExp(`^Ac\\.?\\s*anti[- ]*HCV\\s*\\(epatite C\\)\\s+${status}$`, "i"));
+    add(uniqueTarget(n => /\bHCV\b/.test(n) && /ANTICORPI/.test(n) && !/ANTIGENE/.test(n)),
+      hcv && `anti-HCV ${hcv}`);
+    const hiv = uniqueValue(new RegExp(`^Ac\\s*anti\\s*-?\\s*HIV\\s*1[- ]2\\s+${status}$`, "i"));
+    if (/negativo\s+per\s+Agp24\s+HIV1/i.test(reportText)) {
+      add(uniqueTarget(n => /\bHIV\b/.test(n) && /TEST COMBINATO/.test(n) && /P24/.test(n)),
+        hiv && `anti-HIV 1-2 ${hiv}; commento Agp24 presente`);
+    }
+    const treponema = uniqueValue(new RegExp(`^Ac\\s*anti[- ]*Treponema pallidum\\s*\\(IgM\\+IgG\\)\\s+${status}$`, "i"));
+    add(uniqueTarget(n => /TREPONEMA PALLIDUM/.test(n) && /ANTICORPI/.test(n)),
+      treponema && `anti-Treponema IgM+IgG ${treponema}`);
+    const parvoIgm = uniqueValue(new RegExp(`^Ac\\.?\\s*anti[- ]*Parvovirus B19 IgM\\s+${status}$`, "i"));
+    add(uniqueTarget(n => /PARVOVIRUS B19/.test(n) && /\bIGM\b/.test(n) && !/\bIGG\b/.test(n)),
+      parvoIgm && `Parvovirus B19 IgM ${parvoIgm}`);
+    const toxoIgm = uniqueValue(new RegExp(`^Ac\\s*anti[- ]*Toxoplasma gondii IgM\\s+${status}$`, "i"));
+    const toxoIgg = uniqueValue(/^Ac\s*anti[- ]*Toxoplasma gondii IgG\s+([<>≤≥]?\s*\d+(?:[.,]\d+)?\s+UI\/mL)\b/i);
+    add(uniqueTarget(n => /TOXOPLASMA/.test(n) && /\bIGG\b/.test(n) && /\bIGM\b/.test(n)),
+      toxoIgm && toxoIgg && `Toxoplasma IgM ${toxoIgm}; IgG ${toxoIgg}`);
+    return manual;
   }
 
   function resultIdentityForOverride(item) {

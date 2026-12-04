@@ -1,6 +1,6 @@
-# Segretario MMG - setup pilota 0.16.65
+# Segretario MMG - setup pilota 0.16.66
 
-Il file SegretarioMMG-Setup-0.16.65.exe e un installer unico Windows x64 che richiede elevazione UAC. E una build pilota compilata e controllata, NON ancora collaudata con installazione completa su un Windows pulito. Non e firmata digitalmente.
+Il file SegretarioMMG-Setup-0.16.66.exe e un installer unico Windows x64 che richiede elevazione UAC. E una build pilota compilata e controllata, NON ancora collaudata con installazione completa su un Windows pulito. Non e firmata digitalmente.
 
 ## Cosa fa
 
@@ -83,4 +83,4 @@ Verificati compilazione e resa grafica della finestra senza avviare l'installazi
 
 Il collegamento Aggiorna-Segretario mostra versione installata e disponibile, fasi numerate, download in MB decimali (1 MB = 1.000.000 byte), barra, residuo, velocita media e tempo stimato. Le stime dipendono dalla connessione. Se il server non comunica il totale, mostra MB ricevuti e velocita senza inventare una percentuale. Errori e percorso log restano leggibili fino a INVIO; gli avvii automatici non attendono input. Chrome non viene chiuso automaticamente.
 
-Per ricevere il nuovo updater automatico e il collegamento manuale sui PC gia installati, eseguire questo setup una volta. Il vecchio updater aggiorna soltanto l'estensione. In alternativa, per il solo aggiornamento manuale scaricare SegretarioMMG-Aggiorna-0.16.65.zip dalla release, estrarlo completamente e avviare Aggiorna-Segretario.bat. Il pacchetto contiene solo gli script di update e non installa Ollama o modelli; non sostituisce l'updater automatico gia installato. Non eseguire il BAT direttamente dentro l'archivio ZIP.
+Per ricevere il nuovo updater automatico e il collegamento manuale sui PC gia installati, eseguire questo setup una volta. Il vecchio updater aggiorna soltanto l'estensione. In alternativa, per il solo aggiornamento manuale scaricare SegretarioMMG-Aggiorna-0.16.66.zip dalla release, estrarlo completamente e avviare Aggiorna-Segretario.bat. Il pacchetto contiene solo gli script di update e non installa Ollama o modelli; non sostituisce l'updater automatico gia installato. Non eseguire il BAT direttamente dentro l'archivio ZIP.

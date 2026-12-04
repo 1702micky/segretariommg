@@ -97,6 +97,12 @@ const SegretarioLab = (() => {
   function getExamConcept(text) {
     const n = normalizeExamName(text);
 
+    if (/\bPARVOVIRUS\b/.test(n) && /\bB19\b/.test(n) &&
+        !/RICERCA|ACIDI NUCLEICI|DNA|LIQUOR|AMNIOTICO/.test(n)) {
+      if (/\bIGG\b/.test(n) && !/\bIGM\b/.test(n)) return "PARVOVIRUS_B19_IGG";
+      if (/\bIGM\b/.test(n) && !/\bIGG\b/.test(n)) return "PARVOVIRUS_B19_IGM";
+    }
+
     // Anti-transglutaminasi IgA e IgA totale sono prestazioni diverse.
     if (n.includes("TRANSGLUTAMIN")) {
       if (/\bIGA\b/.test(n) && !/\bIGG\b/.test(n)) return "TTG_IGA";
@@ -440,6 +446,8 @@ const SegretarioLab = (() => {
     if (concept === "ACR" && /MICROALBUMIN|ALBUMINUR/i.test(label) && !/RAPPORTO|RAC/i.test(label) && ["mg/l", "mg/dl", "ug/ml"].includes(u)) return !targetLabel || /MICROALBUMIN|ALBUMINUR/i.test(targetLabel);
 
     const allowed = {
+      PARVOVIRUS_B19_IGG: ["ui/ml"],
+      PARVOVIRUS_B19_IGM: ["ui/ml"],
       TSH: [
         "mu/l",
         "uiu/ml", "uiu/l",

@@ -412,6 +412,99 @@ test('ULSS6 fecal calprotectin and anti-tTG IgA resolve separately from serum Ig
   assert.equal(c.unitCompatibleWithConcept('TTG_IGA','mg/dL'),false);
 });
 
+test('AOU microbiology separates measured Parvovirus IgG from qualitative serology', () => {
+  const c = reportContext();
+  load(['detectKnownLabLayout', 'getKnownLayoutDisplayName', 'extractAouSerologyManualResults',
+    'normalizedUnitLoose', 'unitCompatibleWithConcept', 'normalizeOcrDisplayUnit',
+    'isLikelyLabUnitToken', 'detectUrineClusterRange', 'isUrineComponentLabel',
+    'extractPaddleTabularResults', 'resolveExamName',
+    'chooseResolutionForModelResult', 'estimateResolvedGridTargets'], {}, c);
+  const targets = [
+    'VIRUS EPATITE B [HBV] ANTIGENE HBsAg. Non associabile a 91.18.6 VIRUS HBV [HBV] REFLEX',
+    'VIRUS EPATITE C [HCV] ANTICORPI',
+    'VIRUS IMMUNODEFICENZA ACQUISITA [HIV 1-2] TEST COMBINATO ANTICORPI E ANTIGENE P24',
+    'TREPONEMA PALLIDUM ANTICORPI - SIERO/PLASMA',
+    'VIRUS PARVOVIRUS B19 IgM (sospetta infezione/gravidanza)',
+    'VIRUS PARVOVIRUS B19 IgG (sospetta infezione/gravidanza)',
+    'TOXOPLASMA ANTICORPI IgG e IgM',
+    'TIREOTROPINA [TSH] TEST REFLEX.',
+    'FERRO [S]'
+  ];
+  c.getAvailableExams = () => targets;
+  c.getLongReportKind = () => '';
+  c.matchCatalogForCreation = () => null;
+  c.reportContainsLongReportCluster = () => false;
+  const source = [
+    'AZIENDA OSPEDALE - UNIVERSITÀ PADOVA', 'U.O.C. Microbiologia e Virologia',
+    'Esame\tRisultato\tU. di misura\tV. di riferimento', 'INDAGINE SIEROIMMUNOLOGICA',
+    'Marcatori HBV', 'HBs Ag\tNegativo', 'Marcatori HCV',
+    'Ac. anti-HCV (epatite C)\tNegativo', 'Ac anti - HIV 1-2\tNegativo',
+    'Commento: negativo per Agp24 HIV1 e per Ab anti HIV1-2.',
+    'Ac. anti-Parvovirus B19 IgM\tNegativo',
+    'Ac. anti-Parvovirus B19 IgG\t116\tUI/mL\tNegativo: <2.00',
+    'Ac anti-Treponema pallidum (IgM+IgG)\tNegativo',
+    'Ac anti-Toxoplasma gondii IgM\tNegativo',
+    '=== PAGINA 3 - TESTO PDF ===',
+    'Ac anti-Toxoplasma gondii IgG\t<3\tUI/mL\tNegativo: <7.19'
+  ].join('\n');
+  assert.equal(c.detectKnownLabLayout(source), 'AOU_PADOVA_SEROLOGY');
+  const numeric = c.extractPaddleTabularResults(source);
+  assert.deepEqual(Array.from(numeric, x => [x.exam, x.value, x.unit]),
+    [['Ac. anti-Parvovirus B19 IgG', '116', 'UI/mL']]);
+  assert.equal(c.getExamConcept(numeric[0].exam), c.getExamConcept(targets[5]));
+  assert.equal(c.estimateResolvedGridTargets(numeric).has(targets[5]), true);
+  const manual = c.extractAouSerologyManualResults(source, targets);
+  assert.equal(manual.length, 6);
+  assert.ok(manual.some(x => x.text === targets[6] && /IgM Negativo; IgG <3 UI\/mL/.test(x.reason)));
+  assert.ok(manual.every(x => ![targets[5], targets[7], targets[8]].includes(x.text)));
+  assert.equal(c.extractAouSerologyManualResults(source.replace('Ac anti - HIV 1-2\tNegativo',
+    'Ac anti - HIV 1-2\tNegativo\nAc anti - HIV 1-2\tPositivo'), targets)
+    .some(x => x.text === targets[2]), false);
+});
+
+test('known AOU serology does not send manual or absent targets to AI', async () => {
+  const manualTarget = 'VIRUS EPATITE C [HCV] ANTICORPI';
+  const absentTarget = 'FERRO [S]';
+  const c = load(['normalizeExamName', 'getExamConcept', 'significantTokens',
+    'targetConceptTerms', 'residualTargetHasTextAnchor',
+    'shouldSendResidualTargetToQwen', 'prepareResidualQwenPlan'], {
+    extractFromReport: async () => ({labLayout: 'AOU_PADOVA_SEROLOGY', results: [], longReports: [],
+      uncertain: [{text: manualTarget, _manualQualitativeTarget: manualTarget,
+        reason: 'Nel referto: anti-HCV Negativo. Esito da riportare manualmente.'}]}),
+    collectStrongResolvedTargets: () => new Set(),
+    detectKnownLabLayout: () => 'AOU_PADOVA_SEROLOGY',
+    getUnclaimedAiEvidence: () => ({count: 3}),
+    matchCatalog: () => null,
+    getLongReportKind: () => ''
+  });
+  const plan = await c.prepareResidualQwenPlan('Ac. anti-HCV (epatite C)\tNegativo',
+    [manualTarget, absentTarget]);
+  assert.deepEqual(Array.from(plan.residualTargets), []);
+  assert.deepEqual(Array.from(plan.skippedNoEvidenceTargets), [manualTarget, absentTarget]);
+});
+
+test('AOU qualitative finding is shown for manual entry, not as absent', () => {
+  const c = load(['normalizeExamName', 'detectSpecimen', 'getExamConcept',
+    'getLongReportKind', 'dedupeRecognizedNotInGrid', 'cloneResultWithSource',
+    'enrichEquivalentResult', 'extractionHasAmbiguityForExam',
+    'isUnmatchedAiRangeWarning', 'mergeIndependentReadings']);
+  const target = 'VIRUS EPATITE C [HCV] ANTICORPI';
+  const absent = 'FERRO [S]';
+  const parser = {results: [], longReports: [], recognizedNotInGrid: [], rejected: [],
+    uncertain: [{text: target, reason: 'Nel referto: anti-HCV Negativo. Esito da riportare manualmente.',
+      _manualQualitativeTarget: target}]};
+  const merged = c.mergeIndependentReadings(parser, {results: [], longReports: [],
+    recognizedNotInGrid: [], uncertain: [], rejected: []}, [target, absent]);
+  assert.equal(merged.uncertain.length, 1);
+  Object.assign(c, {isLongReportComponent: () => false,
+    buildPrescribedTransferText: () => '', targetConceptTerms: () => []});
+  load(['auditItemName', 'buildEumedAudit'], {}, c);
+  const audit = c.buildEumedAudit(merged, 'Ac. anti-HCV (epatite C) Negativo');
+  assert.deepEqual(Array.from(audit.qualitativeItems, x => x.name), [target]);
+  assert.deepEqual(Array.from(audit.eumedNotFound), [absent]);
+  assert.equal(audit.ambiguousItems.length, 0);
+});
+
 test('LH and ACTH source names share their Eumed concepts', () => {
   const c=load(['normalizeExamName','detectSpecimen','getExamConcept']);
   assert.equal(c.getExamConcept('s - ORMONE LUTEINIZZANTE (LH)'),c.getExamConcept('LUTEOTROPINA (LH) [S]'));
