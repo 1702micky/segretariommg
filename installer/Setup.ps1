@@ -40,6 +40,13 @@ if ($form.ShowDialog() -ne 'OK') { exit 3 }
 $model=if($skipModel.Checked){$null}elseif($small.Checked){'qwen3-vl:2b-instruct-q4_K_M'}else{'qwen3.5:4b-q4_K_M'}
 $State=Join-Path $env:LOCALAPPDATA 'SegretarioMMG'
 New-Item -ItemType Directory -Force $State | Out-Null
+$existingRecordFile=Join-Path $State 'installation.json'
+if (Test-Path -LiteralPath $existingRecordFile -PathType Leaf) {
+    $existingRecord=Get-Content -LiteralPath $existingRecordFile -Raw | ConvertFrom-Json
+    if ($existingRecord.chromeShadow) {
+        throw 'Questa installazione usa una cartella Chrome separata. Aggiornala con Aggiorna-Segretario; il setup non deve sostituirla.'
+    }
+}
 Start-Transcript -Path (Join-Path $State 'setup.log') -Append | Out-Null
 try {
     Publish-SetupProgress '1 / 7 - Preparazione' 'Verifica dei file, backup e installazione dei componenti.'
@@ -137,7 +144,7 @@ try {
     catch { Write-Warning ('Collegamento dal browser non disponibile. Usa Aggiorna-Segretario sul desktop. '+$_.Exception.Message) }
     # Record only owned files: uninstall must preserve documents and development files.
     $owned=@($inventory.files|ForEach-Object path)+@('COME-INIZIARE.txt','installation-defaults.json')
-    $owned+=@('Startup.ps1','Update.ps1','settings.json','Download.Helpers.ps1','Update.Console.Helpers.ps1','Update.Protocol.Helpers.ps1','Aggiorna-Segretario.bat','Uninstall.Helpers.ps1','Uninstall.ps1')|ForEach-Object {'installer/runtime/'+$_}
+    $owned+=@('Startup.ps1','Update.ps1','settings.json','Download.Helpers.ps1','Update.Console.Helpers.ps1','Update.Protocol.Helpers.ps1','Aggiorna-Segretario.bat','Uninstall.Helpers.ps1','Uninstall.ps1','Repair.ChromeRegistration.ps1')|ForEach-Object {'installer/runtime/'+$_}
     $recordFile=Join-Path $State 'installation.json'
     if(Test-Path -LiteralPath $recordFile){$owned+=@((Get-Content -LiteralPath $recordFile -Raw|ConvertFrom-Json).files)}
     . (Join-Path $runtime 'Uninstall.Helpers.ps1')

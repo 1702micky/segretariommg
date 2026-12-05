@@ -44,6 +44,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & .\tests\update-protocol.test.ps1
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & .\tests\chrome-shadow.test.ps1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python tests/download-progress.test.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python tests/updater-console.test.py

@@ -15,12 +15,37 @@ if($Interactive){Write-Host 'SEGRETARIO MMG - AGGIORNAMENTO' -ForegroundColor Cy
 $Root='C:\AI\segretario-mmg-extension'
 $State=Join-Path $env:LOCALAPPDATA 'SegretarioMMG'
 New-Item -ItemType Directory -Force $State | Out-Null
+$recordFile=Join-Path $State 'installation.json'
+$shadowName='Chrome-Extension'
+$shadowRoot=Join-Path $Root $shadowName
+$shadowEnabled=$false
 $mutex=New-Object Threading.Mutex($false,'Local\SegretarioMMGUpdate')
 if (-not $mutex.WaitOne(0)) { Write-Host 'Un altro aggiornamento e gia in corso.'; $mutex.Dispose(); if($Interactive){[void](Read-Host 'Premi INVIO per chiudere')}; exit 0 }
 try {
  & {
     Write-UpdatePhase 1 'Controllo versione installata e GitHub'
+    if (Test-Path -LiteralPath $recordFile) {
+        $record=Get-Content -LiteralPath $recordFile -Raw | ConvertFrom-Json
+        if ($record.chromeShadow) {
+            if ($record.chromeShadow -cne $shadowName -or $record.root -cne $Root) {
+                throw 'Percorso della copia Chrome non riconosciuto.'
+            }
+            if (-not (Test-Path -LiteralPath $shadowRoot -PathType Container)) {
+                throw 'Copia Chrome assente: riparare l installazione prima di aggiornare.'
+            }
+            . (Join-Path $PSScriptRoot 'Uninstall.Helpers.ps1')
+            Assert-NoReparsePoint $shadowRoot
+            $shadowEnabled=$true
+        }
+    }
     $current=[version](Get-Content (Join-Path $Root 'manifest.json') -Raw | ConvertFrom-Json).version
+    if ($shadowEnabled) {
+        $shadowManifest=Get-Content (Join-Path $shadowRoot 'manifest.json') -Raw | ConvertFrom-Json
+        $rootManifest=Get-Content (Join-Path $Root 'manifest.json') -Raw | ConvertFrom-Json
+        if ([version]$shadowManifest.version -ne $current -or $shadowManifest.key -cne $rootManifest.key) {
+            throw 'Copia Chrome non sincronizzata: riparare l installazione prima di aggiornare.'
+        }
+    }
     Write-Host ('Versione installata: '+$current)
     $config=Get-Content (Join-Path $PSScriptRoot 'settings.json') -Raw | ConvertFrom-Json
     if (-not $config.repository) { Write-Host 'Aggiornamenti non configurati.'; return }
@@ -85,19 +110,26 @@ try {
         foreach($f in $inventory.files) {
             $fileIndex++
             if($Interactive){Write-Host ('Installazione file {0}/{1}: {2}' -f $fileIndex,$inventory.files.Count,$f.path)}
-            if (Get-Process chrome -ErrorAction SilentlyContinue) { throw 'Chrome avviato: aggiornamento annullato e ripristinato' }
-            $dest=Join-Path $Root $f.path
-            $old=Join-Path $backup $f.path
-            if (Test-Path $dest) { New-Item -ItemType Directory -Force (Split-Path $old) | Out-Null; Copy-Item -LiteralPath $dest -Destination $old }
-            $changed += @{dest=$dest;old=$old;existed=(Test-Path $dest)}
-            New-Item -ItemType Directory -Force (Split-Path $dest) | Out-Null
-            Copy-Item -LiteralPath (Join-Path $unpack ('extension/'+$f.path)) -Destination $dest -Force
-            if((Get-UpdateSha256 $dest) -ne $f.sha256){throw 'Verifica file installato non riuscita'}
+            $targets=@(@{root=$Root;backup=$backup})
+            if ($shadowEnabled) { $targets+=@{root=$shadowRoot;backup=(Join-Path $backup $shadowName)} }
+            foreach($target in $targets) {
+                if (Get-Process chrome -ErrorAction SilentlyContinue) { throw 'Chrome avviato: aggiornamento annullato e ripristinato' }
+                $dest=Join-Path $target.root $f.path
+                $old=Join-Path $target.backup $f.path
+                if ($shadowEnabled) { Assert-NoReparsePoint $dest }
+                $existed=Test-Path -LiteralPath $dest
+                if ($existed) { New-Item -ItemType Directory -Force (Split-Path $old) | Out-Null; Copy-Item -LiteralPath $dest -Destination $old }
+                $changed += @{dest=$dest;old=$old;existed=$existed}
+                New-Item -ItemType Directory -Force (Split-Path $dest) | Out-Null
+                Copy-Item -LiteralPath (Join-Path $unpack ('extension/'+$f.path)) -Destination $dest -Force
+                if((Get-UpdateSha256 $dest) -ne $f.sha256){throw 'Verifica file installato non riuscita'}
+            }
         }
-        $recordFile=Join-Path $State 'installation.json'
         if(Test-Path -LiteralPath $recordFile){
             $record=Get-Content -LiteralPath $recordFile -Raw|ConvertFrom-Json
-            $record.files=@(@($record.files)+@($inventory.files|ForEach-Object path)|Sort-Object -Unique)
+            $newPaths=@($inventory.files|ForEach-Object path)
+            if ($shadowEnabled) { $newPaths+=@($inventory.files|ForEach-Object { $shadowName+'/'+$_.path }) }
+            $record.files=@(@($record.files)+$newPaths|Sort-Object -Unique)
             $record.version=$next.ToString()
             $record|ConvertTo-Json -Depth 5|Set-Content -Encoding UTF8 ($recordFile+'.tmp')
             Move-Item -LiteralPath ($recordFile+'.tmp') -Destination $recordFile -Force

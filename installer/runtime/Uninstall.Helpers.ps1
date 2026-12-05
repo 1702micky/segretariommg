@@ -14,12 +14,17 @@ function Get-OwnedFilePaths {
     param([Parameter(Mandatory=$true)][string]$Root,[Parameter(Mandatory=$true)][string[]]$RelativePaths)
     $base=[IO.Path]::GetFullPath($Root).TrimEnd('\')
     Assert-NoReparsePoint $base
-    $fixed=@('manifest.json','segretario.js','background.js','lab_catalog.json','paddle_sandbox.html','paddle_sandbox.js','README.txt','VERIFICA_PADDLEOCR_BROWSER.ps1','COME-INIZIARE.txt','installation-defaults.json',
-        'installer/runtime/Startup.ps1','installer/runtime/Update.ps1','installer/runtime/settings.json','installer/runtime/Aggiorna-Segretario.bat','installer/runtime/Update.Console.Helpers.ps1','installer/runtime/Update.Protocol.Helpers.ps1','installer/runtime/Download.Helpers.ps1','installer/runtime/Uninstall.Helpers.ps1','installer/runtime/Uninstall.ps1')
+    $extensionFixed=@('manifest.json','segretario.js','background.js','lab_catalog.json','paddle_sandbox.html','paddle_sandbox.js','README.txt','VERIFICA_PADDLEOCR_BROWSER.ps1')
+    $fixed=$extensionFixed+@('COME-INIZIARE.txt','installation-defaults.json',
+        'installer/runtime/Startup.ps1','installer/runtime/Update.ps1','installer/runtime/settings.json','installer/runtime/Aggiorna-Segretario.bat','installer/runtime/Update.Console.Helpers.ps1','installer/runtime/Update.Protocol.Helpers.ps1','installer/runtime/Download.Helpers.ps1','installer/runtime/Uninstall.Helpers.ps1','installer/runtime/Uninstall.ps1','installer/runtime/Repair.ChromeRegistration.ps1')
     $seen=@{}
     foreach($relative in $RelativePaths){
         if($relative -notmatch '^[A-Za-z0-9_./-]+$' -or $relative -match '(^/|(^|/)\.\.(/|$))'){throw 'Percorso di disinstallazione non valido'}
-        if($relative -notin $fixed -and $relative -notmatch '^(vendor|PaddleOCR_Browser)/[A-Za-z0-9_./-]+$'){throw ('File non riconosciuto: '+$relative)}
+        $extensionPath=$relative
+        $inShadow=$relative.StartsWith('Chrome-Extension/',[StringComparison]::Ordinal)
+        if($inShadow){$extensionPath=$relative.Substring('Chrome-Extension/'.Length)}
+        $extensionAllowed=($extensionPath -in $extensionFixed -or $extensionPath -match '^(vendor|PaddleOCR_Browser)/[A-Za-z0-9_./-]+$')
+        if(($inShadow -and -not $extensionAllowed) -or (-not $inShadow -and $relative -notin $fixed -and -not $extensionAllowed)){throw ('File non riconosciuto: '+$relative)}
         $full=[IO.Path]::GetFullPath((Join-Path $base $relative))
         if(-not $full.StartsWith($base+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Percorso esterno alla cartella del programma'}
         Assert-NoReparsePoint $full

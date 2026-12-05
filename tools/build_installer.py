@@ -1,9 +1,13 @@
 """Build a self-contained setup using Windows' .NET Framework compiler. Does not install."""
 from pathlib import Path
-import hashlib,json,zipfile,subprocess,sys
+import base64,hashlib,json,zipfile,subprocess,sys
 root=Path(__file__).resolve().parents[1]
 output=root/'outputs';output.mkdir(exist_ok=True)
-version=json.loads((root/'manifest.json').read_text())['version']
+manifest=json.loads((root/'manifest.json').read_text())
+version=manifest['version']
+extension_id=''.join(chr(ord('a')+n) for byte in hashlib.sha256(base64.b64decode(manifest['key'])).digest()[:16] for n in (byte>>4,byte&15))
+if extension_id!='nmhikenlhbfgbohbfbjamjmhcfmeclfa' or (root/'installer/extension-id.txt').read_text().strip()!=extension_id:
+ raise ValueError('manifest.key changed: refusing to publish an extension with a new Chrome ID')
 names=['manifest.json','segretario.js','background.js','lab_catalog.json','paddle_sandbox.html','paddle_sandbox.js','README.txt','VERIFICA_PADDLEOCR_BROWSER.ps1','PaddleOCR_Browser/paddleocr_bridge.mjs']
 names += [p.relative_to(root).as_posix() for p in (root/'vendor').rglob('*') if p.is_file()]
 for content_script in json.loads((root/'manifest.json').read_text())['content_scripts']:
@@ -37,7 +41,7 @@ with zipfile.ZipFile(package) as z:
  assert 'runtime/Uninstall.ps1' in z.namelist() and 'runtime/Uninstall.Helpers.ps1' in z.namelist()
  assert 'runtime/Update.Protocol.Helpers.ps1' in z.namelist()
 manual=output/f'SegretarioMMG-Aggiorna-{version}.zip'
-manual_names=['Aggiorna-Segretario.bat','Update.ps1','Download.Helpers.ps1','Update.Console.Helpers.ps1','settings.json']
+manual_names=['Aggiorna-Segretario.bat','Update.ps1','Download.Helpers.ps1','Update.Console.Helpers.ps1','Uninstall.Helpers.ps1','Repair.ChromeRegistration.ps1','settings.json']
 with zipfile.ZipFile(manual,'w',zipfile.ZIP_DEFLATED) as z:
  for n in manual_names:z.write(root/'installer/runtime'/n,n)
 with zipfile.ZipFile(manual) as z:assert set(z.namelist())==set(manual_names)
