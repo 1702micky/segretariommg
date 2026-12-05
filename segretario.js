@@ -2110,9 +2110,10 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     const width = textWidth + 4 * viewport.scale;
     const height = 16 * viewport.scale;
     if (x < 0 || y < 0 || x + width > viewport.width || y + height > viewport.height) return null;
-    const [left, top] = viewport.convertToPdfPoint(x, y);
-    const [right, bottom] = viewport.convertToPdfPoint(x + width, y + height);
-    return { rect: [left, bottom, right, top], fontSize, value, x, y, width, height };
+    const [x1, y1] = viewport.convertToPdfPoint(x, y);
+    const [x2, y2] = viewport.convertToPdfPoint(x + width, y + height);
+    const rect = [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)];
+    return { rect, rotation: viewport.rotation, fontSize, value, x, y, width, height };
   }
 
   function showConsentDownload(copy) {
@@ -2138,11 +2139,11 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       const { AnnotationEditorType } = await getPdfJs();
       if (!Number.isInteger(AnnotationEditorType?.FREETEXT)) throw new Error("Il runtime PDF non supporta il posizionamento di testo.");
       const bytes = await withLocalPdf(file, pdf => {
-        placements.forEach(({ page, rect, value, fontSize }, index) => {
+        placements.forEach(({ page, rect, rotation, value, fontSize }, index) => {
           // Formato delle nuove annotazioni nella versione PDF.js distribuita con l’estensione.
           pdf.annotationStorage.setValue("pdfjs_internal_editor_" + index, {
             annotationType: AnnotationEditorType.FREETEXT, pageIndex: page - 1,
-            rect, value, fontSize, color: [0, 0, 0], rotation: 0
+            rect, value, fontSize, color: [0, 0, 0], rotation
           });
         });
         return pdf.saveDocument();
@@ -2176,11 +2177,12 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
 
   async function showFlatConsent(session, patient, file, totalPages) {
     const section = appendDocumentElement(documentResult, "section", "");
-    appendDocumentElement(section, "p", "Usa un modulo vuoto. Scegli un dato, rivedi il valore e fai clic sulla pagina per posizionarlo.");
+    appendDocumentElement(section, "p", "Usa un modulo vuoto. Ogni clic aggiunge il dato o la X nel punto scelto. Per correggere una posizione, rimuovila dall’elenco.");
     const fields = {
       fullName: "Nome e cognome", name: "Nome", surname: "Cognome", birth: "Data di nascita",
       birthPlace: "Luogo di nascita", taxId: "Codice fiscale", address: "Indirizzo",
-      weight: "Peso", creatinine: "Creatinina (con unità)", creatinineDate: "Data creatinina"
+      weight: "Peso", creatinine: "Creatinina (con unità)", creatinineDate: "Data creatinina",
+      manual: "Testo libero", mark: "Segna una casella (X)"
     };
     const field = appendDocumentElement(section, "select", "");
     field.setAttribute("aria-label", "Dato da posizionare");
@@ -2188,7 +2190,10 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     const input = appendDocumentElement(section, "input", "");
     input.setAttribute("aria-label", "Valore da posizionare");
     input.maxLength = 100;
-    field.onchange = () => { input.value = patient.values[field.value] || ""; };
+    field.onchange = () => {
+      input.readOnly = field.value === "mark";
+      input.value = input.readOnly ? "X" : patient.values[field.value] || "";
+    };
     field.onchange();
     const navigation = appendDocumentElement(section, "div", "");
     const previous = appendDocumentElement(navigation, "button", "Precedente");
@@ -2238,7 +2243,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       try {
         const shown = await withLocalPdf(file, async pdf => {
           const page = await pdf.getPage(number);
-          const view = page.getViewport({ scale: 1.4, rotation: 0 });
+          const view = page.getViewport({ scale: 1.4 });
           canvas.width = Math.ceil(view.width);
           canvas.height = Math.ceil(view.height);
           await page.render({ canvasContext: canvas.getContext("2d"), viewport: view }).promise;
@@ -2278,8 +2283,6 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         documentStatus.textContent = "Il testo supera il bordo della pagina. Scegli un altro punto.";
         return;
       }
-      const existing = placements.findIndex(item => item.key === field.value && item.page === pageNumber);
-      if (existing >= 0) placements.splice(existing, 1);
       placements.push({ ...placement, key: field.value, page: pageNumber });
       renderPlacements();
       documentStatus.textContent = "Controlla la posizione dei dati in anteprima prima di scaricare.";
@@ -2301,7 +2304,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         field.type === "text" && field.editable && !field.hidden && !field.password &&
         !Array.isArray(field.value) && !/firm|signature/i.test(field.name)));
       const flat = data.size === 0;
-      if (permissions && !permissions.includes(flat ? 0x20 : 0x100)) throw new Error("Il PDF protegge il modulo dalla modifica.");
+      if (permissions && !permissions.includes(0x20) && (flat || !permissions.includes(0x100))) throw new Error("Il PDF protegge il modulo dalla modifica.");
       return { fields, flat, totalPages: pdf.numPages };
     });
     if (documentSession !== session) return;

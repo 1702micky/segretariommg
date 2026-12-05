@@ -454,3 +454,11 @@ test("specialist analysis recovers a conditional follow-up when the local model 
     assert.equal(context.examResult[0].evidence,request + " " + qualifier);
   }
 });
+
+test("rotated consent placements keep the screen orientation and normalize the PDF rectangle", () => {
+  const view = { rotation: 90, scale: 1, width: 500, height: 300, convertToPdfPoint: (x, y) => [y, x] };
+  const note = context.consentPlacement(view, 100, 40, 60, "Test");
+  assert.equal(note.rect.join("|"), "40|100|56|164");
+  assert.equal(note.rotation, 90);
+  assert.equal(context.consentPlacement(view, 480, 40, 60, "Test"), null);
+});

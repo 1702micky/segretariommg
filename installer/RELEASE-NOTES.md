@@ -1,5 +1,4 @@
-Segretario MMG 0.16.68
+Segretario MMG 0.16.69
 
-- Ripara i profili Chrome che conservano due ID storici per la stessa cartella: il comando di riparazione prepara una cartella separata senza modificare le preferenze protette di Chrome. Dopo la selezione della nuova cartella in Chrome, l’updater mantiene sincronizzate entrambe le copie.
-- Le installazioni senza il conflitto continuano a usare la cartella abituale.
-- Il pacchetto manuale include l’updater e il comando di riparazione. La verifica di release blocca cambi accidentali dell’ID stabile dell’estensione.
+- Nei moduli RM e MDC piatti o scansionati ogni clic aggiunge una posizione indipendente. Puoi ripetere un dato sulla stessa pagina, inserire testo libero e segnare manualmente le caselle.
+- Anteprima e annotazioni rispettano la rotazione della pagina. I campi di testo interattivi accettano anche il permesso PDF di modifica delle annotazioni.
