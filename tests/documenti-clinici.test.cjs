@@ -462,3 +462,12 @@ test("rotated consent placements keep the screen orientation and normalize the P
   assert.equal(note.rotation, 90);
   assert.equal(context.consentPlacement(view, 480, 40, 60, "Test"), null);
 });
+
+test("consent checks the actual PDF.js permission set for each editing mode", () => {
+  for (const flat of [true, false]) {
+    assert.equal(context.consentModificationAllowed(null, flat), true);
+    assert.equal(context.consentModificationAllowed(new Set(), flat), false);
+    assert.equal(context.consentModificationAllowed(new Set([32]), flat), true);
+    assert.equal(context.consentModificationAllowed(new Set([256]), flat), !flat);
+  }
+});

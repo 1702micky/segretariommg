@@ -2291,6 +2291,12 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     await renderPage(1);
   }
 
+  function consentModificationAllowed(permissions, flat) {
+    if (permissions == null) return true;
+    const allowed = new Set(permissions);
+    return allowed.has(0x20) || (!flat && allowed.has(0x100));
+  }
+
   async function prepareConsent(session, file) {
     if (!file || !/\.pdf$/i.test(file.name)) throw new Error("Carica il modulo PDF.");
     const patient = readConsentPatient();
@@ -2304,7 +2310,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         field.type === "text" && field.editable && !field.hidden && !field.password &&
         !Array.isArray(field.value) && !/firm|signature/i.test(field.name)));
       const flat = data.size === 0;
-      if (permissions && !permissions.includes(0x20) && (flat || !permissions.includes(0x100))) throw new Error("Il PDF protegge il modulo dalla modifica.");
+      if (!consentModificationAllowed(permissions, flat)) throw new Error("Il PDF protegge il modulo dalla modifica.");
       return { fields, flat, totalPages: pdf.numPages };
     });
     if (documentSession !== session) return;
