@@ -471,3 +471,23 @@ test("consent checks the actual PDF.js permission set for each editing mode", ()
     assert.equal(context.consentModificationAllowed(new Set([256]), flat), !flat);
   }
 });
+
+test("MMG signature occupies five printed centimetres independently of rotation, zoom and PDF UserUnit", () => {
+  const image = { width: 500, height: 100 };
+  for (const scale of [0.8, 1.4, 2]) {
+    for (const userUnit of [1, 2]) {
+      for (const rotation of [0, 90]) {
+        const unit = scale * userUnit;
+        const view = { scale, rotation, width: 1000, height: 1000,
+          convertToPdfPoint: (x, y) => rotation ? [y / unit, x / unit] : [x / unit, -y / unit] };
+        const position = context.consentSignaturePlacement(view, 100, 100, image);
+        const [left, bottom, right, top] = position.rect;
+        const widthCm = (rotation ? top - bottom : right - left) * userUnit * 2.54 / 72;
+        assert.ok(Math.abs(widthCm - 5) < 1e-8);
+        assert.equal(position.rotation, rotation);
+        assert.ok(Math.abs(position.width / position.height - 5) < 1e-8);
+        assert.equal(context.consentSignaturePlacement(view, 990, 990, image), null);
+      }
+    }
+  }
+});

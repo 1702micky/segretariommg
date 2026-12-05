@@ -2109,11 +2109,16 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     const fontSize = 11;
     const width = textWidth + 4 * viewport.scale;
     const height = 16 * viewport.scale;
+    const box = consentBox(viewport, x, y, width, height);
+    return box && { ...box, fontSize, value };
+  }
+
+  function consentBox(viewport, x, y, width, height) {
     if (x < 0 || y < 0 || x + width > viewport.width || y + height > viewport.height) return null;
     const [x1, y1] = viewport.convertToPdfPoint(x, y);
     const [x2, y2] = viewport.convertToPdfPoint(x + width, y + height);
     const rect = [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)];
-    return { rect, rotation: viewport.rotation, fontSize, value, x, y, width, height };
+    return { rect, rotation: viewport.rotation, x, y, width, height };
   }
 
   function showConsentDownload(copy) {
@@ -2126,71 +2131,115 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     documentStatus.textContent = "Copia PDF scaricata. Aprila per controllare il modulo.";
   }
 
-  async function saveFlatConsent(session, patient, file, placements, save) {
-    if (documentSession !== session || session.busy || !placements.length) return;
-    if (!currentConsentPatient(patient)) {
-      documentResult.replaceChildren();
-      documentStatus.textContent = "La cartella è cambiata. Rileggi il modulo.";
-      return;
+  async function readConsentSignature(file) {
+    const header = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+    const png = [137, 80, 78, 71, 13, 10, 26, 10].every((v, i) => header[i] === v);
+    if (!png && !(header[0] === 255 && header[1] === 216 && header[2] === 255)) {
+      throw new Error("Scegli una firma in formato JPG, JPEG o PNG.");
     }
-    setDocumentBusy(session, true);
-    save.disabled = true;
-    try {
-      const { AnnotationEditorType } = await getPdfJs();
-      if (!Number.isInteger(AnnotationEditorType?.FREETEXT)) throw new Error("Il runtime PDF non supporta il posizionamento di testo.");
-      const bytes = await withLocalPdf(file, pdf => {
-        placements.forEach(({ page, rect, rotation, value, fontSize }, index) => {
-          // Formato delle nuove annotazioni nella versione PDF.js distribuita con l’estensione.
-          pdf.annotationStorage.setValue("pdfjs_internal_editor_" + index, {
-            annotationType: AnnotationEditorType.FREETEXT, pageIndex: page - 1,
-            rect, value, fontSize, color: [0, 0, 0], rotation
-          });
-        });
-        return pdf.saveDocument();
-      });
-      const copy = new Blob([bytes], { type: "application/pdf" });
-      await withLocalPdf(copy, async pdf => {
-        for (const pageNumber of new Set(placements.map(placement => placement.page))) {
-          const page = await pdf.getPage(pageNumber);
-          const annotations = await page.getAnnotations();
-          for (const item of placements.filter(placement => placement.page === pageNumber)) {
-            if (!annotations.some(annotation => annotation.subtype === "FreeText" && annotation.contentsObj?.str === item.value &&
-                annotation.rect?.length === 4 && annotation.rect.every((value, index) => Math.abs(value - item.rect[index]) < 0.1))) {
-              throw new Error("Il PDF non ha conservato tutte le posizioni. Controlla il modulo originale.");
-            }
-          }
-        }
-      });
-      if (documentSession !== session) return;
-      if (!currentConsentPatient(patient)) {
-        documentResult.replaceChildren();
-        throw new Error("La cartella è cambiata. Rileggi il modulo.");
+    const bitmap = await createImageBitmap(file);
+    const canvas = document.createElement("canvas");
+    const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    try { ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height); }
+    finally { bitmap.close(); }
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    let left = canvas.width, top = canvas.height, right = -1, bottom = -1;
+    for (let y = 0; y < canvas.height; y++) {
+      for (let x = 0; x < canvas.width; x++) {
+        const i = 4 * (y * canvas.width + x);
+        if (data[i + 3] < 16 || Math.min(data[i], data[i + 1], data[i + 2]) >= 245) continue;
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
       }
-      showConsentDownload(copy);
-    } catch (error) {
-      if (documentSession === session) documentStatus.textContent = error.message;
-    } finally {
-      if (documentSession === session) setDocumentBusy(session, false);
-      save.disabled = false;
+    }
+    if (right < left) throw new Error("Nessun tratto visibile nell’immagine della firma.");
+    const cropped = document.createElement("canvas");
+    cropped.width = right - left + 1;
+    cropped.height = bottom - top + 1;
+    cropped.getContext("2d").drawImage(canvas, -left, -top);
+    return cropped;
+  }
+
+  function consentSignaturePlacement(viewport, x, y, signature) {
+    // PageViewport.scale excludes UserUnit, while convertToPdfPoint accounts for it.
+    const width = 5 * 72 / 2.54 * viewport.scale;
+    const box = consentBox(viewport, x, y, width, width * signature.height / signature.width);
+    return box && { ...box, signature, value: "5 cm" };
+  }
+
+  async function writeConsentPlacements(pdf, placements) {
+    const { AnnotationEditorType } = await getPdfJs();
+    for (const [index, item] of placements.entries()) {
+      const { rect, rotation, page, signature, value, fontSize } = item;
+      const annotation = signature
+        ? { annotationType: AnnotationEditorType.STAMP, bitmap: await createImageBitmap(signature), bitmapId: "firma_" + index }
+        : { annotationType: AnnotationEditorType.FREETEXT, value, fontSize, color: [0, 0, 0] };
+      pdf.annotationStorage.setValue("pdfjs_internal_editor_" + index, {
+        ...annotation, rect, rotation, pageIndex: page - 1
+      });
     }
   }
 
-  async function showFlatConsent(session, patient, file, totalPages) {
+  async function verifyConsentPlacements(pdf, placements) {
+    for (const pageNumber of new Set(placements.map(item => item.page))) {
+      const page = await pdf.getPage(pageNumber);
+      const annotations = await page.getAnnotations();
+      for (const item of placements.filter(item => item.page === pageNumber)) {
+        const found = annotations.findIndex(a => a.hasAppearance && (item.signature
+          ? a.subtype === "Stamp" : a.subtype === "FreeText" && a.contentsObj?.str === item.value)
+          && a.rect?.length === 4 && a.rect.every((v, i) => Math.abs(v - item.rect[i]) < 0.1));
+        if (found < 0) throw new Error("Il PDF non ha conservato tutte le posizioni. Controlla il modulo originale.");
+        annotations.splice(found, 1);
+      }
+    }
+  }
+
+  async function showConsentPageEditor(session, patient, file, totalPages, placements, signatureButton = null) {
     const section = appendDocumentElement(documentResult, "section", "");
-    appendDocumentElement(section, "p", "Usa un modulo vuoto. Ogni clic aggiunge il dato o la X nel punto scelto. Per correggere una posizione, rimuovila dall’elenco.");
-    const fields = {
+    if (signatureButton) signatureButton.after(section);
+    if (!signatureButton) appendDocumentElement(section, "p", "Usa un modulo vuoto. Ogni clic aggiunge il dato o la X nel punto scelto. Per correggere una posizione, rimuovila dall’elenco.");
+    const fields = signatureButton ? {} : {
       fullName: "Nome e cognome", name: "Nome", surname: "Cognome", birth: "Data di nascita",
       birthPlace: "Luogo di nascita", taxId: "Codice fiscale", address: "Indirizzo",
       weight: "Peso", creatinine: "Creatinina (con unità)", creatinineDate: "Data creatinina",
       manual: "Testo libero", mark: "Segna una casella (X)"
     };
+    fields.signature = "Firma del medico richiedente (MMG)";
     const field = appendDocumentElement(section, "select", "");
+    field.hidden = !!signatureButton;
     field.setAttribute("aria-label", "Dato da posizionare");
     for (const [key, label] of Object.entries(fields)) appendDocumentElement(field, "option", label).value = key;
     const input = appendDocumentElement(section, "input", "");
     input.setAttribute("aria-label", "Valore da posizionare");
     input.maxLength = 100;
+    const signer = appendDocumentElement(section, "div", "");
+    appendDocumentElement(signer, "p", "Carica la tua firma e fai clic nello spazio del medico richiedente o curante. La firma del medico responsabile dell’esecuzione dell’esame spetta al radiologo. L’immagine sarà larga 5 cm in stampa al 100%.");
+    const upload = appendDocumentElement(signer, "input", "");
+    upload.type = "file";
+    upload.accept = ".jpg,.jpeg,.png,image/jpeg,image/png";
+    upload.setAttribute("aria-label", "Immagine della firma del medico richiedente");
+    let signature = null;
+    upload.onchange = async () => {
+      const chosen = upload.files[0];
+      signature = null;
+      if (!chosen) return;
+      try {
+        const image = await readConsentSignature(chosen);
+        if (upload.files[0] !== chosen || documentSession !== session) return;
+        signature = image;
+        documentStatus.textContent = "Fai clic sul punto in cui deve iniziare la firma del medico richiedente.";
+      } catch (error) {
+        if (upload.files[0] === chosen && documentSession === session) documentStatus.textContent = error.message;
+      }
+    };
     field.onchange = () => {
+      signer.hidden = field.value !== "signature";
+      input.hidden = !signer.hidden;
       input.readOnly = field.value === "mark";
       input.value = input.readOnly ? "X" : patient.values[field.value] || "";
     };
@@ -2207,8 +2256,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     const overlay = appendDocumentElement(surface, "div", "");
     Object.assign(overlay.style, { position: "absolute", inset: "0", pointerEvents: "none" });
     const list = appendDocumentElement(section, "div", "");
-    const save = appendDocumentElement(section, "button", "Scarica il PDF verificato");
-    const placements = [];
+    const save = signatureButton ? null : appendDocumentElement(section, "button", "Scarica il PDF verificato");
     let pageNumber = 1;
     let viewport;
 
@@ -2224,6 +2272,18 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
           renderPlacements();
         };
         if (!viewport || placement.page !== pageNumber) continue;
+        if (placement.signature) {
+          const preview = appendDocumentElement(overlay, "canvas", "");
+          preview.width = placement.signature.width;
+          preview.height = placement.signature.height;
+          preview.getContext("2d").drawImage(placement.signature, 0, 0);
+          Object.assign(preview.style, {
+            position: "absolute", left: placement.x / viewport.width * 100 + "%",
+            top: placement.y / viewport.height * 100 + "%", width: placement.width / viewport.width * 100 + "%",
+            height: placement.height / viewport.height * 100 + "%"
+          });
+          continue;
+        }
         const note = appendDocumentElement(overlay, "span", placement.value);
         Object.assign(note.style, {
           position: "absolute", left: placement.x / viewport.width * 100 + "%",
@@ -2233,12 +2293,13 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
           whiteSpace: "nowrap", color: "black", background: "#dceefd"
         });
       }
-      save.disabled = !placements.length || !viewport;
+      if (save) save.disabled = !placements.length || !viewport;
     }
     async function renderPage(number) {
       if (number < 1 || number > totalPages || documentSession !== session) return;
       viewport = null;
-      save.disabled = previous.disabled = next.disabled = true;
+      if (save) save.disabled = true;
+      previous.disabled = next.disabled = true;
       overlay.replaceChildren();
       try {
         const shown = await withLocalPdf(file, async pdf => {
@@ -2270,24 +2331,27 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         return;
       }
       const value = input.value.trim();
-      if (!value) {
-        documentStatus.textContent = "Inserisci il valore da posizionare.";
+      const signing = field.value === "signature";
+      if (signing ? !signature : !value) {
+        documentStatus.textContent = signing ? "Carica prima una firma JPG o PNG." : "Inserisci il valore da posizionare.";
         return;
       }
       const bounds = canvas.getBoundingClientRect();
       const ctx = canvas.getContext("2d");
       ctx.font = 11 * viewport.scale + "px Arial";
-      const placement = consentPlacement(viewport, (event.clientX - bounds.left) * viewport.width / bounds.width,
-        (event.clientY - bounds.top) * viewport.height / bounds.height, ctx.measureText(value).width, value);
+      const x = (event.clientX - bounds.left) * viewport.width / bounds.width;
+      const y = (event.clientY - bounds.top) * viewport.height / bounds.height;
+      const placement = signing ? consentSignaturePlacement(viewport, x, y, signature)
+        : consentPlacement(viewport, x, y, ctx.measureText(value).width, value);
       if (!placement) {
-        documentStatus.textContent = "Il testo supera il bordo della pagina. Scegli un altro punto.";
+        documentStatus.textContent = "Il dato supera il bordo della pagina. Scegli un altro punto.";
         return;
       }
       placements.push({ ...placement, key: field.value, page: pageNumber });
       renderPlacements();
       documentStatus.textContent = "Controlla la posizione dei dati in anteprima prima di scaricare.";
     };
-    save.onclick = () => saveFlatConsent(session, patient, file, placements, save);
+    if (save) save.onclick = () => downloadConsent(session, patient, file, [], save, placements);
     await renderPage(1);
   }
 
@@ -2311,7 +2375,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         !Array.isArray(field.value) && !/firm|signature/i.test(field.name)));
       const flat = data.size === 0;
       if (!consentModificationAllowed(permissions, flat)) throw new Error("Il PDF protegge il modulo dalla modifica.");
-      return { fields, flat, totalPages: pdf.numPages };
+      return { fields, flat, totalPages: pdf.numPages, allowStamp: consentModificationAllowed(permissions, true) };
     });
     if (documentSession !== session) return;
     if (!patient || !currentConsentPatient(patient)) {
@@ -2319,11 +2383,11 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     }
     if (form.flat) {
       appendDocumentElement(documentResult, "p", "Cartella Eumed · " + patient.values.fullName);
-      await showFlatConsent(session, patient, file, form.totalPages);
+      await showConsentPageEditor(session, patient, file, form.totalPages, []);
       return;
     }
     const { fields } = form;
-    if (!fields.length) throw new Error("Il modulo contiene campi non compilabili da questa estensione.");
+    if (!fields.length && !form.allowStamp) throw new Error("Il modulo contiene campi non compilabili da questa estensione.");
     const identityKeys = ["fullName", "name", "surname", "taxId", "birth"];
     const hasConflict = fields.some(([field]) => {
       if (!identityKeys.includes(consentKey(field.name.split(".").at(-1)))) return false;
@@ -2349,9 +2413,17 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       field.value = existing || (field.maxLength < 0 || suggestion.length <= field.maxLength ? suggestion : "");
       return { widgets, field, existing };
     });
+    const placements = [];
+    if (form.allowStamp) {
+      const sign = appendDocumentElement(documentResult, "button", "Posiziona firma del medico richiedente");
+      sign.onclick = async () => {
+        sign.hidden = true;
+        await showConsentPageEditor(session, patient, file, form.totalPages, placements, sign);
+      };
+    }
     const save = appendDocumentElement(documentResult, "button", "Scarica il PDF verificato");
     save.type = "button";
-    save.onclick = () => downloadConsent(session, patient, file, inputs, save);
+    save.onclick = () => downloadConsent(session, patient, file, inputs, save, placements);
     documentStatus.textContent = "Verifica il paziente, i valori, le unità e la data prima di scaricare la copia.";
   }
 
@@ -2360,7 +2432,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     return current?.title === patient.title && current.key === patient.key;
   }
 
-  async function downloadConsent(session, patient, file, inputs, save) {
+  async function downloadConsent(session, patient, file, inputs, save, placements) {
     if (documentSession !== session || session.busy) return;
     if (!currentConsentPatient(patient)) {
       documentResult.replaceChildren();
@@ -2372,8 +2444,9 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     try {
       const updates = inputs.map(({ widgets, field, existing }) => ({ widgets, value: field.value.trim(), existing }))
         .filter(({ value, existing }) => value !== existing);
-      if (!updates.length) throw new Error("Compila almeno un campo prima di scaricare.");
-      const bytes = await withLocalPdf(file, pdf => {
+      if (!updates.length && !placements.length) throw new Error("Compila un campo o posiziona la firma prima di scaricare.");
+      const bytes = await withLocalPdf(file, async pdf => {
+        if (placements.length) await writeConsentPlacements(pdf, placements);
         for (const { widgets, value } of updates) {
           for (const widget of widgets) pdf.annotationStorage.setValue(widget.id, { value });
         }
@@ -2381,6 +2454,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       });
       const copy = new Blob([bytes], { type: "application/pdf" });
       await withLocalPdf(copy, async pdf => {
+        await verifyConsentPlacements(pdf, placements);
         const fields = await consentPdfFields(pdf);
         for (const { widgets, value } of updates) {
           const saved = fields.get(widgets[0].name);
