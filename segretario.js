@@ -2043,6 +2043,68 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     return fields instanceof Map ? fields : new Map(Object.entries(fields || {}));
   }
 
+  function consentBinaryQuestions(data) {
+    const questions = [];
+    const pairs = new Map();
+    const available = field => field.editable && !field.hidden && field.value === "Off" && field.id;
+    for (const [name, fields] of data) {
+      const widgets = fields.filter(field => field.type !== "");
+      if (widgets.length === 2 && widgets.every(field => field.type === "radiobutton" && available(field))) {
+        const yes = widgets.find(field => /^(?:s[iì]|yes)$/i.test(field.exportValues));
+        const no = widgets.find(field => /^no$/i.test(field.exportValues));
+        if (yes && no) questions.push({ name, yes, no });
+      }
+      const match = /^(.+?)[ ._/-]+(s[iì]|yes|no)$/i.exec(name);
+      if (match) {
+        const siblings = pairs.get(match[1]) || [];
+        siblings.push({ answer: /^no$/i.test(match[2]) ? "no" : "yes", widgets });
+        pairs.set(match[1], siblings);
+      }
+    }
+    for (const [name, siblings] of pairs) {
+      const related = Array.from(data.keys()).filter(key => key.startsWith(name) &&
+        /^[ ._/-]/.test(key.slice(name.length)));
+      if (related.length !== 2) continue;
+      if (siblings.length !== 2 || !siblings.every(({ widgets }) => widgets.length === 1 &&
+          widgets[0].type === "checkbox" && available(widgets[0]) && widgets[0].exportValues)) continue;
+      const options = Object.fromEntries(siblings.map(({ answer, widgets }) => [answer, widgets[0]]));
+      if (options.yes && options.no) questions.push({ name, ...options });
+    }
+    return questions;
+  }
+
+  function consentAnswerControls(parent, questions) {
+    if (!questions.length) {
+      appendDocumentElement(parent, "p", "Nessuna coppia Sì/No vuota riconosciuta per la compilazione automatica.");
+      return [];
+    }
+    const group = appendDocumentElement(parent, "fieldset", "");
+    appendDocumentElement(group, "legend", "Risposte alle domande Sì/No");
+    const label = appendDocumentElement(group, "label", "");
+    const bulk = appendDocumentElement(label, "input", "");
+    bulk.type = "checkbox";
+    label.append(" Imposta «No» per tutte le domande elencate");
+    const answers = questions.map(question => {
+      const row = appendDocumentElement(group, "div", "");
+      const label = appendDocumentElement(row, "label", question.name + " ");
+      const select = appendDocumentElement(label, "select", "");
+      for (const [value, text] of [["", "Lascia vuoto"], ["yes", "Sì"], ["no", "No"]]) {
+        appendDocumentElement(select, "option", text).value = value;
+      }
+      return { question, select };
+    });
+    const sync = () => {
+      bulk.checked = answers.every(({ select }) => select.value === "no");
+      bulk.indeterminate = !bulk.checked && answers.some(({ select }) => select.value === "no");
+    };
+    for (const { select } of answers) select.onchange = sync;
+    bulk.onchange = () => {
+      for (const { select } of answers) select.value = bulk.checked ? "no" : "";
+      sync();
+    };
+    return answers;
+  }
+
   function consentPlacement(viewport, x, y, textWidth, value) {
     const fontSize = 11;
     const width = textWidth + 4 * viewport.scale;
@@ -2313,7 +2375,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         !Array.isArray(field.value) && !/firm|signature/i.test(field.name)));
       const flat = data.size === 0;
       if (!consentModificationAllowed(permissions, flat)) throw new Error("Il PDF protegge il modulo dalla modifica.");
-      return { fields, flat, totalPages: pdf.numPages, allowStamp: consentModificationAllowed(permissions, true) };
+      return { fields, questions: consentBinaryQuestions(data), flat, totalPages: pdf.numPages, allowStamp: consentModificationAllowed(permissions, true) };
     });
     if (documentSession !== session) return;
     if (!patient || !currentConsentPatient(patient)) {
@@ -2321,11 +2383,12 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     }
     if (form.flat) {
       appendDocumentElement(documentResult, "p", "Cartella Eumed · " + patient.values.fullName);
+      appendDocumentElement(documentResult, "p", "Le caselle sono disegnate sulla pagina. Usa la crocetta per segnare le risposte in anteprima.");
       await showConsentPageEditor(session, patient, file, form.totalPages, []);
       return;
     }
     const { fields } = form;
-    if (!fields.length && !form.allowStamp) throw new Error("Il modulo contiene campi non compilabili da questa estensione.");
+    if (!fields.length && !form.questions.length && !form.allowStamp) throw new Error("Il modulo contiene campi non compilabili da questa estensione.");
     const identityKeys = ["fullName", "name", "surname", "taxId", "birth"];
     const hasConflict = fields.some(([field]) => {
       if (!identityKeys.includes(consentKey(field.name.split(".").at(-1)))) return false;
@@ -2337,6 +2400,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     if (patient.values.creatinine) {
       appendDocumentElement(documentResult, "p", `Creatinina visibile: ${patient.values.creatinine} · ${patient.values.creatinineDate || "data da verificare"}`);
     }
+    const answers = consentAnswerControls(documentResult, form.questions);
     const inputs = fields.map((widgets, index) => {
       const row = appendDocumentElement(documentResult, "div", "");
       const name = widgets[0].name;
@@ -2361,7 +2425,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     }
     const save = appendDocumentElement(documentResult, "button", "Scarica il PDF verificato");
     save.type = "button";
-    save.onclick = () => downloadConsent(session, patient, file, inputs, save, placements);
+    save.onclick = () => downloadConsent(session, patient, file, inputs, save, placements, answers);
     documentStatus.textContent = "Verifica il paziente, i valori, le unità e la data prima di scaricare la copia.";
   }
 
@@ -2370,7 +2434,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     return current?.title === patient.title && current.key === patient.key;
   }
 
-  async function downloadConsent(session, patient, file, inputs, save, placements) {
+  async function downloadConsent(session, patient, file, inputs, save, placements, answers = []) {
     if (documentSession !== session || session.busy) return;
     if (!currentConsentPatient(patient)) {
       documentResult.replaceChildren();
@@ -2382,18 +2446,24 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     try {
       const updates = inputs.map(({ widgets, field, existing }) => ({ widgets, value: field.value.trim(), existing }))
         .filter(({ value, existing }) => value !== existing);
-      if (!updates.length && !placements.length) throw new Error("Compila un campo o posiziona la firma prima di scaricare.");
+      const marks = answers.filter(({ select }) => select.value).map(({ question, select }) => question[select.value]);
+      if (!updates.length && !marks.length && !placements.length) throw new Error("Compila un campo o posiziona la firma prima di scaricare.");
       const bytes = await withLocalPdf(file, async pdf => {
         if (placements.length) await writeConsentPlacements(pdf, placements);
         for (const { widgets, value } of updates) {
           for (const widget of widgets) pdf.annotationStorage.setValue(widget.id, { value });
         }
+        for (const widget of marks) pdf.annotationStorage.setValue(widget.id, { value: true });
         return pdf.saveDocument();
       });
       const copy = new Blob([bytes], { type: "application/pdf" });
       await withLocalPdf(copy, async pdf => {
         await verifyConsentPlacements(pdf, placements);
         const fields = await consentPdfFields(pdf);
+        for (const widget of marks) {
+          const saved = fields.get(widget.name)?.find(field => field.id === widget.id);
+          if (!saved || saved.value !== widget.exportValues) throw new Error("Il PDF non ha conservato la risposta selezionata.");
+        }
         for (const { widgets, value } of updates) {
           const saved = fields.get(widgets[0].name);
           if (!saved?.length || !saved.every(field => String(field.value ?? "") === value)) {

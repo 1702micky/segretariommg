@@ -484,3 +484,20 @@ test("MMG signature occupies five printed centimetres independently of rotation,
     }
   }
 });
+
+test("consent bulk No only offers empty, editable and explicitly paired answers", () => {
+  const box = (name, value = "Off") => [name, [{ name, type: "checkbox", value, exportValues: "Yes", editable: true, id: name }]];
+  const radio = (name, labels) => [name, labels.map((exportValues, i) => ({
+    name, exportValues, id: name + i, value: "Off", type: "radiobutton", editable: true
+  }))];
+  const data = new Map([
+    radio("Radio", ["Sì", "No"]), box("Domanda_Si"), box("Domanda_No"),
+    box("Compilata_Si", "Yes"), box("Compilata_No"), box("Singola_No"),
+    radio("Tre", ["Yes", "No", "Forse"]), radio("Generico", ["1", "2"]),
+    box("Multipla_Si"), box("Multipla_No"), box("Multipla_Altro"),
+    box("Bloccata_Si"), box("Bloccata_No")
+  ]);
+  data.get("Bloccata_No")[0].editable = false;
+  const questions = context.consentBinaryQuestions(data);
+  assert.deepEqual(Array.from(questions, q => [q.name, q.no.id]), [["Radio", "Radio1"], ["Domanda", "Domanda_No"]]);
+});

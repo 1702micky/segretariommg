@@ -1,3 +1,3 @@
-Segretario MMG 0.16.72
+Segretario MMG 0.16.73
 
-- Rimossa la modalità «Consulta le fonti» dal menu delle attività.
+- Dopo il caricamento del modulo puoi impostare «No» per le coppie Sì/No riconosciute e vuote, rivedere ogni risposta e scaricare il PDF verificato.
