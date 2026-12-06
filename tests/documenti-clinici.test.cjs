@@ -397,13 +397,6 @@ test("ICD candidates reject negative, suspected, and family-history mentions", (
   assert.equal(context.visitProblemIsAffirmed("rinite", "Familiarità per asma. Diagnosi: rinite."), true);
 });
 
-test("evidence lookup serves fixed source links without adding search terms to the URL", () => {
-  const sources = context.searchClinicalSources("clopidogrel");
-  assert.equal(sources.length, 1);
-  assert.match(sources[0].url, /^https:\/\/www.ema.europa.eu\//);
-  assert.equal(context.searchClinicalSources("termine sintetico assente").length, 0);
-});
-
 test("flat consent places text in PDF coordinates and rejects placements outside the page", () => {
   const viewport = { scale: 2, width: 900, height: 1000, convertToPdfPoint: (x, y) => [x / 2, (1000 - y) / 2] };
   const placed = context.consentPlacement(viewport, 100, 200, 200, "Persona sintetica");

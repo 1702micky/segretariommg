@@ -367,10 +367,6 @@ button:disabled {
           CONSENSI RM E MEZZO DI CONTRASTO
           <small>Compila i campi del modulo o posiziona il testo sulla pagina.</small>
         </button>
-        <button class="mode-choice" id="modeEvidence" type="button">
-          CONSULTA LE FONTI
-          <small>Cerca nell’indice locale di fonti cliniche pubbliche.</small>
-        </button>
         <button class="mode-choice" id="modeClinical" type="button">
           REVISIONE CLINICA
           <small>Apri la dashboard per verificare terapia e prescrizioni visibili.</small>
@@ -414,15 +410,6 @@ button:disabled {
         <div class="status-title">Stato</div>
         <div id="documentStatus" class="summary status-message" role="status" aria-live="polite"></div>
         <div id="documentResult"></div>
-      </div>
-    </section>
-    <section id="evidenceView" class="workflow-pane" hidden>
-      <div class="mode-bar"><b>Consulta le fonti</b><button id="evidenceBack" class="mode-back" type="button">Cambia modalità</button></div>
-      <label for="evidenceQuery">Argomento o nome del farmaco</label>
-      <input id="evidenceQuery" type="search" placeholder="Es. clopidogrel, linee guida" maxlength="160">
-      <div class="status">
-        <div class="status-title">Fonti</div>
-        <div id="evidenceResult" aria-live="polite"></div>
       </div>
     </section>
     <section id="clinicalView" class="workflow-pane" hidden>
@@ -1486,55 +1473,6 @@ button:disabled {
     };
   }
 
-  const clinicalSourceIndex = [
-    { title: "Linee guida SNLG", publisher: "Istituto Superiore di Sanità", url: "https://www.iss.it/en/snlg-consultazione", terms: "linee guida raccomandazioni snlg iss" },
-    { title: "AIFA Medicinali", publisher: "Agenzia Italiana del Farmaco", url: "https://medicinali.aifa.gov.it/", terms: "farmaco farmaci medicinali farmaceutico rcp foglio illustrativo aifa" },
-    { title: "PubMed", publisher: "National Library of Medicine", url: "https://pubmed.ncbi.nlm.nih.gov/", terms: "studi letteratura evidenze ricerca pubblicazioni revisione pubmed" },
-    { title: "Plavix · Informazioni sul prodotto", publisher: "European Medicines Agency", url: "https://www.ema.europa.eu/en/documents/product-information/plavix-epar-product-information_en.pdf#page=2", terms: "clopidogrel plavix omeprazolo interazioni scheda rcp" },
-    { title: "Cotrimossazolo 160/800 · Scheda tecnica", publisher: "electronic Medicines Compendium", url: "https://www.medicines.org.uk/emc/product/6997/smpc", terms: "bactrim cotrimossazolo trimetoprim sulfametoxazolo interazioni scheda rcp" },
-    { title: "Interazioni con il metotrexato", publisher: "NHS Specialist Pharmacy Service", url: "https://sps.nhs.uk/articles/managing-interactions-with-methotrexate/", terms: "metotrexato reumaflex fans antinfiammatori interazioni" }
-  ];
-
-  function searchClinicalSources(query) {
-    const words = documentKey(query).split(" ").filter(word => word.length >= 2);
-    if (!words.length) return clinicalSourceIndex;
-    return clinicalSourceIndex.filter(source => {
-      const terms = documentKey([source.title, source.publisher, source.terms].join(" ")).split(" ");
-      return words.every(word => terms.some(term => term.startsWith(word)));
-    });
-  }
-
-  function renderClinicalSources() {
-    const box = clinicalEl("evidenceResult");
-    const matches = searchClinicalSources(clinicalEl("evidenceQuery").value);
-    box.replaceChildren();
-    if (!matches.length) appendDocumentElement(box, "p", "Nessuna fonte nell’indice per questa ricerca. Prova il nome del farmaco o un termine più breve.");
-    for (const source of matches.length ? matches : clinicalSourceIndex.slice(0, 3)) {
-      const row = appendDocumentElement(box, "p", "");
-      row.className = "row";
-      const link = appendDocumentElement(row, "a", source.title);
-      link.href = source.url;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      appendDocumentElement(row, "span", " · " + source.publisher);
-    }
-  }
-
-  function closeClinicalSources() {
-    clinicalEl("evidenceView").hidden = true;
-    clinicalEl("evidenceQuery").value = "";
-    clinicalEl("evidenceResult").replaceChildren();
-    renderWorkflowMode();
-  }
-
-  function openClinicalSources() {
-    modeChooser.style.display = "none";
-    workflowMain.style.display = "none";
-    clinicalEl("evidenceView").hidden = false;
-    renderClinicalSources();
-    clinicalEl("evidenceQuery").focus();
-  }
-
   const visitAudiencePrefixes = {
     paziente: /(?:^|[.!?]\s+)(?:per (?:il|la)|indicazioni (?:al|alla)|al|alla)\s+paziente\s*:/i,
     medico: /(?:^|[.!?]\s+)(?:per il|al|indicazioni al)\s+(?:medico(?: curante)?|curante)\s*:/i
@@ -2512,9 +2450,6 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
 
   clinicalEl("modeVisit").onclick = () => openDocumentMode(false);
   clinicalEl("modeConsent").onclick = () => openDocumentMode(true);
-  clinicalEl("modeEvidence").onclick = openClinicalSources;
-  clinicalEl("evidenceBack").onclick = closeClinicalSources;
-  clinicalEl("evidenceQuery").oninput = renderClinicalSources;
   clinicalEl("documentBack").onclick = closeDocumentMode;
   documentRun.onclick = () => runDocumentMode(false);
   documentFileButton.onclick = () => { if (!documentSession?.busy) documentFile.click(); };
@@ -2534,7 +2469,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
   };
 
   function renderWorkflowMode() {
-    if (!clinicalEl("clinicalView").hidden || !clinicalEl("evidenceView").hidden || documentSession) return;
+    if (!clinicalEl("clinicalView").hidden || documentSession) return;
     const selected = !!activeWorkflowMode;
     modeChooser.style.display = selected ? "none" : "block";
     workflowMain.style.display = selected ? "block" : "none";
@@ -2640,7 +2575,6 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
 
   function hidePanel() {
     if (documentSession) closeDocumentMode();
-    if (!clinicalEl("evidenceView").hidden) closeClinicalSources();
     if (!clinicalEl("clinicalView").hidden) {
       closeClinicalReview();
       clinicalEl("clinicalView").hidden=true;
