@@ -698,7 +698,7 @@ test('the complete reported list resolves through the real resolver and real cat
 
 test('plain immunology prescription list retains serum matrix and every requested row', async () => {
   const c=resolverContext();
-  load(['extractPrescriptionListWithQwenText'],{},c);
+  load(['splitPrescriptionAnalysisText','extractPrescriptionListWithQwenText'],{},c);
   const labels=[
     'EMOCROMO COMPLETO CON FORMULA',
     'ELETTROFORESI DELLE PROTEINE (Sieroproteine) [S]',
@@ -737,7 +737,7 @@ test('plain immunology prescription list retains serum matrix and every requeste
 
 test('plain chemistry and coagulation list expands only independently resolved exams', async () => {
   const c=resolverContext();
-  load(['extractPrescriptionListWithQwenText'],{},c);
+  load(['splitPrescriptionAnalysisText','extractPrescriptionListWithQwenText'],{},c);
   const source=['PTT','Glicemia','Azotemia','sodio, potassio, cloro',
     'GOT e GPT','CPK','Colinesterasi','Creatinina'].join('\n\n');
   const payload=await c.extractPrescriptionListWithQwenText(source);
@@ -757,7 +757,7 @@ test('plain chemistry and coagulation list expands only independently resolved e
 
 test('HIV1/2 in a plain infectious screening list selects the combined test', async () => {
   const c=resolverContext();
-  load(['extractPrescriptionListWithQwenText'],{},c);
+  load(['splitPrescriptionAnalysisText','extractPrescriptionListWithQwenText'],{},c);
   const labels=['HBV Reflex','HCV','HIV1/2','Ab Anti Treponema Pallidum'];
   const payload=await c.extractPrescriptionListWithQwenText(labels.join('\n'));
   assert.deepEqual(Array.from(payload.items,x=>x.raw_label),labels);
@@ -1708,6 +1708,26 @@ test('short comma-separated prescription list stays in one analysis batch',()=>{
  const chunks=c.splitPrescriptionAnalysisText(labels.join(', '));
  assert.equal(chunks.length,1);
  assert.equal(chunks[0].split('\n').length,labels.length);
+});
+test('mixed punctuation in a plain prescription list keeps every independently resolvable exam',async()=>{
+ const c=resolverContext();
+ load(['splitPrescriptionAnalysisText','extractPrescriptionListWithQwenText'],{
+   extractPrescriptionListTextBatch:()=>{throw Error('IA non attesa per una lista già risolvibile');}
+ },c);
+ const source='esame urine; PSA; emoglobina glicata, glucosio, emocromo, creatinina, ast, alt';
+ const result=await c.extractPrescriptionListWithQwenText(source);
+ assert.deepEqual(Array.from(result.items,x=>x.raw_label),
+   ['esame urine','PSA','emoglobina glicata','glucosio','emocromo','creatinina','ast','alt']);
+ const mapped=c.resolvePrescriptionListItems(result.items);
+ assert.equal(mapped.resolved.length,8);
+ assert.equal(mapped.uncertain.length,0);
+ const withDashes=await c.extractPrescriptionListWithQwenText('PSA - ALT; D-Dimero / PCR');
+ assert.deepEqual(Array.from(withDashes.items,x=>x.raw_label),['PSA','ALT','D-Dimero','PCR']);
+ const compactDashes=await c.extractPrescriptionListWithQwenText('esame urine-PSA-emoglobina glicata');
+ assert.deepEqual(Array.from(compactDashes.items,x=>x.raw_label),['esame urine','PSA','emoglobina glicata']);
+ const compound=await c.extractPrescriptionListWithQwenText('IgG SOTTOCLASSI - Sottoclasse IgG1 [S]; - PSA');
+ assert.deepEqual(Array.from(compound.items,x=>x.raw_label),
+   ['IgG SOTTOCLASSI - Sottoclasse IgG1 [S]','PSA']);
 });
 test('reviewed prescription labels select routine CRP, morning ACTH, protein electrophoresis and catecholamine groups',()=>{
  const c=resolverContext();

@@ -129,10 +129,20 @@
       const match = resolvePrescriptionListItems([{raw_label:line}]);
       return match.resolved.length === 1 && match.uncertain.length === 0;
     };
-    const plainLines = !selective && text.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
-      .flatMap(line => {
-        const parts = line.split(/\s*,\s*|\s+e\s+/i).map(part => part.trim()).filter(Boolean);
-        return parts.length > 1 && parts.every(resolvesOne) ? parts : [line];
+    const plainLines = !selective && splitPrescriptionAnalysisText(text)
+      .flatMap(chunk => chunk.split('\n'))
+      .map(part => part.replace(/^(?:[-–—•]\s+)+/u, '').trim())
+      .filter(Boolean)
+      .flatMap(part => {
+        if (preferredPrescriptionCatalogEntry(part)) return [part];
+        // Prefer visible separators, then try compact ones such as PSA-ALT.
+        // Keep D-Dimero and catalog names with an internal slash intact.
+        const spaced = part.split(/\s+[-–—/+&|]\s+|\s+ed?\s+/iu).map(side => side.trim()).filter(Boolean);
+        const sides = spaced.flatMap(group => {
+          const compact = group.split(/[-–—]/u).map(side => side.trim()).filter(Boolean);
+          return compact.length > 1 && compact.every(resolvesOne) ? compact : [group];
+        });
+        return sides.length > 1 && sides.every(resolvesOne) ? sides : [part];
       });
     if (plainLines && plainLines.length > 1 && plainLines.every(resolvesOne)) {
       progressCallback?.({phase:'prescription_qwen_done',count:plainLines.length});

@@ -1,4 +1,4 @@
-Segretario MMG 0.16.74
+Segretario MMG 0.16.75
 
-- I referti non prescritti con formato non riconosciuto e testo lungo vengono letti dall'IA locale in blocchi più piccoli. Ogni blocco conserva la verifica dei risultati rispetto alle righe del referto prima dell'inserimento.
-- I referti con formato già riconosciuto mantengono il recupero IA dei soli dati residui e la dimensione dei blocchi precedente.
+- Le liste di prescrizione separano direttamente gli esami anche con punto e virgola, virgola o a capo. Il trattino divide due voci anche senza spazi solo se ciascuna trova una corrispondenza certa nel catalogo; barre e congiunzioni con spazi seguono la stessa verifica.
+- I nomi composti come le sottoclassi IgG e D-Dimero restano uniti; le liste con caselle selettive seguono la lettura dedicata.
