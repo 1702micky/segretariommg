@@ -1117,6 +1117,40 @@ test('the full unprescribed flow processes the new layout without AI rescue or i
   assert.ok(result.uncertain.some(x=>/dato derivato/.test(x.reason)));
 });
 
+test('long unfamiliar reports reach local AI in smaller complete blocks while known residuals keep their limit', async () => {
+  const calls = [];
+  const validated = [];
+  const c = load(['splitReportText', 'extractUnprescribedWithQwen'], {
+    UNPRESCRIBED_SCHEMA: {},
+    buildReferenceIntervalPrompt: () => '',
+    ollamaChat: async messages => {
+      calls.push(messages.at(-1).content);
+      return JSON.stringify({ d:'', de:'', r:[], c:[], u:[] });
+    },
+    extractJSONObject: JSON.parse,
+    expandUnprescribedPayload: () => ({ results:[], complex:[], uncertain:[] }),
+    validateUnprescribedAiSource: (payload, sourceText) => {
+      validated.push(sourceText);
+      return payload;
+    }
+  });
+  const lines = Array.from({length: 130}, (_, i) =>
+    `ESAME_SINTETICO_${String(i).padStart(3, '0')}\t${i + 1}\tmg/L\tintervallo sintetico 1 - 150`);
+  const report = lines.join('\n');
+  assert.ok(report.length > 6000);
+  await c.extractUnprescribedWithQwen(report);
+  assert.ok(calls.length >= 3);
+  assert.equal(validated.length, calls.length);
+  assert.ok(validated.every(block => block.length <= 3000));
+  for (const line of lines) assert.ok(validated.some(block => block.includes(line)), line);
+  calls.length = 0;
+  validated.length = 0;
+  await c.extractUnprescribedWithQwen(report, null, {residualOnly:true});
+  assert.ok(validated.some(block => block.length > 3000));
+  assert.ok(validated.every(block => block.length <= 6000));
+  assert.equal(validated.length, calls.length);
+});
+
 function transferContext(available = []) {
   const c=inlineLabContext();
   load(['extractSimpleNumericReport','extractUnprescribedDeterministicRaw','extractPaddleTabularResults',

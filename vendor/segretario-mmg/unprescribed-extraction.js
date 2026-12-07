@@ -221,7 +221,11 @@
   }
 
   async function extractUnprescribedWithQwen(reportText, progressCallback = null, options = {}) {
-    const chunks = splitReportText(reportText, 6000);
+    // An unfamiliar, long report needs a full extraction. Smaller requests
+    // reduce the risk of hitting the local model's per-block timeout.
+    // Known layouts still send only their residual evidence at the old limit.
+    const maxChars = !options?.residualOnly && String(reportText || "").length > 5000 ? 3000 : 6000;
+    const chunks = splitReportText(reportText, maxChars);
     const merged = { report_date: "", report_date_evidence: "", results: [], complex: [], uncertain: [] };
     const dates = [];
 
