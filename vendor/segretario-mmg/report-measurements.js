@@ -68,7 +68,7 @@
     );
 
     if (!m) {
-      const one=s.match(/^(<=|>=|[<>\u2264\u2265])\s*([+-]?\d+(?:[.,]\d+)?)$/);
+      const one=s.match(/^(<=|>=|[<>\u2264\u2265])\s*([+-]?\d+(?:[.,]\d+)?)(?:\s+desiderabile)?$/i);
       if (!one) return null;
       return {min:/[>\u2265]/.test(one[1])?one[2]:'',max:/[<\u2264]/.test(one[1])?one[2]:''};
     }
@@ -413,8 +413,7 @@
 
       const value = cells[valueIndex];
       const unit = normalizeOcrDisplayUnit(cells[unitIndex].replace(/\s+crea(?:t(?:inina)?)?\.?$/i, ""));
-      const range = !shouldSuppressAutomaticRange(concept) &&
-        /^[+-]?\d+(?:[.,]\d+)?\s*[-–]\s*[+-]?\d+(?:[.,]\d+)?$/.test(tail)
+      const range = !shouldSuppressAutomaticRange(concept)
         ? parseBilateralRangeFromTail(tail) : null;
 
       if (

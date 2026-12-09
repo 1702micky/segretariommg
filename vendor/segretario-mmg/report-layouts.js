@@ -468,7 +468,7 @@
       return sections.map(({start, end}) =>
         cleanupKnownLongReportLines(lines.slice(start, end + 1)).join("\n")
       ).join("\n").trim();
-    }if(kind==="PROTIDOGRAMMA"){const section=sliceKnownSection(lines,line=>/PROTIDOGRAMMA/i.test(line)||(/ELETTROFORESI/i.test(line)&&/PROTEIN/i.test(line)),line=>/^(?:P|S|U)\s*-\s*/i.test(line));return cleanupKnownLongReportLines(section).join("\n").trim();}return "";}
+    }if(kind==="PROTIDOGRAMMA"){const section=sliceKnownSection(lines,line=>/PROTIDOGRAMMA/i.test(line)||(/ELETTROFORESI/i.test(line)&&/PROTEIN(?:E|A)?\b|PROTEIC[AO]\b/i.test(line)),line=>/^(?:P|S|U)\s*-\s*/i.test(line));return cleanupKnownLongReportLines(section).join("\n").trim();}return "";}
 
   function buildUlss6LongReport(reportText,kind){
     const lines=cleanReportLines(reportText);

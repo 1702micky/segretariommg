@@ -1,4 +1,4 @@
-Segretario MMG 0.16.75
+Segretario MMG 0.16.76
 
-- Le liste di prescrizione separano direttamente gli esami anche con punto e virgola, virgola o a capo. Il trattino divide due voci anche senza spazi solo se ciascuna trova una corrispondenza certa nel catalogo; barre e congiunzioni con spazi seguono la stessa verifica.
-- I nomi composti come le sottoclassi IgG e D-Dimero restano uniti; le liste con caselle selettive seguono la lettura dedicata.
+- Riconosce nel referto SYNLAB la sezione «ELETTROFORESI PROTEICA» come protidogramma e ne conserva frazioni e commento.
+- Compila i limiti di riferimento del colesterolo quando il laboratorio indica un solo limite: il massimo per «< 200 desiderabile» o il minimo per «≥ 50», senza inventare il limite mancante.

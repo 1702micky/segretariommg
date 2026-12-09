@@ -1634,10 +1634,55 @@ test('single explicit reference limits preserve the missing bound and reject mul
  const c=load(['parseBilateralRangeFromTail','shouldSuppressAutomaticRange','convertRange'],{PREFERRED_UNITS:{},unitsCompatible:()=>true,convertMeasurement:(_c,v,u)=>({ok:true,value:v,unit:u})});
  assert.equal(c.parseBilateralRangeFromTail('< 40').max,'40');
  assert.equal(c.parseBilateralRangeFromTail('< 40').min,'');
+ assert.equal(c.parseBilateralRangeFromTail('< 200 desiderabile').max,'200');
+ assert.equal(c.parseBilateralRangeFromTail('≥ 50').min,'50');
+ assert.equal(c.parseBilateralRangeFromTail('< 150 Rischio basso'),null);
  assert.equal(c.parseBilateralRangeFromTail('> 55 Nessun rischio 35 - 55 Rischio moderato'),null);
  assert.equal(c.convertRange('AST','','40','U/L','U/L').max,'40');
  assert.equal(c.convertRange('AST','','40','U/L','U/L').min,'');
  assert.equal(c.convertRange('AST','','','U/L','U/L').available,false);
+});
+
+test('Synlab protein electrophoresis section includes fractions and stops before the next assay',()=>{
+ const c=transferContext();
+ const source=[
+   'SYNLAB DATA MEDICA',
+   's - ELETTROFORESI PROTEICA',
+   'Metodo: ELETTROFORESI CAPILLARE',
+   'Proteine totali 6,6 g/dL 6,4 - 8,3',
+   'Albumina 65,9 % 55,8 - 66,1',
+   'Alfa 1 3,7 % 2,9 - 4,9',
+   'Gamma globuline 12,8 % 11,1 - 18,8',
+   'Commento TRACCIATO SENZA ANOMALIE QUALITATIVE',
+   's - TIREOTROPINA 2,1 mU/L 0,4 - 4,0'
+ ].join('\n');
+ const text=c.buildSynlabLongReport(source,'PROTIDOGRAMMA');
+ assert.match(text,/ELETTROFORESI PROTEICA/);
+ assert.match(text,/Gamma globuline 12,8/);
+ assert.match(text,/TRACCIATO SENZA ANOMALIE/);
+ assert.doesNotMatch(text,/TIREOTROPINA/);
+});
+
+test('Synlab tabular cholesterol keeps only explicit one-sided reference limits',()=>{
+ const c=resolverContext();
+ c.getLongReportKind=()=>'';
+ load(['normalizeUnit','normalizedUnitLoose','unitCompatibleWithConcept','normalizeOcrDisplayUnit',
+   'isLikelyLabUnitToken','detectUrineClusterRange','isUrineComponentLabel',
+   'parseBilateralRangeFromTail','shouldSuppressAutomaticRange','extractPaddleTabularResults'],{},c);
+ const rows=c.extractPaddleTabularResults([
+   's - COLESTEROLO TOTALE\t209\tmg/dL\t< 200 desiderabile',
+   's - COLESTEROLO HDL\t72\tmg/dL\t≥ 50',
+   's - TRIGLICERIDI\t39\tmg/dL\t< 150 Rischio basso'
+ ].join('\n'));
+ const total=rows.find(row=>/TOTALE/.test(row.raw_label));
+ const hdl=rows.find(row=>/HDL/.test(row.raw_label));
+ const triglycerides=rows.find(row=>/TRIGLICERIDI/.test(row.raw_label));
+ assert.equal(total?.ref_min,'');
+ assert.equal(total?.ref_max,'200');
+ assert.equal(hdl?.ref_min,'50');
+ assert.equal(hdl?.ref_max,'');
+ assert.equal(triglycerides?.ref_min,'');
+ assert.equal(triglycerides?.ref_max,'');
 });
 
 
