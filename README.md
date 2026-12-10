@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/1702micky/segretariommg/releases/download/v0.16.77/SegretarioMMG-Setup-0.16.77.exe"><strong>↓ Scarica per Windows</strong></a>
+  <a href="https://github.com/1702micky/segretariommg/releases/download/v0.16.78/SegretarioMMG-Setup-0.16.78.exe"><strong>↓ Scarica per Windows</strong></a>
   &nbsp; · &nbsp;
   <a href="#inizia-in-quattro-passaggi">Come si installa</a>
   &nbsp; · &nbsp;
@@ -17,7 +17,7 @@
 
 <p align="center">Windows 64 bit · Google Chrome · IA sul tuo computer</p>
 
-> **Versione pilota 0.16.77.** Prima dell’uso abituale, prova il programma e controlla i risultati in Eumed. Il programma di installazione non è ancora firmato digitalmente.
+> **Versione pilota 0.16.78.** Prima dell’uso abituale, prova il programma e controlla i risultati in Eumed. Il programma di installazione non è ancora firmato digitalmente.
 
 ## Cosa puoi fare
 
@@ -58,7 +58,7 @@ Sono riconosciuti anche i referti con **ES. EMOCROMOCITOMETRICO** in italiano e 
 
 ### 1 · Scarica e avvia il setup
 
-[**Scarica Segretario MMG per Windows**](https://github.com/1702micky/segretariommg/releases/download/v0.16.77/SegretarioMMG-Setup-0.16.77.exe)
+[**Scarica Segretario MMG per Windows**](https://github.com/1702micky/segretariommg/releases/download/v0.16.78/SegretarioMMG-Setup-0.16.78.exe)
 
 Salva i lavori aperti in Chrome e chiudi gli eventuali lavori IA in corso. Il primo avviso del setup spiega che **premendo OK Chrome verrà chiuso automaticamente**, anche in background, per il tuo account: i dati non salvati potrebbero andare persi. Annullando, Chrome resta aperto. Non riaprirlo fino al messaggio finale. I download possono richiedere anche un'ora o più. Avvia il file e autorizza la richiesta di Windows. Usa lo stesso account amministratore con cui lavori in Chrome.
 
@@ -144,7 +144,7 @@ Alla riapertura Chrome carica la versione aggiornata. Se il collegamento dal pan
 
 La nuova finestra di aggiornamento mostra **versione attuale → nuova versione**, download in **MB**, barra percentuale, MB residui, velocità e tempo stimato. Seguono controllo dei file, backup e installazione. Alla fine resta aperta fino a INVIO, anche se non ci sono aggiornamenti o si verifica un errore.
 
-**Hai già una versione precedente?** Per aggiornare anche il programma di aggiornamento e il collegamento desktop, esegui il nuovo setup una volta. Puoi scegliere di non scaricare un modello IA. Per usare soltanto la nuova console manuale, scarica il [pacchetto Aggiorna](https://github.com/1702micky/segretariommg/releases/download/v0.16.77/SegretarioMMG-Aggiorna-0.16.77.zip), estrailo in una cartella e avvia **Aggiorna-Segretario.bat** dopo aver chiuso Chrome. Il pacchetto manuale non sostituisce il vecchio controllo automatico.
+**Hai già una versione precedente?** Per aggiornare anche il programma di aggiornamento e il collegamento desktop, esegui il nuovo setup una volta. Puoi scegliere di non scaricare un modello IA. Per usare soltanto la nuova console manuale, scarica il [pacchetto Aggiorna](https://github.com/1702micky/segretariommg/releases/download/v0.16.78/SegretarioMMG-Aggiorna-0.16.78.zip), estrailo in una cartella e avvia **Aggiorna-Segretario.bat** dopo aver chiuso Chrome. Il pacchetto manuale non sostituisce il vecchio controllo automatico.
 
 L’aggiornamento automatico riguarda l’estensione. Modelli IA, Ollama e programma di installazione hanno una gestione separata.
 

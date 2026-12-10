@@ -7,6 +7,7 @@
     if (n.includes("CERBA HEALTHCARE") && n.includes("CHIMICA CLINICA") &&
         n.includes("VALORI DI RIFERIMENTO")) return "CERBA_HEALTHCARE";
     if (n.includes("SYNLAB DATA MEDICA") || (n.includes("WWW SYNLAB IT") && n.includes("DATA REFERTO"))) return "SYNLAB_DATA_MEDICA";
+    if (n.includes("BUTTERFLY LAB") && n.includes("VALORI DI RIFERIMENTO") && n.includes("RISULTATI")) return "BUTTERFLY_LAB";
     if (/AZIENDA OSPEDALE UNIVERSITA (?:DI )?PADOVA/.test(n) &&
         n.includes("MICROBIOLOGIA E VIROLOGIA") &&
         n.includes("INDAGINE SIEROIMMUNOLOGICA") &&
@@ -557,7 +558,7 @@
     if(layout==="ULSS6_SCHIAVONIA")return buildUlss6LongReport(reportText,kind);
     return "";
   }
-  function getKnownLayoutDisplayName(layout){if(layout==="DATED_RESULT_LIST")return "Elenco risultati con date";if(layout==="INLINE_CBC_CHEMISTRY")return "Tabella emocromo / chimica clinica";if(layout==="CERBA_HEALTHCARE")return "Cerba HealthCare";if(layout==="AOU_PADOVA")return "AOU Padova";if(layout==="AOU_PADOVA_SEROLOGY")return "AOU Padova / microbiologia";if(layout==="ULSS6_SCHIAVONIA")return "ULSS 6 / Schiavonia";return "";}
+  function getKnownLayoutDisplayName(layout){if(layout==="DATED_RESULT_LIST")return "Elenco risultati con date";if(layout==="INLINE_CBC_CHEMISTRY")return "Tabella emocromo / chimica clinica";if(layout==="CERBA_HEALTHCARE")return "Cerba HealthCare";if(layout==="BUTTERFLY_LAB")return "Butterfly Lab";if(layout==="AOU_PADOVA")return "AOU Padova";if(layout==="AOU_PADOVA_SEROLOGY")return "AOU Padova / microbiologia";if(layout==="ULSS6_SCHIAVONIA")return "ULSS 6 / Schiavonia";return "";}
 
   function sourceSupportScoreForResult(item, reportText) {
     const report = normalizeExamName(reportText);

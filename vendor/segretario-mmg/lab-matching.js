@@ -376,7 +376,7 @@ const SegretarioLab = (() => {
       return "AST";
     }
 
-    if (/\bGGT\b/.test(n) || n.includes("GAMMA GLUTAMIL")) {
+    if (/\bGGT\b/.test(n) || /GAMMA GLUTAM{1,2}IL/.test(n)) {
       return "GGT";
     }
 

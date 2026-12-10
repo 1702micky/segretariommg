@@ -119,16 +119,20 @@ function gridContext() {
 
 test('typed text without a real option is rejected for both code and aliases', async () => {
   const input = { value: 'ANTIGENE', closest: () => null };
+  const diagnostics=[];
   const context = load(['normalizeExamName', 'chooseFilterSelectOptionFilteredFirst',
     'chooseNonPrescribedAccertamento'], {
     triggerNonPrescribedCatalogFilter: async (field, text) => { field.value = text; return true; },
     waitForFilterSelectOption: async () => null,
     nearestControlFromCaption: () => input,
+    recordDiagnosticEvent: (kind,data) => diagnostics.push({kind,...data}),
   });
   const result = await context.chooseNonPrescribedAccertamento(input, {
     catalogEntry: { code: 'OTHER', name: 'ANTIGENE', aliases: ['ALIAS'] },
   });
   assert.equal(result, false);
+  assert.ok(diagnostics.some(event=>event.kind==='catalogo_non_prescritto' && event.targetIsCode && event.step===1));
+  assert.ok(diagnostics.every(event=>!Object.hasOwn(event,'target') && !Object.hasOwn(event,'exam')));
 });
 
 test('a real clicked option is accepted', async () => {
@@ -1708,6 +1712,45 @@ test('standalone INR result maps to prothrombin time without a separate catalog 
  assert.equal(result.item.value,'1,0');
  assert.equal(result.item.refMin,'0,8');
  assert.equal(result.item.refMax,'1,2');
+});
+
+test('Butterfly Lab OCR uses the known layout and keeps serum gamma-GT distinct from urine',()=>{
+ const c=reportContext();
+ load(['detectKnownLabLayout','getKnownLayoutDisplayName'],{},c);
+ const header='Butterfly Lab\nAnalisi\tRisultati\tU. M.\tValori di riferimento';
+ assert.equal(c.detectKnownLabLayout(header),'BUTTERFLY_LAB');
+ assert.equal(c.getKnownLayoutDisplayName('BUTTERFLY_LAB'),'Butterfly Lab');
+ assert.equal(c.getExamConcept('plasma - gamma-GLUTAMMILTRANSFERASI'),'GGT');
+ const serum=c.prepareUnprescribedNumericCandidate({raw_label:'plasma - gamma-GLUTAMMILTRANSFERASI',
+   value:'15',unit:'U/L',ref_min:'7',ref_max:'55',ref_unit:'U/L'},'2026-01-01');
+ assert.equal(serum.success,true,JSON.stringify(serum));
+ assert.equal(serum.item.catalogCode,'90.25.5_2');
+ assert.equal(serum.item.refMin,'7');
+ assert.equal(serum.item.refMax,'55');
+ assert.equal(c.prepareUnprescribedNumericCandidate({raw_label:'gamma-GLUTAMMILTRANSFERASI [U]',
+   value:'15',unit:'U/L'},'').item.catalogCode,'90.25.5_3');
+ load(['normalizedUnitLoose','unitCompatibleWithConcept','normalizeOcrDisplayUnit','isLikelyLabUnitToken','detectUrineClusterRange',
+   'isUrineComponentLabel','extractPaddleTabularResults'],{},c);
+ c.getLongReportKind=()=>'';
+ const rows=c.extractPaddleTabularResults([
+   header,
+   'plasma - gamma-GLUTAMMILTRANSFERASI\t15\tU/L\t7 - 55',
+   'plasma - FOSFATASI ALCALINA\t59\tU/L\t40 - 130'
+ ].join('\n'));
+ assert.deepEqual(Array.from(rows,row=>row.value),['15','59']);
+ assert.deepEqual(Array.from(rows,row=>c.prepareUnprescribedNumericCandidate(row,'').item.catalogCode),
+   ['90.25.5_2','90.23.5_0']);
+ const known=transferContext();
+ load(['normalizeOcrDisplayUnit','isLikelyLabUnitToken','detectUrineClusterRange',
+   'isUrineComponentLabel','getUnclaimedAiEvidence'],{},known);
+ const source=[header,
+   'plasma - gamma-GLUTAMMILTRANSFERASI\t15\tU/L\t7 - 55',
+   'plasma - FOSFATASI ALCALINA\t59\tU/L\t40 - 130',
+   'plasma - ANALITA NUOVO\t17\tU/L\t5 - 20'].join('\n');
+ const parsed=known.extractUnprescribedDeterministicRaw(source,'BUTTERFLY_LAB');
+ const residual=known.buildKnownUnprescribedResidualEvidence(source,'BUTTERFLY_LAB',parsed,[]);
+ assert.doesNotMatch(residual.text,/FOSFATASI ALCALINA|GLUTAMMILTRANSFERASI/);
+ assert.match(residual.text,/ANALITA NUOVO/);
 });
 
 

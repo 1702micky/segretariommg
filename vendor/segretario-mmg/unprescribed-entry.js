@@ -709,6 +709,24 @@
     const aliases = Array.isArray(item.catalogEntry.aliases)
       ? item.catalogEntry.aliases.filter(Boolean)
       : [];
+    let queryIndex = 0;
+    const attemptTarget = async (field, target) => {
+      const started = Date.now();
+      const result = await chooseFilterSelectOptionFilteredFirst(
+        field, target, { requireRealOption: true }
+      );
+      if (typeof recordDiagnosticEvent === "function") recordDiagnosticEvent("catalogo_non_prescritto", {
+        rowIndex: item._diagnosticRow || 0,
+        queryIndex: ++queryIndex,
+        targetIsCode: target === code,
+        step: result.success ? 3 : result.exactOptionFound ? 2 : 1,
+        matchingOptions: result.exactOptionFound ? 1 : 0,
+        success: result.success,
+        pageHidden: typeof document !== "undefined" && Boolean(document.hidden),
+        durationMs: Date.now() - started
+      });
+      return result;
+    };
 
     // v0.15.32: il codice CVP/Eumed è il filtro più stabile e discriminante.
     // Prima di usare denominazioni lunghe/alias proviamo SEMPRE il codice puro
@@ -718,11 +736,7 @@
       const currentInput =
         nearestControlFromCaption("Accertamento", ".v-filterselect-input, input") || input;
 
-      const codeAttempt = await chooseFilterSelectOptionFilteredFirst(
-        currentInput,
-        code,
-        { requireRealOption: true }
-      );
+      const codeAttempt = await attemptTarget(currentInput, code);
 
       if (codeAttempt.success) return true;
 
@@ -743,7 +757,6 @@
         "ANTIGENE CARCINOEMBRIONARIO (CEA)"
       ]
     };
-    const requireRealOption = true;
     const targets = [
       ...(strictSelectionTargets[code] || []),
       name,
@@ -754,11 +767,7 @@
       const currentInput =
         nearestControlFromCaption("Accertamento", ".v-filterselect-input, input") || input;
 
-      const attempt = await chooseFilterSelectOptionFilteredFirst(
-        currentInput,
-        target,
-        { requireRealOption }
-      );
+      const attempt = await attemptTarget(currentInput, target);
 
       if (attempt.success) return true;
       if (attempt.exactOptionFound) return false;
@@ -1007,6 +1016,7 @@
 
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
+      item._diagnosticRow = i + 1;
       item._catalogSelectionMs = 0;
       progressCallback?.(i + 1, items.length, item);
       const result = await writeNonPrescribedItem(item);

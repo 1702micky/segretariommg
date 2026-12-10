@@ -1,5 +1,5 @@
-Segretario MMG 0.16.77
+Segretario MMG 0.16.78
 
-- Nei referti scansiti, neutrofili e piastrine dell’emocromo non vengono più associati a esami anticorpali.
-- «Volume globulare medio» è riconosciuto come componente dell’emocromo, evitando un falso avviso di esame mancante.
-- Il risultato I.N.R. viene associato alla prestazione Tempo di protrombina (PT).
+- Riconosce il formato Butterfly Lab: il parser legge prima le righe tabellari e invia all’IA solo il testo residuo non spiegato.
+- Riconosce anche la grafia «gamma-GLUTAMMILTRANSFERASI» e seleziona la gamma-GT sierica quando il referto indica plasma.
+- Il report diagnostico registra in forma anonima i tentativi della tendina Accertamento nell’inserimento senza prescrizioni, per chiarire eventuali blocchi di selezione.
