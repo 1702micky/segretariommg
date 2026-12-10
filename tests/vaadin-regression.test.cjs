@@ -1685,6 +1685,31 @@ test('Synlab tabular cholesterol keeps only explicit one-sided reference limits'
  assert.equal(triglycerides?.ref_max,'');
 });
 
+test('scanned CBC components cannot create neutrophil or platelet antibody reports',()=>{
+ const c=reportContext();
+ load(['looksLikeSerologyText','isLongReportComponent','rawResultCoveredByUnprescribedComplex',
+   'buildRawSerologyComplexItems'],{},c);
+ const raw=[
+   {raw_label:'NEUTROFILI',value:'45,4',unit:'%'},
+   {raw_label:'PIASTRINE',value:'299',unit:'Mila/mcL'},
+   {raw_label:'VOLUME GLOBULARE MEDIO',value:'96,5',unit:'fL'}
+ ];
+ assert.equal(c.buildRawSerologyComplexItems(raw,raw.map(x=>x.raw_label).join('\n'),'2026-01-01').length,0);
+ assert.ok(raw.every(row=>c.rawResultCoveredByUnprescribedComplex(row,[{complexKind:'EMOCROMO'}])));
+ assert.equal(c.isLongReportComponent('ANTICORPI ANTI PIASTRINE',new Set(['EMOCROMO'])),false);
+});
+
+test('standalone INR result maps to prothrombin time without a separate catalog row',()=>{
+ const c=reportContext();
+ const result=c.prepareUnprescribedNumericCandidate({raw_label:'I.N.R.',value:'1,0',unit:'INR',
+   ref_min:'0,8',ref_max:'1,2',ref_unit:'INR'},'2026-01-01');
+ assert.equal(result.success,true,JSON.stringify(result));
+ assert.equal(result.item.catalogCode,'90.75.4_0');
+ assert.equal(result.item.value,'1,0');
+ assert.equal(result.item.refMin,'0,8');
+ assert.equal(result.item.refMax,'1,2');
+});
+
 
 test('residual AI schema requests report date and exact date evidence',()=>{
  const c=load(['buildResidualResolverSchema']);const schema=c.buildResidualResolverSchema(['T1']);

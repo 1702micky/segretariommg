@@ -1067,12 +1067,15 @@
     }
 
     if (detectedKinds.has("EMOCROMO")) {
+      if (looksLikeSerologyText(text)) return false;
       const cbcPatterns = [
         "GLOBULI BIANCHI", "WBC", "LEUCOCITI",
         "GLOBULI ROSSI", "RBC", "ERITROCITI",
         "EMOGLOBINA", "HGB", "HB ",
         "EMATOCRITO", "HCT", "PIASTRINE", "PLT",
         "MCV", "MCH", "MCHC", "RDW", "MPV",
+        "VOLUME GLOBULARE MEDIO", "CONTENUTO MEDIO EMOGLOBINA",
+        "CONCENTRAZIONE MEDIA EMOGLOBINA",
         "NEUTROFILI", "LINFOCITI", "MONOCITI",
         "EOSINOFILI", "BASOFILI"
       ];

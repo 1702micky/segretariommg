@@ -1,4 +1,5 @@
-Segretario MMG 0.16.76
+Segretario MMG 0.16.77
 
-- Riconosce nel referto SYNLAB la sezione «ELETTROFORESI PROTEICA» come protidogramma e ne conserva frazioni e commento.
-- Compila i limiti di riferimento del colesterolo quando il laboratorio indica un solo limite: il massimo per «< 200 desiderabile» o il minimo per «≥ 50», senza inventare il limite mancante.
+- Nei referti scansiti, neutrofili e piastrine dell’emocromo non vengono più associati a esami anticorpali.
+- «Volume globulare medio» è riconosciuto come componente dell’emocromo, evitando un falso avviso di esame mancante.
+- Il risultato I.N.R. viene associato alla prestazione Tempo di protrombina (PT).

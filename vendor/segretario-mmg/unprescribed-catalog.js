@@ -143,6 +143,10 @@
       return entry ? { entry, score: 3000, preferred: true } : null;
     };
 
+    // INR is the reported measure of prothrombin time, often printed on a
+    // separate row beneath the PT heading in scanned laboratory reports.
+    if (/^(?:I\s*N\s*R|INTERNATIONAL NORMALI[ZS]ED RATIO)$/.test(n)) return exact("90.75.4_0");
+
     // Queste denominazioni condividono parole con prestazioni genetiche e con
     // varianti di matrice: la voce esatta deve prevalere sul fuzzy matching.
     const urine = detectSpecimen(query) === "URINE";
@@ -740,7 +744,7 @@
 
     for (const raw of rawResults || []) {
       const label = cleanModelLabLabel(raw?.raw_label || raw?.exam || "");
-      if (!label) continue;
+      if (!label || !looksLikeSerologyText(label)) continue;
 
       const preferredEntry = preferredSerologyCatalogEntry(label, context);
       const match = preferredEntry
