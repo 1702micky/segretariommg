@@ -1,5 +1,5 @@
-Segretario MMG 0.16.78
+Segretario MMG 0.16.79
 
-- Riconosce il formato Butterfly Lab: il parser legge prima le righe tabellari e invia all’IA solo il testo residuo non spiegato.
-- Riconosce anche la grafia «gamma-GLUTAMMILTRANSFERASI» e seleziona la gamma-GT sierica quando il referto indica plasma.
-- Il report diagnostico registra in forma anonima i tentativi della tendina Accertamento nell’inserimento senza prescrizioni, per chiarire eventuali blocchi di selezione.
+- Segretario MMG regola i thread di calcolo di Ollama in base al PC. Usa il numero di processori logici rilevato da Chrome meno due, con un minimo di un thread.
+- Su un PC con 10 processori logici richiede 8 thread. Se il numero non è disponibile, resta attiva la scelta automatica di Ollama.
+- La modifica vale solo per le richieste di Segretario MMG e lascia invariate le impostazioni generali di Ollama.

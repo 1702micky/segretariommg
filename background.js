@@ -1,5 +1,5 @@
 // Segretario MMG - background.js
-// Versione 0.16.47
+// Versione 0.16.79
 // Parla direttamente con Ollama locale via streaming NDJSON.
 
 const OLLAMA_URL = "http://127.0.0.1:11434/api/chat";
@@ -206,6 +206,12 @@ async function ollamaStreamChat(payload, port, requestId, controller) {
             ...(payload.options || {})
           }
         };
+
+        // Il numero di thread riguarda solo questa richiesta a Ollama.
+        const processors = globalThis.navigator?.hardwareConcurrency;
+        if (Number.isSafeInteger(processors) && processors > 0) {
+          body.options.num_thread = Math.max(1, processors - 2);
+        }
 
         // Per l'estrazione dei laboratori v0.8.4 usiamo un protocollo
         // tabellare, non JSON. OCR e altre chiamate possono invece

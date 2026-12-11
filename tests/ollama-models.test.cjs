@@ -74,6 +74,38 @@ test('the selected model is used for generation, not the old default', async () 
   assert.equal(sent[0].model, 'chosen:8b'); assert.equal(messages.at(-1).type, 'OLLAMA_RESULT');
 });
 
+test('local inference uses the available logical processors minus two, with a minimum of one', async () => {
+  const requests = [];
+  const { context } = worker(async (url, options) => {
+    if (url.endsWith('/show')) return json({ capabilities: ['completion', 'vision'] });
+    assert.equal(url, 'http://127.0.0.1:11434/api/chat');
+    requests.push(JSON.parse(options.body));
+    return { ok: true, body: new ReadableStream({ start(controller) {
+      controller.enqueue(new TextEncoder().encode('{"message":{"content":"ok"},"done":true}\n'));
+      controller.close();
+    } }) };
+  });
+  for (const [count, expected] of [
+    [10, 8], [16, 14], [6, 4], [4, 2], [3, 1], [2, 1], [1, 1],
+    [undefined, undefined], [0, undefined], [-1, undefined], [2.5, undefined], [NaN, undefined]
+  ]) {
+    if (count === undefined) delete context.navigator;
+    else context.navigator = { hardwareConcurrency: count };
+    const messages = [];
+    await context.ollamaStreamChat({
+      model: 'test:4b', messages: [{ role: 'user', content: 'synthetic test' }],
+      options: { seed: 7 }, num_predict: 123
+    }, { postMessage: m => messages.push(m) }, 'test', new AbortController());
+    assert.equal(messages.at(-1).type, 'OLLAMA_RESULT');
+    const body = requests.at(-1);
+    assert.equal(body.think, false);
+    assert.deepEqual(body.options, {
+      temperature: 0, num_predict: 123, seed: 7,
+      ...(expected === undefined ? {} : { num_thread: expected })
+    }, 'hardwareConcurrency = ' + count);
+  }
+});
+
 test('embedding-only models are rejected before generation', async () => {
   const messages = [];
   const { context } = worker(async url => { assert.ok(url.endsWith('/show')); return json({ capabilities: ['embedding'] }); });
