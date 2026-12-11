@@ -1027,7 +1027,7 @@ function inlineLabContext() {
   const context = reportContext();
   load(['countReportTerms', 'reportContainsLongReportCluster', 'detectKnownLabLayout', 'extractExplicitCbcSection',
     'parseInlineSpecimenMeasurement', 'parseAnchoredMeasurementLine', 'parsePureBilateralRangeLine',
-    'parseNearbyBilateralRange', 'extractSpecimenAnchoredResults', 'getLongReportKind',
+    'parseNearbyBilateralRange', 'extractSpecimenAnchoredResults', 'extractPtInrResult', 'getLongReportKind',
     'reportReallyContainsLongReportKind', 'extractPsaReflexData', 'expandUnprescribedPayload', 'validateUnprescribedAiSource','sourceLabelForAiRow','validateAiMeasurementEvidence','validatedAiReportDate','normalizeDateValue','isValidCalendarDateParts','parseExplicitReportDateText'], {}, context);
   load(['knownLongReportKinds', 'getFixedComplexCatalogEntry', 'genericLongReportSlice', 'extractKnownLongReportText',
     'normalizeLongReportText', 'buildUnprescribedFixedComplexItems', 'aiLineHasMeasurement', 'aiLineIsClinicalContext',
@@ -1192,6 +1192,89 @@ test('serum amylase absent from the prescribed grid enters the transfer once',()
   assert.equal(payload.numerici[0].codice,'90.06.4_2');
   assert.equal(payload.numerici[0].valore,'58');
   assert.equal(payload.numerici[0].unita,'U/L');
+});
+
+test('Synlab amylasemia and plasma cortisol resolve only compatible prescribed targets',()=>{
+  const c=reportContext();
+  load(['getLongReportKind','parseInlineSpecimenMeasurement','parseAnchoredMeasurementLine',
+    'parsePureBilateralRangeLine','parseNearbyBilateralRange','extractSpecimenAnchoredResults',
+    'normalizedUnitLoose','unitCompatibleWithConcept','resolveExamName',
+    'chooseResolutionForModelResult','estimateResolvedGridTargets'],{},c);
+  const amylase='ALFA AMILASI [S]';
+  const cortisol='CORTISOLO [S] MATTINO';
+  c.getAvailableExams=()=>[amylase,cortisol];
+  const raw=c.extractSpecimenAnchoredResults([
+    's - AMILASEMIA\t65\tU/L\t28 - 100',
+    's - CORTISOLO Plasmatico\t11,9\tμg/dL\tMattino: 3,7 - 19,4'
+  ].join('\n'));
+  assert.equal(raw.length,2);
+  assert.equal(c.getExamConcept(raw[0].raw_label),'AMYLASE');
+  assert.equal(c.getExamConcept(raw[1].raw_label),'CORTISOL');
+  const resolved=c.estimateResolvedGridTargets(raw);
+  assert.ok(resolved.has(amylase));
+  assert.ok(resolved.has(cortisol));
+  c.getAvailableExams=()=>[amylase,cortisol,'CORTISOLO [S] POMERIGGIO'];
+  assert.equal(c.resolveExamName(raw[1].raw_label).success,false);
+  assert.notEqual(c.getExamConcept('ACTH TEST PER CORTISOLO'),'CORTISOL');
+  assert.notEqual(c.getExamConcept('CORTISOLO [U] 24H'),'CORTISOL');
+});
+
+test('PT INR is taken only from the matching plasma PT section',()=>{
+  const c=reportContext();
+  load(['extractPtInrResult','getLongReportKind','normalizedUnitLoose',
+    'unitCompatibleWithConcept','resolveExamName','chooseResolutionForModelResult',
+    'estimateResolvedGridTargets'],{},c);
+  const target='TEMPO DI PROTROMBINA (PT)';
+  c.getAvailableExams=()=>[target];
+  const source=[
+    'p - P.T. (TEMPO DI PROTROMBINA)',
+    'Metodo: COAGULATIVO',
+    'INR (International Normalised Ratio)\t1,13\tINR\t1,02\t23/09/26',
+    'Ratio\t1,12\tRatio\t0,80 - 1,20'
+  ].join('\n');
+  const result=c.extractPtInrResult(source);
+  assert.equal(result.value,'1,13');
+  assert.equal(result.unit,'INR');
+  assert.ok(c.estimateResolvedGridTargets([result]).has(target));
+  assert.equal(c.prepareUnprescribedNumericCandidate(result,'2026-12-05').item.catalogCode,'90.75.4_0');
+  assert.equal(c.extractPtInrResult(source.replace('p - P.T. (TEMPO DI PROTROMBINA)','p - TEMPO DI TROMBINA')),null);
+  assert.equal(c.extractPtInrResult('p - P.T. (TEMPO DI PROTROMBINA)\np - ALT\t1\tU/L\nINR\t1,13\tINR'),null);
+});
+
+test('IL-6 source does not become an IL-1B result or residual AI context',()=>{
+  const c=reportContext();
+  load(['getLongReportKind','targetConceptTerms','buildTargetedReportContext',
+    'normalizedUnitLoose','unitCompatibleWithConcept','chooseBoundQwenTargetResolution'],{},c);
+  const target='INTERLEUCHINA 1B';
+  c.getAvailableExams=()=>[target];
+  assert.equal(c.getExamConcept(target),'INTERLEUKIN_1B');
+  assert.equal(c.getExamConcept('s - INTERLEUCHINA 6 (IL6)'),'INTERLEUKIN_6');
+  assert.equal(c.buildTargetedReportContext('s - INTERLEUCHINA 6 (IL6)\t2,9\tng/L',[target]),'');
+  assert.equal(c.chooseBoundQwenTargetResolution({exam:target,raw_label:'s - INTERLEUCHINA 6 (IL6)',unit:'ng/L'}).resolution.success,false);
+});
+
+test('known-layout rescue sends only unparsed analytes and silences reference prose',()=>{
+  const c=inlineLabContext();
+  load(['getUnclaimedAiEvidence','buildKnownUnprescribedResidualEvidence',
+    'validateUnprescribedAiSource'],{},c);
+  const source=[
+    'Metodo: IFCC',
+    'Limiti decisionali/target terapeutici:',
+    'Per soggetti a rischio alto < 70',
+    'Valori di D-dimero <500 μg/L hanno valore predittivo',
+    's - ANALITA NUOVO\t7\tmg/dL\t2 - 9',
+    'Metodo: ENZIMATICO',
+    '75 – 125 Valore ottimale'
+  ].join('\n');
+  const residual=c.buildKnownUnprescribedResidualEvidence(source,'SYNLAB_DATA_MEDICA',[],[]);
+  assert.equal(residual.count,1);
+  assert.equal(residual.text,'s - ANALITA NUOVO\t7\tmg/dL\t2 - 9');
+  c.validateAiMeasurementEvidence=()=>null;
+  const proposed=['Metodo: IFCC','Per soggetti a rischio alto','s - ANALITA NUOVO']
+    .map(raw_label=>({raw_label,exam:raw_label,value:'7',unit:'mg/dL'}));
+  const checked=c.validateUnprescribedAiSource({results:proposed,complex:[],uncertain:[]},source);
+  assert.deepEqual(Array.from(checked.uncertain,x=>x.text),['s - ANALITA NUOVO']);
+  assert.equal(c.isKnownResidualNonExamLabel('p - P.T. (TEMPO DI PROTROMBINA)'),false);
 });
 
 test('transfer keeps complete complex reports and is accepted directly by unprescribed analysis',async()=>{

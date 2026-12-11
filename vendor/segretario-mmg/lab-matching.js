@@ -110,9 +110,16 @@ const SegretarioLab = (() => {
       return null;
     }
 
-    if (/\bAMILASI\b/.test(n) && !/ISOENZIM|PANCREATIC|DRENAGGIO/.test(n)) {
+    if (/\b(?:AMILASI|AMILASEMIA)\b/.test(n) && !/ISOENZIM|PANCREATIC|DRENAGGIO/.test(n)) {
       return detectSpecimen(text) === "URINE" ? "AMYLASE_URINE" : "AMYLASE";
     }
+
+    if (/\bCORTISOLO\b/.test(n) &&
+        !/\b(?:ACTH|DESAMETASONE|TEST|STIMOLO|STIMOLI|SERIATI|SALIVARE|SALIVA)\b/.test(n) &&
+        detectSpecimen(text) !== "URINE") return "CORTISOL";
+
+    if (/\b(?:INTERLEUCHINA\s*1\s*B|IL\s*1\s*B)\b/.test(n)) return "INTERLEUKIN_1B";
+    if (/\b(?:INTERLEUCHINA\s*6|IL\s*6)\b/.test(n)) return "INTERLEUKIN_6";
 
     if (/FOSFATASI ALCALINA|\bALP\b/.test(n) && /OSSE|OSSO/.test(n)) return "ALP_BONE";
     if (detectSpecimen(text) === "URINE") {
@@ -187,7 +194,7 @@ const SegretarioLab = (() => {
 
     if (/\bVES\b/.test(n) || /\bV E S\b/.test(n) || n.includes("VELOCITA DI SEDIMENTAZIONE")) return "VES";
     if (/\bAPTT\b/.test(n) || n.includes("TROMBOPLASTINA PARZIALE")) return "APTT";
-    if (/\bPT\b/.test(n) || n.includes("TEMPO DI PROTROMBINA")) return "PT";
+    if (/\bPT\b/.test(n) || n === "INR" || n.includes("TEMPO DI PROTROMBINA")) return "PT";
     if (/\bINSULINA\b/.test(n)) return "INSULIN";
     if (/\bIGA\b/.test(n) || n.includes("IMMUNOGLOBULINE IGA")) return "IGA";
 
@@ -496,6 +503,7 @@ const SegretarioLab = (() => {
         "mg/dl", "mmol/l"
       ],
       AMYLASE: ["u/l", "ui/l"],
+      CORTISOL: ["ug/dl", "nmol/l", "ng/ml"],
       PTH: [
         "pg/ml", "ng/l", "pmol/l"
       ],

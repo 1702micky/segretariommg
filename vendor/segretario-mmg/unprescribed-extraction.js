@@ -183,7 +183,8 @@
       }
       if (!present) {
         rejectedNumeric++;
-        if (label.length >= 3 && normalized.includes(label)) sourceWarnings.push({
+        if (label.length >= 3 && normalized.includes(label) &&
+            !isKnownResidualNonExamLabel(item.raw_label || item.exam)) sourceWarnings.push({
           text: String(item.raw_label || item.exam),
           reason: "Risultato o unita proposti dall'IA non confermati nel testo: verifica il referto originale."
         });
@@ -316,7 +317,21 @@ ${buildReferenceIntervalPrompt()}
       }))
     };
 
-    return getUnclaimedAiEvidence(reportText, parserLike);
+    const residual = getUnclaimedAiEvidence(reportText, parserLike);
+    if (!residual.count) return {...residual, text:""};
+
+    // Il rescue di un layout noto deve vedere le sole righe che sembrano
+    // esami residui. Inviare tutto il testo non spiegato includeva pagine di
+    // metodi e intervalli, moltiplicando tempo IA e avvisi falsi.
+    const lines = String(residual.text || "").split(/\r?\n/);
+    const evidence = new Set(residual.evidenceLines.map(line => normalizeExamName(line)));
+    const selected = new Set();
+    lines.forEach((line, i) => {
+      if (!evidence.has(normalizeExamName(line))) return;
+      selected.add(i);
+      if (i > 0 && !isKnownResidualNonExamLabel(lines[i - 1])) selected.add(i - 1);
+    });
+    return {...residual, text:[...selected].sort((a,b) => a-b).map(i => lines[i]).join("\n")};
   }
 
   function dedupeUnprescribedWarnings(items) {
@@ -335,6 +350,8 @@ ${buildReferenceIntervalPrompt()}
     const r = normalizeExamName(reason || "");
     if (!n) return true;
     if (/^(?:RACCOMANDATO|VALORI? DI RIFERIMENTO|FISIOLOGICO|MODERATAMENTE AUMENTATO|SEVERAMENTE AUMENTATO)(?:\b|:)/.test(n)) return true;
+    if (/^(?:METODO|LIMITI DECISIONALI|PER SOGGETTI A RISCHIO|VALORI DI D DIMERO|POMERIGGIO DOPO LE|DST\b|LA TERAPIA|IL LIMITE DECISIONALE)\b/.test(n)) return true;
+    if (/^[<>≤≥]?\s*\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?(?:\s|$)/.test(String(text || "").trim())) return true;
     if (/^(?:alterata\s*a\s*digiuno|gravidanza)\s*:\s*\d+(?:[.,]\d+)?\s*-\s*\d+(?:[.,]\d+)?$/i.test(String(text || "").trim())) return true;
     // Frammenti senza etichetta: i risultati ancorati alla loro intestazione
     // vengono estratti separatamente, non trattati come nuovi esami.
@@ -575,6 +592,8 @@ ${buildReferenceIntervalPrompt()}
     }
 
     raw.push(...extractPaddleTabularResults(reportText));
+    const ptInr = extractPtInrResult(reportText);
+    if (ptInr) raw.push(ptInr);
     raw = removeUnsupportedDuplicateAssignments(raw, reportText);
 
     if (isHbA1cLabel(reportText)) {

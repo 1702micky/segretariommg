@@ -118,6 +118,8 @@
     // la lettura deterministica delle colonne nome/valore/unità/range.
     rawResults.push(...extractPaddleTabularResults(reportText));
     rawResults.push(...extractDatedResultList(reportText));
+    const ptInr = extractPtInrResult(reportText);
+    if (ptInr) rawResults.push(ptInr);
 
     for(const kind of knownLongReportKinds(knownLayout,reportText)){
       rawLongReports.push({kind,exam:""});

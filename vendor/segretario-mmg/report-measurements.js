@@ -285,6 +285,22 @@
     return out;
   }
 
+  function extractPtInrResult(reportText) {
+    const lines = String(reportText || "").replace(/\r/g, "").split("\n")
+      .map(line => line.replace(/\s+/g, " ").trim());
+    for (let i = 0; i < lines.length; i++) {
+      if (!/^(?:P|PL)\s*-\s*P\.?\s*T\.?\s*\(TEMPO DI PROTROMBINA\)/i.test(lines[i])) continue;
+      for (let j = i + 1; j < Math.min(lines.length, i + 6); j++) {
+        if (/^(?:S|SI|P|PL|U|B)\s*-\s*/i.test(lines[j])) break;
+        const row = lines[j].match(/^INR(?:\s*\([^)]*\))?\s+([+-]?\d+(?:[.,]\d+)?)\s+INR(?:\s|$)/i);
+        if (!row) continue;
+        return {exam:"INR",raw_label:"INR",value:row[1],unit:"INR",
+          ref_min:"",ref_max:"",ref_unit:"",evidence:lines[j],_deterministic:true};
+      }
+    }
+    return null;
+  }
+
   function normalizeOcrDisplayUnit(unit) {
     const u = normalizeUnit(unit);
     const display = {

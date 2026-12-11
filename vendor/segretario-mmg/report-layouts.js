@@ -961,6 +961,10 @@
       TTG_IGG:["TRANSGLUTAMINASI IGG","ANTI TRANSGLUTAMINASI IGG","TTG IGG"],
       LH:["LH","LUTEOTROPINA","ORMONE LUTEINIZZANTE"],
       ACTH:["ACTH","CORTICOTROPINA","ADRENOCORTICOTROPO"],
+      CORTISOL:["CORTISOLO"],
+      AMYLASE:["AMILASI","AMILASEMIA"],
+      INTERLEUKIN_1B:["INTERLEUCHINA 1B","IL1B","IL-1B"],
+      INTERLEUKIN_6:["INTERLEUCHINA 6","IL6","IL-6"],
       FT4:["FT4","TIROXINA"],
       FT3:["FT3","TRIIODOTIRONINA"],
       CREATININE:["CREATININA"],
@@ -1141,11 +1145,14 @@
     let ordered = [...selected].sort((a, b) => a - b);
 
     if (!ordered.length) {
+      const targetConcepts = new Set((targetExams || []).map(getExamConcept).filter(Boolean));
       ordered = lines
         .map((line, index) => ({ line, index }))
         .filter(({ line }) => {
           const s = String(line || "").trim();
           if (!s) return false;
+          const lineConcept = getExamConcept(s.split("\t")[0]);
+          if (lineConcept && targetConcepts.size && !targetConcepts.has(lineConcept)) return false;
 
           return (
             /\d/.test(s) ||
