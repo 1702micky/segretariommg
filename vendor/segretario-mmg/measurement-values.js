@@ -366,6 +366,7 @@
       "ESTRADIOL",
       "TESTOSTERONE_FREE",
       "TESTOSTERONE_TOTAL",
+      "CORTISOL",
       "VITAMIN_D",
       "HBA1C"
     ]).has(concept);

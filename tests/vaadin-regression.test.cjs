@@ -1210,9 +1210,16 @@ test('Synlab amylasemia and plasma cortisol resolve only compatible prescribed t
   assert.equal(raw.length,2);
   assert.equal(c.getExamConcept(raw[0].raw_label),'AMYLASE');
   assert.equal(c.getExamConcept(raw[1].raw_label),'CORTISOL');
+  assert.equal(raw[1].ref_min,'');
+  assert.equal(raw[1].ref_max,'');
   const resolved=c.estimateResolvedGridTargets(raw);
   assert.ok(resolved.has(amylase));
   assert.ok(resolved.has(cortisol));
+  assert.equal(c.prepareUnprescribedNumericCandidate(raw[0],'2026-12-05').item.catalogCode,'90.06.4_2');
+  const cortisolCreation=c.prepareUnprescribedNumericCandidate(raw[1],'2026-12-05');
+  assert.equal(cortisolCreation.success,false,JSON.stringify(cortisolCreation));
+  assert.match(cortisolCreation.uncertain.reason,/orario del prelievo/);
+  assert.equal(c.prepareUnprescribedNumericCandidate({...raw[1],raw_label:'s - CORTISOLO MATTINO'},'2026-12-05').item.catalogCode,'90.15.3_2');
   c.getAvailableExams=()=>[amylase,cortisol,'CORTISOLO [S] POMERIGGIO'];
   assert.equal(c.resolveExamName(raw[1].raw_label).success,false);
   assert.notEqual(c.getExamConcept('ACTH TEST PER CORTISOLO'),'CORTISOL');

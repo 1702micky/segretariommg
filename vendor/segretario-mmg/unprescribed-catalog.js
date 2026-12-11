@@ -151,6 +151,11 @@
     // varianti di matrice: la voce esatta deve prevalere sul fuzzy matching.
     const urine = detectSpecimen(query) === "URINE";
     const timed = /\b24\s*H\b|\b24\s*ORE\b|\bGIORNALIER/.test(n);
+    if (concept === "CORTISOL") {
+      if (/\bMATTINO\b/.test(n)) return exact("90.15.3_2");
+      if (/\bPOMERIGGIO\b/.test(n)) return exact("90.15.3_3");
+      return {blocked:true,reason:"Cortisolo sierico: orario del prelievo non indicato nell'etichetta; scegliere manualmente mattino o pomeriggio."};
+    }
     if (concept === "AMYLASE" && !urine) return exact("90.06.4_2");
     if (concept === "ALP" && !/OSSE|OSSO|ISOENZIM/.test(n)) return exact("90.23.5_0");
     if (concept === "GGT") return exact(urine ? "90.25.5_3" : "90.25.5_2");
