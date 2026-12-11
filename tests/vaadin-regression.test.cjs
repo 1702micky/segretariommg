@@ -1787,6 +1787,35 @@ test('flagged IFCC glycated hemoglobin is parsed without requiring AI rescue',()
  assert.equal(result.value,'44');assert.equal(result.unit,'mmol/mol');
 });
 
+test('tabular glycated hemoglobin resolves the prescribed Eumed row',()=>{
+ const c=reportContext();
+ load(['normalizedUnitLoose','unitCompatibleWithConcept','isHbA1cLabel','extractHbA1cFallback','getLongReportKind',
+   'resolveExamName','chooseResolutionForModelResult','estimateResolvedGridTargets'],{},c);
+ const target='Hb - EMOGLOBINA GLICATA';
+ c.getAvailableExams=()=>[target];
+ const row='si - EMOGLOBINA GLICATA (HbA1c)\t5,8\t% Hb Totale\t≤ 6,5\t5,4\t08/10/25';
+ const fallback=c.extractHbA1cFallback(row+'\nMetodo: HPLC\nEMOGLOBINA GLICATA (HbA1c - IFCC)\t40\tmmoli/mol\t≤ 48\t35\t08/10/25');
+ assert.equal(fallback.value,'5,8');
+ assert.equal(fallback.raw_label,'si - EMOGLOBINA GLICATA (HbA1c)');
+ assert.ok(c.estimateResolvedGridTargets([fallback]).has(target));
+});
+
+test('prescribed deterministic pass retains a tabular HbA1c value',async()=>{
+ const c=transferContext();
+ load(['normalizeOcrDisplayUnit','isLikelyLabUnitToken','detectUrineClusterRange','isUrineComponentLabel',
+   'isHbA1cAuxiliaryLine','extractHbA1cFallback','resolveExamName',
+   'chooseResolutionForModelResult','estimateResolvedGridTargets','extractDatedResultList','resolveReportDateCandidates',
+   'dedupeRecognizedNotInGrid','cleanUncertainItems','cleanRejectedItems','getKnownLayoutDisplayName',
+   'chooseBestEquivalentItem',
+   'extractFromReport'],{},c);
+ const target='Hb - EMOGLOBINA GLICATA';
+ c.getAvailableExams=()=>[target];
+ c.ensureLabCatalog=async()=>{};
+ const source='Data referto: 21/11/2026\nsi - EMOGLOBINA GLICATA (HbA1c)\t5,8\t% Hb Totale\t≤ 6,5\t5,4\t08/10/25\nMetodo: HPLC\nEMOGLOBINA GLICATA (HbA1c - IFCC)\t40\tmmoli/mol\t≤ 48\t35\t08/10/25';
+ const result=await c.extractFromReport(source,null,{deterministicOnly:true});
+ assert.ok(result.results.some(row=>row.exam===target && row.value==='40'),JSON.stringify(result));
+});
+
 test('administrative headers and already parsed HbA1c do not trigger residual AI, unknown analytes still do',()=>{
  const c=inlineLabContext();load(['isHbA1cLabel','isHbA1cAuxiliaryLine'],{},c);
  const parsed={labLayout:'ULSS6_SCHIAVONIA',results:[{exam:'EMOGLOBINA GLICATA (HbA1c)',value:'44',unit:'mmol/mol'}],longReports:[]};

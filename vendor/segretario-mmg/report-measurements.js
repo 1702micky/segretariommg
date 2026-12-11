@@ -1316,6 +1316,7 @@
   }
 
   function isHbA1cAuxiliaryLine(text) {
+    if (isHbA1cLabel(text)) return false;
     const n = normalizeExamName(text);
     return n.includes("HB TOTALE") || n.includes("HBTOTALE");
   }
@@ -1400,7 +1401,7 @@
           ref_min: "",
           ref_max: "",
           ref_unit: "",
-          raw_label: lines[i].trim()
+          raw_label: lines[i].split("\t")[0].trim()
         });
       }
 
@@ -1419,7 +1420,7 @@
             ref_min: "",
             ref_max: "",
             ref_unit: "",
-            raw_label: lines[i].trim()
+            raw_label: lines[i].split("\t")[0].trim()
           });
         }
       }

@@ -1,5 +1,4 @@
-Segretario MMG 0.16.79
+Segretario MMG 0.16.80
 
-- Segretario MMG regola i thread di calcolo di Ollama in base al PC. Usa il numero di processori logici rilevato da Chrome meno due, con un minimo di un thread.
-- Su un PC con 10 processori logici richiede 8 thread. Se il numero non è disponibile, resta attiva la scelta automatica di Ollama.
-- La modifica vale solo per le richieste di Segretario MMG e lascia invariate le impostazioni generali di Ollama.
+- Corregge l’inserimento dell’emoglobina glicata nei referti tabellari: «% Hb Totale» non viene più scambiato per una riga ausiliaria e l’etichetta del risultato conserva solo il nome dell’esame.
+- La misura HbA1c riconosciuta dal parser raggiunge la prestazione già prescritta in Eumed anche quando il referto riporta una seconda rappresentazione IFCC e valori storici.
