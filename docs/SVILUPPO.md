@@ -17,7 +17,12 @@ Chrome carica i content script nell'ordine dichiarato in `manifest.json`, nel mo
 | Referti senza prescrizione: catalogo, estrazione, inserimento | `unprescribed-catalog.js`, `unprescribed-extraction.js`, `unprescribed-entry.js` |
 | Prescrizione da lista | `prescription-list.js` |
 | Pannello aggiornamenti | `update-panel.js` |
-| Interfaccia, revisione clinica e coordinamento dei flussi | `segretario.js` |
+| Struttura e stile del pannello | `panel-view.js` |
+| Posizione del pannello e trascinamento | `panel-position.js` |
+| Conteggi, tempi e report diagnostico anonimo | `diagnostics.js` |
+| Collegamento dei controlli, revisione clinica e coordinamento dei flussi | `segretario.js` |
+
+La [roadmap di manutenzione](ROADMAP.md) distingue i cambi di struttura dalle modifiche che richiedono convalida clinica separata.
 
 I file di flusso condividono lo stato dell'istanza. L'inizializzazione dell'interfaccia avviene per ultima. Per un nuovo content script aggiornare il manifest e l'elenco dei file ammessi in `.gitignore`. La build verifica che ogni script del manifest sia nel pacchetto di aggiornamento.
 
@@ -26,7 +31,8 @@ I file di flusso condividono lo stato dell'istanza. L'inizializzazione dell'inte
 ```powershell
 node --check segretario.js
 node --check background.js
-node --test tests/vaadin-regression.test.cjs tests/ollama-models.test.cjs tests/diagnostics.test.cjs
+node --test tests/vaadin-regression.test.cjs tests/ollama-models.test.cjs tests/diagnostics.test.cjs tests/updates.test.cjs tests/documenti-clinici.test.cjs tests/panel-shell.test.cjs
+python tests/content-startup.test.py
 ```
 
 ## Installer e release

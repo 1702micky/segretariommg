@@ -2,6 +2,7 @@
 import html
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -31,17 +32,23 @@ window.fetch = async () => ({ok: true, json: async () => ({entries: []})});
 setTimeout(() => {
   const panel = document.querySelector("#segretario-mmg-host")?.shadowRoot;
   if (!scriptErrors.length && panel?.getElementById("extensionUpdateStatus").textContent.includes("Sei aggiornato")
-      && window.SegretarioMMG?.getExamConcept("TSH") === "TSH") {
+      && window.SegretarioMMG?.getExamConcept("TSH") === "TSH"
+      && window.SegretarioMMG.version === chrome.runtime.getManifest().version) {
     document.title = "MMG_BOOT_OK";
   }
 }, 50);
 </script>
 """
-chrome = next(
-    candidate for key in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")
-    if os.environ.get(key)
-    if (candidate := Path(os.environ[key]) / "Google/Chrome/Application/chrome.exe").is_file()
+windows_chrome = next(
+    (candidate for key in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")
+     if os.environ.get(key)
+     if (candidate := Path(os.environ[key]) / "Google/Chrome/Application/chrome.exe").is_file()),
+    None,
 )
+chrome = (os.environ.get("MMG_TEST_CHROME") or windows_chrome
+          or shutil.which("google-chrome") or shutil.which("chromium"))
+if not chrome:
+    raise SystemExit("Install Chrome/Chromium or set MMG_TEST_CHROME for the offline startup test.")
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
     fixture = Path(folder) / "fixture.html"
     fixture.write_text(page, encoding="utf-8")

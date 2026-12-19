@@ -20,6 +20,9 @@ vendor/segretario-mmg/*
 !vendor/segretario-mmg/unprescribed-entry.js
 !vendor/segretario-mmg/prescription-list.js
 !vendor/segretario-mmg/update-panel.js
+!vendor/segretario-mmg/panel-view.js
+!vendor/segretario-mmg/panel-position.js
+!vendor/segretario-mmg/diagnostics.js
 __pycache__/
 *.log
 *.pdf

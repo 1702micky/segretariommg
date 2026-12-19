@@ -3,23 +3,31 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
-const source = fs.readFileSync(path.join(__dirname, '../segretario.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../vendor/segretario-mmg/diagnostics.js'), 'utf8');
 function context() {
   const c = vm.createContext({});
-  vm.runInContext('let diagnosticEvents=[];const diagnosticSessionStarted=Date.now();let activeWorkflowMode="unprescribed";', c);
-  for (const name of ['recordDiagnosticEvent', 'diagnosticSummaryFromText', 'createDiagnosticReport']) {
-    const start = new RegExp(`^  function ${name}\\(`, 'm').exec(source).index;
-    const end = /\n  \}/.exec(source.slice(start));
-    vm.runInContext(source.slice(start, start + end.index + end[0].length), c);
-  }
+  vm.runInContext(source + `
+    let activeWorkflowMode = "unprescribed";
+    const diagnostics = SegretarioDiagnostics.createSession(() => activeWorkflowMode);
+    globalThis.recordDiagnosticEvent = diagnostics.record;
+    globalThis.diagnosticSummaryFromText = SegretarioDiagnostics.summaryFromText;
+    globalThis.createDiagnosticReport = (version, mode, model) => {
+      activeWorkflowMode = mode;
+      return diagnostics.report(version, model);
+    };
+  `, c);
   return c;
+}
+function readEvents(c) {
+  const report = vm.runInContext('diagnostics.report("test", "local-model")', c);
+  return JSON.parse(report.slice(report.lastIndexOf("\n\n") + 2));
 }
 test('diagnostics accepts only known numeric or boolean fields, never source or errors', () => {
   const c = context();
   c.recordDiagnosticEvent('ia_completata', { durationMs: 1200, images: 2, raw: 'PATIENT SECRET',
     error: 'PATIENT SECRET', filename: 'PATIENT.pdf', value: '4.60', inputCharacters: Infinity });
   c.recordDiagnosticEvent('PATIENT SECRET', {});
-  const events = vm.runInContext('diagnosticEvents', c);
+  const events = readEvents(c);
   assert.equal(events.length, 1); assert.equal(events[0].durationMs, 1200);
   assert.equal(events[0].mode, 'unprescribed');
   const report = c.createDiagnosticReport('0.16.1', 'unprescribed', 'local-model', events);
@@ -40,9 +48,9 @@ test('events are bounded and retain each workflow identity', () => {
     vm.runInContext(`activeWorkflowMode="${mode}"`, c);
     c.recordDiagnosticEvent('operazione_avviata');
   }
-  assert.deepEqual(Array.from(vm.runInContext('diagnosticEvents', c), e => e.mode), ['prescribed', 'unprescribed', 'prescription_list']);
+  assert.deepEqual(Array.from(readEvents(c), e => e.mode), ['prescribed', 'unprescribed', 'prescription_list']);
   for (let n = 0; n < 400; n++) c.recordDiagnosticEvent('operazione_terminata', { durationMs: n });
-  assert.equal(vm.runInContext('diagnosticEvents.length', c), 300);
+  assert.equal(readEvents(c).length, 300);
 });
 
 test('catalog diagnostics retain anonymous stages and drop field text, exam codes and errors', () => {
@@ -52,7 +60,7 @@ test('catalog diagnostics retain anonymous stages and drop field text, exam code
     targetIsCode: true, optionsCount: 1, matchingOptions: 1, fieldMatched: true, fieldIsCode: false,
     popupVisible: false, success: true, pageHidden: false, value: 'PRIVATE FIELD',
     exam: 'PRIVATE EXAM', catalogCode: 'PRIVATE CODE', error: 'PRIVATE ERROR'});
-  const events = vm.runInContext('diagnosticEvents', c);
+  const events = readEvents(c);
   assert.equal(events[0].step, 3); assert.equal(events[0].fieldMatched, true);
   assert.equal(events[0].targetIsCode, true); assert.equal(events[0].rowIndex, 2);
   assert.equal(events[0].ignoredReferenceCodesCount,2);
@@ -65,7 +73,7 @@ test('AI validation records rejection counts without the rejected clinical conte
   const c=context();
   c.recordDiagnosticEvent('ia_validazione',{acceptedNumeric:5,acceptedComplex:1,rejectedNumeric:2,rejectedComplex:3,rejectedUncertain:2,
     source:'PRIVATE REPORT',response:'PRIVATE RESPONSE',rejectedComplexText:'PRIVATE LABEL'});
-  const events=vm.runInContext('diagnosticEvents',c);
+  const events=readEvents(c);
   assert.equal(events[0].acceptedNumeric,5);assert.equal(events[0].rejectedComplex,3);
   assert.doesNotMatch(JSON.stringify(events),/PRIVATE/);
 });
