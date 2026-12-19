@@ -41,6 +41,8 @@ Il workflow `.github/workflows/tests.yml` esegue test unitari e controlli di reg
 
 Il workflow `.github/workflows/release.yml`, a ogni push su `main`, riusa gli stessi test, poi prepara PDF.js e PaddleOCR, compila l’installer su Windows e pubblica gli asset della versione indicata in `manifest.json`. Non sovrascrive release esistenti.
 
+Per verificare una candidata senza pubblicare, usare il workflow **Tests** o una build locale su Windows isolato. Non lanciare **Build and publish release** come collaudo: anche se avviato manualmente su un ramo, può pubblicare la release visibile agli updater.
+
 Per una nuova versione incrementare `manifest.version` e mantenere `manifest.key`, necessario per preservare l’identità dell’estensione e la configurazione delle origini Ollama.
 
 Build locale su Windows, con i runtime già presenti in `vendor`:

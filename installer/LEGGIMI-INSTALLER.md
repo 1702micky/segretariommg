@@ -1,6 +1,6 @@
-# Segretario MMG - setup pilota 0.16.75
+# Segretario MMG - guida al setup pilota
 
-Il file SegretarioMMG-Setup-0.16.75.exe e un installer unico Windows x64 che richiede elevazione UAC. E una build pilota compilata e controllata, NON ancora collaudata con installazione completa su un Windows pulito. Non e firmata digitalmente.
+Il file `SegretarioMMG-Setup-<versione>.exe` della release e un installer unico Windows x64 che richiede elevazione UAC. E una build pilota compilata e controllata, NON ancora collaudata con installazione completa su un Windows pulito. Non e firmata digitalmente.
 
 ## Cosa fa
 
@@ -22,7 +22,7 @@ A fine installazione, dopo la conferma del messaggio finale, il setup apre in Ch
 Non avviare Chrome fino al messaggio finale di installazione completata. I download sono di diversi GB: con una connessione lenta possono richiedere anche un'ora o piu. Il setup attende la conclusione del solo programma di installazione Ollama, non la chiusura dell'app nella barra di Windows, e poi verifica il servizio locale. Non e piu necessario chiudere manualmente Ollama per sbloccare questo passaggio.
 
 1. Prima prova su un altro PC o macchina virtuale con snapshot, senza dati clinici.
-2. Chiudi Chrome e lavori IA in corso. Il setup si ferma se Chrome e aperto.
+2. Salva i lavori e chiudi normalmente Chrome, anche in background, prima di avviare il setup. Chiudi anche i lavori IA in corso. Se confermi il preavviso del setup con Chrome ancora aperto, il setup prova a terminare i processi Chrome del tuo account: annulla se ci sono lavori aperti. Se restano processi Chrome, il setup si ferma prima di installare.
 3. Avvia l'EXE e autorizza UAC con lo stesso utente amministratore che usa Chrome. Elevazione con un altro account non supportata.
 4. Scegli modello e controllo aggiornamenti. Attendi download e verifiche: serve Internet e almeno 12 GB liberi su C:.
 5. In Chrome attiva Modalita sviluppatore, Carica estensione non pacchettizzata, scegli C:\AI\segretario-mmg-extension.
@@ -83,6 +83,6 @@ Verificati compilazione e resa grafica della finestra senza avviare l'installazi
 
 Il collegamento Aggiorna-Segretario mostra versione installata e disponibile, fasi numerate, download in MB decimali (1 MB = 1.000.000 byte), barra, residuo, velocita media e tempo stimato. Le stime dipendono dalla connessione. Se il server non comunica il totale, mostra MB ricevuti e velocita senza inventare una percentuale. Errori e percorso log restano leggibili fino a INVIO; gli avvii automatici non attendono input. Chrome non viene chiuso automaticamente.
 
-Per ricevere il nuovo updater automatico e il collegamento manuale sui PC gia installati, eseguire questo setup una volta. Il vecchio updater aggiorna soltanto l'estensione. In alternativa, per il solo aggiornamento manuale scaricare SegretarioMMG-Aggiorna-0.16.75.zip dalla release, estrarlo completamente e avviare Aggiorna-Segretario.bat. Il pacchetto contiene solo gli script di update e non installa Ollama o modelli; non sostituisce l'updater automatico gia installato. Non eseguire il BAT direttamente dentro l'archivio ZIP.
+Per ricevere il nuovo updater automatico e il collegamento manuale sui PC gia installati, eseguire questo setup una volta. Il vecchio updater aggiorna soltanto l'estensione. In alternativa, per il solo aggiornamento manuale scaricare `SegretarioMMG-Aggiorna-<versione>.zip` dalla release, estrarlo completamente e avviare Aggiorna-Segretario.bat. Il pacchetto contiene solo gli script di update e non installa Ollama o modelli; non sostituisce l'updater automatico gia installato. Non eseguire il BAT direttamente dentro l'archivio ZIP.
 
 Solo se Chrome conserva due ID diversi per la stessa cartella, il pacchetto manuale include Repair.ChromeRegistration.ps1. Con Chrome chiuso e dopo l'aggiornamento della release, esegui il comando con `-Apply` per preparare una cartella separata; senza il parametro fa solo una verifica. La selezione della nuova cartella in Chrome rimane manuale. L'updater copiato dal comando mantiene sincronizzata la cartella separata nelle release successive. Le installazioni senza conflitto non cambiano percorso.
