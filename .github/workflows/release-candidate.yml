@@ -1,0 +1,55 @@
+name: Release candidate package inspection
+on:
+  pull_request:
+    branches: ["release/*"]
+permissions:
+  contents: read
+jobs:
+  package:
+    if: startsWith(github.head_ref, 'diagnostics/')
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Record start of candidate build
+        shell: pwsh
+        run: |
+          "MMG_CANDIDATE_START=$([DateTime]::UtcNow.ToString('o'))" >> $env:GITHUB_ENV
+      - name: Check release version
+        run: python tools/check_release.py
+      - name: Prepare PDF runtime
+        shell: pwsh
+        run: .\INSTALLA_PDFJS.ps1 -NonInteractive
+      - name: Prepare OCR runtime
+        shell: powershell
+        run: |
+          & .\INSTALLA_PADDLEOCR_BROWSER.ps1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & .\VERIFICA_PADDLEOCR_BROWSER.ps1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Build only the official update ZIP
+        run: python tools/build_installer.py --update-only
+      - name: Scan exact ZIP and extracted contents without running them
+        if: always() && env.MMG_CANDIDATE_START != ''
+        shell: powershell
+        run: .\tools\scan_update_candidate.ps1
+      - name: Test updater on isolated installation fixture
+        shell: powershell
+        run: |
+          $manifest = Join-Path $env:RUNNER_TEMP 'mmg-previous-manifest.json'
+          git show 'v0.16.83:manifest.json' | Set-Content -Encoding UTF8 -LiteralPath $manifest
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & .\tests\updater-package.test.ps1 -UpdateZip .\outputs\segretario-mmg-update.zip -PreviousManifest $manifest
+      - name: Upload diagnostics only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: candidate-scan-report
+          path: candidate-scan-report.json
+          if-no-files-found: warn
+          retention-days: 7
