@@ -6,4 +6,4 @@ Segretario MMG 0.16.84
 - «No · da confermare» è una proposta: la risposta entra nel PDF soltanto dopo la conferma della singola voce.
 - Mantiene la lettura locale dei referti EEC introdotta nella 0.16.83.
 
-Per chi ha già Segretario MMG, chiudere Chrome e usare il collegamento Aggiorna-Segretario; non occorre rieseguire il setup per aggiornare l'estensione.
+Questa distribuzione contiene solo l’aggiornamento: non include un nuovo Setup.exe. Per chi ha già Segretario MMG, chiudere Chrome e usare il collegamento Aggiorna-Segretario; non occorre rieseguire il setup per aggiornare l'estensione.

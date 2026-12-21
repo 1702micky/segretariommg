@@ -4,7 +4,7 @@ on:
     branches: [main]
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: release
   cancel-in-progress: false
@@ -12,18 +12,22 @@ jobs:
   tests:
     uses: ./.github/workflows/tests.yml
   release:
+    if: github.ref == 'refs/heads/main'
     needs: tests
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Record start of candidate build
+        shell: pwsh
+        run: |
+          "MMG_CANDIDATE_START=$([DateTime]::UtcNow.ToString('o'))" >> $env:GITHUB_ENV
       - name: Check release version and download links
         run: python tools/check_release.py
       - name: Prepare PDF runtime
@@ -36,29 +40,35 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & .\VERIFICA_PADDLEOCR_BROWSER.ps1
           exit $LASTEXITCODE
-      - name: Build installer
-        shell: pwsh
-        run: |
-          python tools/build_installer.py
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Copy-Item installer/LEGGIMI-INSTALLER.md outputs/LEGGIMI-INSTALLER.md
-      - name: Publish versioned release
+      - name: Build only the official update ZIP
+        run: python tools/build_installer.py --update-only
+      - name: Scan the exact update ZIP and its extracted contents before publish
+        if: always() && env.MMG_CANDIDATE_START != ''
+        shell: powershell
+        run: .\tools\scan_update_candidate.ps1
+      - name: Upload diagnostics only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: update-scan-report
+          path: candidate-scan-report.json
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Publish only the validated update ZIP and checksum
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $version=(Get-Content manifest.json -Raw | ConvertFrom-Json).version
-          # Align older release titles too; assets and tags remain unchanged.
-          $releases=gh release list --limit 1000 --json tagName,name --repo "$env:GITHUB_REPOSITORY"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($release in ($releases | ConvertFrom-Json)) {
-            if ($release.name -match ' - installer pilota$') {
-              $title=$release.name -replace ' - installer pilota$',''
-              gh release edit "$($release.tagName)" --title "$title" --repo "$env:GITHUB_REPOSITORY"
-              if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            }
-          }
+          if ($version -cne '0.16.84') { throw 'No distribution channel configured for this version.' }
+          $archive='outputs/segretario-mmg-update.zip'
+          $report=Get-Content candidate-scan-report.json -Raw | ConvertFrom-Json
+          $digest=(Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+          if ($report.status -ne 'no_detection_observed' -or $report.sourceCommit -cne $env:GITHUB_SHA -or
+              $report.files.Count -ne 1 -or $digest -cne $report.files[0].sha256) { throw 'Update ZIP was not scanned successfully.' }
+          $published=Get-Content -LiteralPath "$archive.sha256" -Raw
+          if (($published -split '\s+')[0] -ine $digest) { throw 'Public checksum does not match the ZIP.' }
           gh release view "v$version" --repo "$env:GITHUB_REPOSITORY" 2>$null
           if ($LASTEXITCODE -eq 0) { Write-Host 'Release already exists; no asset overwritten'; exit 0 }
-          gh release create "v$version" outputs/SegretarioMMG-Setup-*.exe outputs/segretario-mmg-update.zip outputs/SegretarioMMG-Aggiorna-*.zip outputs/*.sha256 outputs/LEGGIMI-INSTALLER.md --target "$env:GITHUB_SHA" --title "Segretario MMG $version" --notes-file installer/RELEASE-NOTES.md --repo "$env:GITHUB_REPOSITORY"
+          gh release create "v$version" $archive "$archive.sha256" --target "$env:GITHUB_SHA" --latest --title "Segretario MMG $version" --notes-file installer/RELEASE-NOTES.md --repo "$env:GITHUB_REPOSITORY"
           exit $LASTEXITCODE
