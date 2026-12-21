@@ -1,0 +1,65 @@
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const {readPage,classifyLabel}=require("../vendor/segretario-mmg/consent-form-layout.js");
+const OPS={save:1,restore:2,transform:3,constructPath:4,stroke:5,rectangle:6,moveTo:7,lineTo:8,fill:9};
+const t=(str,x,y,width)=>({str,transform:[10,0,0,10,x,y],width,height:10});
+function page({items=[],annotations=[],ops=[],rotate=0}={}) {
+  return {view:[0,0,600,800],rotate,
+    getTextContent:async()=>({items}),getAnnotations:async()=>annotations,
+    getOperatorList:async()=>({fnArray:ops.map(o=>o[0]),argsArray:ops.map(o=>o[1])})};
+}
+test("distinguishes reversed name labels, unambiguous date and matching measurement unit",()=>{
+  assert.equal(classifyLabel("Nome e cognome")?.key,"fullNameNameFirst");
+  assert.equal(classifyLabel("Cognome e nome")?.key,"fullNameSurnameFirst");
+  assert.equal(classifyLabel("Nato/a il:")?.key,"birth");
+  assert.deepEqual(classifyLabel("Creatinina sierica (µmol/L)"),{key:"creatinine",unit:"µmol/L"});
+  assert.equal(classifyLabel("Cognome del medico"),null);
+  assert.equal(classifyLabel("Peso (mg/dL)"),null);
+  assert.equal(classifyLabel("Creatinina urinaria"),null);
+});
+test("matches independent columns by physical location, not PDF item order",async()=>{
+  const result=await readPage(page({items:[
+    t("Nome:",257,568,32),t("_________",295,568,90),
+    t("Data di nascita:",24,541,68),t("Cognome:",24,568,43),
+    t("_________",77,568,90),t("_________",100,541,90)
+  ]}),OPS);
+  assert.equal(result.flat.length,3);
+  assert.equal(result.flat.find(f=>f.key==="name").rect[0],295);
+  assert.equal(result.flat.find(f=>f.key==="surname").rect[0],77);
+  assert.equal(result.flat.find(f=>f.key==="birth").rect[0],100);
+});
+test("matches generic AcroForm alongside explicitly stroked blank field",async()=>{
+  const result=await readPage(page({items:[t("Cognome:",20,700,44),t("Nome:",20,640,30)],
+    annotations:[{subtype:"Widget",fieldType:"Tx",id:"Text1",rect:[75,695,180,712]}],
+    ops:[[OPS.constructPath,[[OPS.rectangle],[62,635,150,15]]],[OPS.stroke,[]]]
+  }),OPS);
+  assert.equal(result.native.get("Text1").key,"surname");
+  assert.equal(result.flat[0].key,"name");
+});
+test("refuses occupied, horizontally ambiguous, rotated or transformed destinations",async()=>{
+  const result=await readPage(page({items:[t("Cognome:",20,700,44),t("Nome:",20,640,30),t("Valore già presente",70,640,80),t("Peso (kg):",20,590,42)],
+    annotations:[{subtype:"Widget",fieldType:"Tx",id:"T1",rect:[70,695,170,712]},
+      {subtype:"Widget",fieldType:"Tx",id:"T2",rect:[73,695,190,712]}],
+    ops:[[OPS.constructPath,[[OPS.rectangle],[62,635,150,15]]],[OPS.stroke,[]],
+      [OPS.transform,[1,0,0,1,1,1]],[OPS.constructPath,[[OPS.rectangle],[66,585,150,15]]],[OPS.stroke,[]]]
+  }),OPS);
+  assert.equal(result.flat.length,0);
+  assert.equal(result.native.size,0);
+  assert.equal((await readPage(page({rotate:90,items:[t("Nome:",20,700,20)]}),OPS)).flat.length,0);
+});
+test("does not invent fields in scans or when text today is already adjacent",async()=>{
+  assert.match((await readPage(page(),OPS)).warnings[0],/Nessuna etichetta/);
+  const result=await readPage(page({items:[t("Nome:",20,700,35),t("Esempio",57,700,38),t("_________",98,700,75)]}),OPS);
+  assert.equal(result.flat.length,0);
+});
+
+test("uses line and closed rectangle from PDF.js 6.5 packed stroke, not fill",async()=>{
+  const result=await readPage(page({items:[t("Nome:",20,700,25),t("Cognome:",20,650,45),t("Peso:",20,610,23)],
+    ops:[
+      [OPS.constructPath,[OPS.stroke,[new Float32Array([0,55,698,1,145,698])]]],
+      [OPS.constructPath,[OPS.stroke,[new Float32Array([0,72,644,1,155,644,1,155,662,1,72,662,4])]]],
+      [OPS.constructPath,[OPS.fill,[new Float32Array([0,55,608,1,145,608])]]]
+    ]
+  }),OPS);
+  assert.deepEqual(result.flat.map(f=>f.key),["name","surname"]);
+});

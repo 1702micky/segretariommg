@@ -689,10 +689,71 @@ button:disabled {
   let lastAnalyzedText = "";
   let currentUploadedFile = null;
   let activeTextSource = "manuale";
-  let prescriptionVisitChart = null;
+  let workflowSourceChart = null;
+  let workflowChartObserver = null;
+  let workflowWriteTarget = null;
+
+  function bindWorkflowSource(chart = currentVisitChart()) {
+    workflowChartObserver?.disconnect();
+    workflowChartObserver = null;
+    workflowSourceChart = chart;
+    if (!chart || typeof MutationObserver !== "function") return;
+    workflowChartObserver = new MutationObserver(() => {
+      if (workflowSourceChart !== chart || sameVisitChart(chart)) return;
+      discardWorkflowForChartChange();
+    });
+    workflowChartObserver.observe(document.body, {
+      subtree: true, childList: true, characterData: true,
+      attributes: true, attributeFilter: ["class", "style", "hidden"]
+    });
+  }
+
+  function discardWorkflowForChartChange() {
+    bindWorkflowSource(null);
+    currentUploadedFile = null;
+    fileInput.value = "";
+    fileStatus.textContent = "";
+    textarea.value = "";
+    activeTextSource = "manuale";
+    invalidate();
+    resultsBox.textContent = "Cartella cambiata o non riconosciuta. Incolla o carica di nuovo il documento nella cartella corretta. Se la compilazione era iniziata, verifica in Eumed le righe già modificate.";
+  }
+
+  function workflowChartIsCurrent(chart) {
+    return Boolean(chart && workflowSourceChart === chart && sameVisitChart(chart));
+  }
+
+  function requireWorkflowSource() {
+    const chart = workflowSourceChart;
+    if (workflowChartIsCurrent(chart)) return chart;
+    discardWorkflowForChartChange();
+    return null;
+  }
+
+  function assertWorkflowChart(chart) {
+    if (!workflowChartIsCurrent(chart)) throw new Error("Cartella, schermata o sorgente cambiata. Inserimento interrotto; verifica le righe già modificate.");
+  }
+
+  function beginWorkflowWrite(chart) {
+    assertWorkflowChart(chart);
+    if (workflowWriteTarget) throw new Error("È già in corso una compilazione Eumed.");
+    const target = { chart, cancelled: false };
+    workflowWriteTarget = target;
+    return target;
+  }
+
+  function endWorkflowWrite(target) {
+    if (workflowWriteTarget === target) workflowWriteTarget = null;
+  }
+
+  function checkEumedWriteTarget(targetNode) {
+    if (!workflowWriteTarget) return;
+    if (workflowWriteTarget.cancelled) throw new Error("Compilazione Eumed annullata; verifica le righe già modificate.");
+    assertWorkflowChart(workflowWriteTarget.chart);
+    if (targetNode?.isConnected === false) throw new Error("La riga Eumed non è più attiva.");
+  }
 
   function invalidate() {
-    prescriptionVisitChart = null;
     validated = [];
     validatedLongReports = [];
     unprescribedNumeric = [];
@@ -1111,7 +1172,31 @@ button:disabled {
   const documentOcrSlow = clinicalEl("documentOcrSlow");
   const documentClear = clinicalEl("documentClear");
 
+  function bindDocumentChart(session) {
+    session.chartObserver?.disconnect();
+    session.chart = currentVisitChart();
+    if (!session.chart) return;
+    if (typeof MutationObserver !== "function") return;
+    session.chartObserver = new MutationObserver(() => {
+      if (documentSession !== session || sameVisitChart(session.chart)) return;
+      resetDocumentInput();
+      documentStatus.textContent = "La cartella è cambiata. Ricarica il documento dalla cartella corretta.";
+      setDocumentBusy(session, session.busy);
+    });
+    session.chartObserver.observe(document.body, {
+      subtree: true, childList: true, characterData: true,
+      attributes: true, attributeFilter: ["class", "style", "hidden"]
+    });
+  }
+
   function resetDocumentInput() {
+    if (documentSession) {
+      documentSession.chartObserver?.disconnect();
+      documentSession.chartObserver = null;
+      documentSession.chart = null;
+      documentSession.consentFile = null;
+      documentSession.consentMaxDays = undefined;
+    }
     documentFile.value = "";
     documentFileStatus.textContent = "";
     visitText.value = "";
@@ -1121,8 +1206,8 @@ button:disabled {
   }
 
   function closeDocumentMode() {
-    documentSession = null;
     resetDocumentInput();
+    documentSession = null;
     clinicalEl("documentView").hidden = true;
     renderWorkflowMode();
   }
@@ -1767,7 +1852,7 @@ button:disabled {
       return;
     }
     await ensureLabCatalog();
-    if (documentSession !== session) return;
+    if (documentSession !== session || !sameVisitChart(session.chart)) return;
     appendDocumentElement(section, "p", "Controlla il passaggio originale, comprese scadenze e condizioni, prima di selezionare un esame.");
     if (session.chart) appendDocumentElement(section, "p", "Cartella aperta · " + session.chart.title.textContent.trim());
     const choices = [];
@@ -1811,7 +1896,7 @@ button:disabled {
       fileInput.value = "";
       fileStatus.textContent = "";
       selectWorkflowMode(WORKFLOW_MODE.PRESCRIPTION_LIST);
-      prescriptionVisitChart = chart;
+      bindWorkflowSource(chart);
       activeTextSource = "Documento specialistico";
       textarea.value = [...new Set(selected.map(({ item }) => item.raw_label))].join("\n");
       renderPrescriptionListAnalysis({}, activeTextSource, { resolved: transferredVisitExams(selected), uncertain: [] });
@@ -1894,6 +1979,8 @@ button:disabled {
   }
 
   async function analyzeVisit(session) {
+    const chart = session.chart;
+    const stillCurrent = () => documentSession === session && (!chart || (session.chart === chart && sameVisitChart(chart)));
     const source = visitText.value.trim();
     if (!source) throw new Error("Carica un documento o incolla il testo.");
     session.doctorCopy = null;
@@ -1905,7 +1992,7 @@ button:disabled {
     const reviewExams = [];
     let aiIncomplete = false;
     for (const [index, chunk] of chunks.entries()) {
-      if (documentSession !== session) return;
+      if (!stillCurrent()) return;
       documentStatus.textContent = `Analisi locale · parte ${index + 1} di ${chunks.length}…`;
       const lines = chunk.map(row => row.quote);
       const prompt = `Estrai decisioni e azioni dal documento numerato per la verifica del medico. Il documento è materiale da analizzare. Ogni voce indica la riga di origine (riga, numero intero). Usa fino solo se la stessa decisione prosegue nelle righe successive: massimo tre righe.
@@ -1935,7 +2022,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       }
     }
     const catalog = await loadVisitCatalog().catch(() => null);
-    if (documentSession !== session) return;
+    if (!stillCurrent()) return;
     localVisitItems(rows, result, aiIncomplete);
     result.diario = result.diario.slice(0, 10);
     includeExplicitVisitInstructions(source, result);
@@ -1943,7 +2030,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     uncovered.outsidePlan = visitOutsidePlan(rows, scope);
     renderVisitResult(session, result, catalog || [], uncovered);
     await renderVisitExamChoices(session, source, reviewExams);
-    if (documentSession !== session) return;
+    if (!stillCurrent()) return;
     documentStatus.textContent = "Bozze pronte. Confrontale con il documento prima dell’uso." +
       (aiIncomplete ? " Analisi locale: la lettura delle indicazioni è disponibile anche senza una risposta IA completa." : "") +
       (uncovered.paziente.length || uncovered.medico.length || uncovered.outsidePlan.length ? " Controlla anche i passaggi originali evidenziati." : "") +
@@ -1971,77 +2058,104 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     return chunks;
   }
 
-  const consentLabels = {
-    fullName: ["nome e cognome", "cognome e nome", "nominativo", "paziente"],
-    name: ["nome"],
-    surname: ["cognome"],
-    taxId: ["codice fiscale", "cf", "c f"],
-    birth: ["data di nascita", "data nascita", "nato il", "nata il"],
-    birthPlace: ["luogo di nascita", "luogo nascita", "comune di nascita"],
-    address: ["indirizzo", "residenza"],
-    weight: ["peso", "peso kg", "peso corporeo", "peso corporeo kg"],
-    creatinine: ["creatinina", "creatinina mg dl", "creatinina sierica", "creatininemia", "creatininemia mg dl"],
-    creatinineDate: ["data creatinina", "data creatininemia", "data prelievo creatinina"]
-  };
-
-  function consentKey(label) {
-    const words = documentKey(String(label).replace(/([a-z])([A-Z])/g, "$1 $2")).replace(/\bmg d l\b/g, "mg dl");
-    return Object.keys(consentLabels).find(key => consentLabels[key].includes(words)) || "";
+  function consentLabel(label) {
+    return SegretarioConsentLayout.classifyLabel(String(label).replace(/([a-z])([A-Z])/g, "$1 $2"));
   }
 
-  function readConsentPatient() {
-    const titles = [...document.querySelectorAll(".info-paziente-title")].filter(node => node.getClientRects().length);
-    if (titles.length !== 1 || !titles[0].textContent.trim()) return null;
-    const title = titles[0];
-    const identity = title.closest(".info-paziente") || title.parentElement;
+  function consentIdentity(snapshot) {
     const values = {};
-    const add = (key, value) => {
-      if (!key || !value) return;
+    const add = (definition, value) => {
+      if (!definition || !value) return;
+      const {key} = definition;
+      if (!["name", "surname", "taxId", "birth", "birthPlace", "address"].includes(key)) return;
+      if (key === "birth") value = SegretarioConsentData.parseDay(value)?.label || "";
       if (!Object.hasOwn(values, key)) values[key] = value;
       else if (values[key] !== value) values[key] = "";
     };
-    add("fullName", title.textContent.trim());
-    for (const line of (identity.innerText || "").split(/\r?\n/)) {
+    for (const line of (snapshot.innerText || "").split(/\r?\n/)) {
       const match = /^([^:]{1,45}):\s*(.+)$/.exec(line.trim());
-      if (match) add(consentKey(match[1]), match[2].trim());
+      if (match) add(consentLabel(match[1]), match[2].trim());
     }
-    for (const label of identity.querySelectorAll("label")) {
+    for (const label of snapshot.querySelectorAll("label")) {
       const control = label.control;
-      if (control?.getClientRects().length) add(consentKey(label.textContent), String(control.value || "").trim());
+      if (control?.getClientRects().length) add(consentLabel(label.textContent), String(control.value || "").trim());
     }
-    const exams = clinicalGrid(["Accertamento", "Data", "Valore"]);
-    const readings = (exams?.rows || []).map(({ cells }) => ({
-      date: clinicalDate(cells.Data), shownDate: cells.Data,
-      reading: /^(\d+(?:[,.]\d+)?)\s*(mg\s*\/\s*d[lL]|[µμu]mol\s*\/\s*[lL])$/i.exec(cells.Valore),
-      exam: documentKey(cells.Accertamento)
-    })).filter(row => row.date && row.reading &&
-      /^(?:creatinina sierica|creatininemia|creatinina s|creatinina p|s creatinina|p creatinina)$/.test(row.exam))
-      .sort((a, b) => b.date.localeCompare(a.date));
-    const latest = readings[0];
-    const unique = latest && readings.filter(row => row.date === latest.date)
-      .every(row => row.reading[0] === latest.reading[0]);
-    if (unique) {
-      add("creatinine", latest.reading[0]);
-      add("creatinineDate", latest.shownDate);
+    if (values.name && values.surname) {
+      values.fullNameNameFirst = values.name + " " + values.surname;
+      values.fullNameSurnameFirst = values.surname + " " + values.name;
+      values.fullName = values.fullNameNameFirst;
     }
-    return { title, values, key: JSON.stringify([location.href, identity.innerText, values]) };
+    return values;
+  }
+
+  function consentMeasurementRows(kind) {
+    const grids = [];
+    const units = ["Unità", "U.M.", "Unità di misura"];
+    const kinds = kind === "creatinine" ?
+      [["Accertamento", "Data prelievo"], ["Accertamento", "Data del prelievo"], ["Accertamento", "Data campione"]] :
+      ["Parametro vitale", "Dato fisiologico", "Peso"].flatMap(label =>
+        ["Data misurazione", "Data rilevazione", "Data della misura"].map(date => [label, date]));
+    for (const [label, date] of kinds) {
+      const valueHeaders = label === "Peso" ? [null] : ["Valore", "Risultato"];
+      for (const value of valueHeaders) {
+        const grid = clinicalGrid([label, date, ...(value ? [value] : [])], [...units, "Origine", "Fonte", "Tipo"]);
+        if (grid) grids.push({grid, label, date, value});
+      }
+    }
+    const rows = [];
+    const unitsIn = cells => [...new Set(units.map(h => cells[h]).filter(Boolean))].join(" | ");
+    for (const {grid, label, date, value} of grids) {
+      for (const {cells} of grid.rows) {
+        const name = label === "Peso" ? "peso" : documentKey(cells[label]);
+        const target = kind === "weight" ? /^(?:peso|peso corporeo|peso misurato|peso kg)$/.test(name) :
+          /^(?:creatinina sierica|creatininemia|creatinina s|creatinina p|s creatinina|p creatinina)$/.test(name);
+        if (!target) continue;
+        const origin = [cells.Fonte, cells.Origine, cells.Tipo].filter(Boolean).join(" · ");
+        rows.push({measuredOn:cells[date], raw:cells[value || label], unit:unitsIn(cells),
+          estimated: /stimat|riferit|autodichiar/i.test(origin), source: label + " · " + date + (origin ? " · " + origin : "")});
+      }
+    }
+    return rows;
+  }
+
+  function readConsentPatient(maxAgeDays = SegretarioConsentData.maxDays) {
+    const chart = currentVisitChart();
+    if (!chart) return null;
+    const title = chart.title;
+    const identity = title.closest(".info-paziente") || title.parentElement || title;
+    const values = consentIdentity(identity);
+    const observations = Object.fromEntries(["weight", "creatinine"].map(kind => [kind,
+      SegretarioConsentData.observation(consentMeasurementRows(kind), kind, maxAgeDays)]));
+    return { title, titleText:title.textContent.trim(), values, observations, maxAgeDays,
+      key:JSON.stringify([chart.url, identity.innerText, values, observations, maxAgeDays]) };
+  }
+
+  function consentFieldDefinition(field, layout) {
+    const semantic = consentLabel(field.name.split(".").at(-1));
+    const graphic = layout?.native.get(field.id);
+    if (semantic && graphic && (semantic.key !== graphic.key ||
+        (semantic.unit && graphic.unit && semantic.unit !== graphic.unit))) return null;
+    return graphic || semantic;
+  }
+
+  function consentValue(definition, patient) {
+    if (!definition) return "";
+    const {key,unit} = definition;
+    const kind = /^(weight|creatinine)(Date)?$/.exec(key)?.[1];
+    if (!kind) return patient.values[key] || "";
+    const entry = patient.observations?.[kind];
+    if (!entry?.date || (unit && unit !== entry.unit)) return "";
+    if (key.endsWith("Date")) return entry.date;
+    return unit ? entry.value : entry.value + " " + entry.unit;
   }
 
   function consentFieldValue(field, patient) {
-    const key = consentKey(field.name.split(".").at(-1));
-    const value = patient?.values[key] || "";
-    if (key === "creatinine" && /\bmg d ?l\b/.test(documentKey(field.name))) {
-      return /^(\d+(?:[,.]\d+)?)\s*mg\s*\/\s*dl$/i.exec(value)?.[1] || "";
-    }
-    if (key === "weight" && /\bkg\b/.test(documentKey(field.name))) {
-      return /^(\d+(?:[,.]\d+)?)\s*(?:kg)?$/i.exec(value)?.[1] || "";
-    }
-    return value;
+    return consentValue(consentFieldDefinition(field), patient);
   }
 
   async function consentPdfFields(pdf) {
     const fields = await pdf.getFieldObjects();
-    return fields instanceof Map ? fields : new Map(Object.entries(fields || {}));
+    return new Map(typeof fields?.entries === "function" ? fields.entries() : Object.entries(fields || {}));
   }
 
   function consentBinaryQuestions(data) {
@@ -2074,36 +2188,40 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     return questions;
   }
 
+  function consentSafetyQuestion(name) {
+    return /\b(?:pacemaker|defibrillatore|impiant\w*|protes\w*|gravidanza|allattamento|allerg\w*|claustrofobia|metall\w*)\b/.test(documentKey(name));
+  }
+
   function consentAnswerControls(parent, questions) {
-    if (!questions.length) {
-      appendDocumentElement(parent, "p", "Nessuna coppia Sì/No vuota riconosciuta per la compilazione automatica.");
+    const recognized = questions.filter(question => consentSafetyQuestion(question.name));
+    if (!recognized.length) {
+      appendDocumentElement(parent, "p", "Domande Sì/No non identificate con certezza: compilarle sul modulo.");
       return [];
     }
     const group = appendDocumentElement(parent, "fieldset", "");
-    appendDocumentElement(group, "legend", "Risposte alle domande Sì/No");
-    const label = appendDocumentElement(group, "label", "");
-    const bulk = appendDocumentElement(label, "input", "");
-    bulk.type = "checkbox";
-    label.append(" Imposta «No» per tutte le domande elencate");
-    const answers = questions.map(question => {
+    appendDocumentElement(group, "legend", "Risposte di sicurezza: conferma ogni voce");
+    return recognized.map(question => {
       const row = appendDocumentElement(group, "div", "");
       const label = appendDocumentElement(row, "label", question.name + " ");
-      const select = appendDocumentElement(label, "select", "");
-      for (const [value, text] of [["", "Lascia vuoto"], ["yes", "Sì"], ["no", "No"]]) {
-        appendDocumentElement(select, "option", text).value = value;
+      const tentative = appendDocumentElement(label, "select", "");
+      for (const [value, text] of [["no", "No · da confermare"], ["yes", "Sì"], ["", "Lascia vuoto"]]) {
+        appendDocumentElement(tentative, "option", text).value = value;
       }
-      return { question, select };
+      const confirm = appendDocumentElement(row, "button", "Conferma questa risposta");
+      const status = appendDocumentElement(row, "span", " Non scritta nel PDF");
+      const state = {question, tentative, confirm, confirmed:""};
+      const update = () => {
+        state.confirmed = "";
+        confirm.disabled = !tentative.value;
+        status.textContent = " Non scritta nel PDF";
+      };
+      tentative.onchange = update;
+      confirm.onclick = () => {
+        state.confirmed = tentative.value;
+        status.textContent = " Risposta confermata: " + (state.confirmed === "yes" ? "Sì" : "No");
+      };
+      return state;
     });
-    const sync = () => {
-      bulk.checked = answers.every(({ select }) => select.value === "no");
-      bulk.indeterminate = !bulk.checked && answers.some(({ select }) => select.value === "no");
-    };
-    for (const { select } of answers) select.onchange = sync;
-    bulk.onchange = () => {
-      for (const { select } of answers) select.value = bulk.checked ? "no" : "";
-      sync();
-    };
-    return answers;
   }
 
   function consentPlacement(viewport, x, y, textWidth, value) {
@@ -2200,19 +2318,19 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     }
   }
 
-  async function showConsentPageEditor(session, patient, file, totalPages, placements, signatureButton = null) {
+  async function showConsentPageEditor(session, patient, file, totalPages, placements, signatureButton = null, mixed = false) {
     const section = appendDocumentElement(documentResult, "section", "");
     if (signatureButton) signatureButton.after(section);
     if (!signatureButton) appendDocumentElement(section, "p", "Usa un modulo vuoto. Ogni clic aggiunge il dato o la X nel punto scelto. Per correggere una posizione, rimuovila dall’elenco.");
-    const fields = signatureButton ? {} : {
-      fullName: "Nome e cognome", name: "Nome", surname: "Cognome", birth: "Data di nascita",
+    const fields = signatureButton && !mixed ? {} : {
+      fullName: "Nominativo", fullNameNameFirst: "Nome e cognome", fullNameSurnameFirst: "Cognome e nome", name: "Nome", surname: "Cognome", birth: "Data di nascita",
       birthPlace: "Luogo di nascita", taxId: "Codice fiscale", address: "Indirizzo",
-      weight: "Peso", creatinine: "Creatinina (con unità)", creatinineDate: "Data creatinina",
+      weight: "Peso", weightDate: "Data peso", creatinine: "Creatinina (con unità)", creatinineDate: "Data creatinina",
       manual: "Testo libero", mark: "Segna una casella (X)"
     };
     fields.signature = "Firma del medico richiedente (MMG)";
     const field = appendDocumentElement(section, "select", "");
-    field.hidden = !!signatureButton;
+    field.hidden = !!signatureButton && !mixed;
     field.setAttribute("aria-label", "Dato da posizionare");
     for (const [key, label] of Object.entries(fields)) appendDocumentElement(field, "option", label).value = key;
     const input = appendDocumentElement(section, "input", "");
@@ -2242,7 +2360,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       signer.hidden = field.value !== "signature";
       input.hidden = !signer.hidden;
       input.readOnly = field.value === "mark";
-      input.value = input.readOnly ? "X" : patient.values[field.value] || "";
+      input.value = input.readOnly ? "X" : consentValue({key:field.value}, patient);
     };
     field.onchange();
     const navigation = appendDocumentElement(section, "div", "");
@@ -2265,7 +2383,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       list.replaceChildren();
       overlay.replaceChildren();
       for (const placement of placements) {
-        const row = appendDocumentElement(list, "div", fields[placement.key] + " · pagina " + placement.page + " · " + placement.value + " ");
+        const row = appendDocumentElement(list, "div", fields[placement.key] + " · pagina " + placement.page + " · " + placement.value + (placement.suggestion ? " · proposta " : " "));
         const remove = appendDocumentElement(row, "button", "Rimuovi");
         remove.onclick = () => {
           if (session.busy) return;
@@ -2326,7 +2444,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     next.onclick = () => { if (!session.busy) renderPage(pageNumber + 1); };
     canvas.onclick = event => {
       if (!viewport || session.busy || documentSession !== session) return;
-      if (!currentConsentPatient(patient)) {
+      if (!sameVisitChart(session.chart) || !currentConsentPatient(patient)) {
         documentResult.replaceChildren();
         documentStatus.textContent = "La cartella è cambiata. Rileggi il modulo.";
         return;
@@ -2362,9 +2480,44 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     return allowed.has(0x20) || (!flat && allowed.has(0x100));
   }
 
+  function consentMeasurementsPanel(session, patient) {
+    for (const [kind,label] of [["weight","Peso"],["creatinine","Creatininemia"]]) {
+      const reading = patient.observations[kind];
+      appendDocumentElement(documentResult, "p", reading.date
+        ? label + ": " + reading.value + " " + reading.unit + " · " + reading.date + " · " + reading.source
+        : label + ": non precompilato. " + reading.reason + ".");
+    }
+    const label = appendDocumentElement(documentResult, "label", "Giorni massimi per peso e creatininemia (tetto 120) ");
+    const input = appendDocumentElement(label, "input", "");
+    input.type = "number"; input.min = "0"; input.max = "120"; input.step = "1";
+    input.value = String(patient.maxAgeDays);
+    const apply = appendDocumentElement(documentResult, "button", "Applica limite e ricalcola");
+    apply.onclick = () => {
+      if (session.busy || documentSession !== session) return;
+      if (!input.reportValidity() || !input.value) return;
+      session.consentMaxDays = SegretarioConsentData.daysLimit(Number(input.value));
+      runDocumentMode(false);
+    };
+  }
+
+  function consentSuggestedPlacement(view, ctx, candidate, value, page) {
+    if (!value) return null;
+    const [left,bottom,right,top] = candidate.rect;
+    const screen = [...view.convertToViewportPoint(left,bottom), ...view.convertToViewportPoint(right,top)];
+    const x = Math.min(screen[0],screen[2]), y = Math.min(screen[1],screen[3]);
+    const width = Math.abs(screen[2]-screen[0]), height = Math.abs(screen[3]-screen[1]);
+    ctx.font = 11 * view.scale + "px Arial";
+    const textWidth = ctx.measureText(value).width;
+    if (textWidth + 6 * view.scale > width || height < 7 * view.scale) return null;
+    const placement = consentPlacement(view, x + 2 * view.scale, y, textWidth, value);
+    return placement ? {...placement, key:candidate.key, page, suggestion:true} : null;
+  }
+
   async function prepareConsent(session, file) {
     if (!file || !/\.pdf$/i.test(file.name)) throw new Error("Carica il modulo PDF.");
-    const patient = readConsentPatient();
+    const patient = readConsentPatient(SegretarioConsentData.daysLimit(session.consentMaxDays));
+    if (!patient || !sameVisitChart(session.chart)) throw new Error("Apri la cartella del paziente in Eumed e rileggi il modulo.");
+    session.consentFile = file;
     const form = await withLocalPdf(file, async pdf => {
       const { info } = await pdf.getMetadata();
       if (info.IsSignaturesPresent) throw new Error("Il modulo contiene firme digitali. Usa il modello originale da compilare.");
@@ -2375,82 +2528,125 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         field.type === "text" && field.editable && !field.hidden && !field.password &&
         !Array.isArray(field.value) && !/firm|signature/i.test(field.name)));
       const flat = data.size === 0;
+      const allowStamp = consentModificationAllowed(permissions, true);
       if (!consentModificationAllowed(permissions, flat)) throw new Error("Il PDF protegge il modulo dalla modifica.");
-      return { fields, questions: consentBinaryQuestions(data), flat, totalPages: pdf.numPages, allowStamp: consentModificationAllowed(permissions, true) };
+      const native = new Map(), placements = [], warnings = [];
+      const { OPS } = await getPdfJs();
+      const ctx = document.createElement("canvas").getContext("2d");
+      for (let number = 1; number <= Math.min(pdf.numPages,20); number++) {
+        if (documentSession !== session || session.consentFile !== file || !sameVisitChart(session.chart)) break;
+        try {
+          const page = await pdf.getPage(number);
+          const layout = await SegretarioConsentLayout.readPage(page, OPS);
+          for (const [id, field] of layout.native) native.set(id, field);
+          warnings.push(...layout.warnings.map(message => "Pagina " + number + ": " + message));
+          if (!allowStamp || !ctx) continue;
+          const view = page.getViewport({ scale: 1.4 });
+          for (const candidate of layout.flat) {
+            const value = consentValue(candidate, patient);
+            const placement = consentSuggestedPlacement(view, ctx, candidate, value, number);
+            if (placement) placements.push(placement);
+            else warnings.push("Pagina " + number + " · " + candidate.label + ": dato o spazio da verificare.");
+          }
+        } catch { warnings.push("Pagina " + number + ": posizione dei campi da verificare a mano."); }
+      }
+      if (pdf.numPages > 20) warnings.push("Dalla pagina 21 usa la compilazione manuale.");
+      return { fields, questions: consentBinaryQuestions(data), flat, totalPages: pdf.numPages, allowStamp, native, placements, warnings };
     });
-    if (documentSession !== session) return;
-    if (!patient || !currentConsentPatient(patient)) {
-      throw new Error("Apri la cartella del paziente in Eumed e rileggi il modulo.");
+    if (documentSession !== session || session.consentFile !== file || documentFile.files?.[0] !== file) return;
+    if (!sameVisitChart(session.chart) || !currentConsentPatient(patient)) throw new Error("La cartella è cambiata. Rileggi il modulo.");
+    const {fields, placements} = form;
+    if (!form.flat && !fields.length && !form.questions.length && !form.allowStamp) {
+      throw new Error("Il modulo contiene campi non compilabili da questa estensione.");
+    }
+    const identityKeys = ["fullName", "fullNameNameFirst", "fullNameSurnameFirst", "name", "surname", "taxId", "birth"];
+    const hasConflict = fields.some(widgets => widgets.some(field => {
+      const mapped = consentFieldDefinition(field, form);
+      const identities = [mapped, form.native.get(field.id), consentLabel(field.name.split(".").at(-1))]
+        .filter(meta => meta && identityKeys.includes(meta.key));
+      if (!field.value || !identities.length) return false;
+      const comparable = value => mapped?.key === "birth" ?
+        SegretarioConsentData.parseDay(value)?.label || "" : documentKey(value);
+      const expected = mapped && consentValue(mapped, patient);
+      return !expected || !comparable(field.value) || comparable(field.value) !== comparable(expected);
+    }));
+    if (hasConflict) throw new Error("Il PDF contiene dati anagrafici preesistenti non verificati. Usa un modulo vuoto o controlla il paziente.");
+    appendDocumentElement(documentResult, "p", "Cartella Eumed · " + patient.titleText);
+    consentMeasurementsPanel(session,patient);
+    for (const warning of [...new Set(form.warnings)]) {
+      const row = appendDocumentElement(documentResult, "p", warning);
+      row.className = "row warning";
     }
     if (form.flat) {
-      appendDocumentElement(documentResult, "p", "Cartella Eumed · " + patient.values.fullName);
-      appendDocumentElement(documentResult, "p", "Le caselle sono disegnate sulla pagina. Usa la crocetta per segnare le risposte in anteprima.");
-      await showConsentPageEditor(session, patient, file, form.totalPages, []);
+      appendDocumentElement(documentResult, "p", "Verifica le proposte sulla pagina. Le crocette richiedono un clic sul punto scelto; nessuna viene apposta automaticamente.");
+      await showConsentPageEditor(session, patient, file, form.totalPages, placements);
       return;
-    }
-    const { fields } = form;
-    if (!fields.length && !form.questions.length && !form.allowStamp) throw new Error("Il modulo contiene campi non compilabili da questa estensione.");
-    const identityKeys = ["fullName", "name", "surname", "taxId", "birth"];
-    const hasConflict = fields.some(([field]) => {
-      if (!identityKeys.includes(consentKey(field.name.split(".").at(-1)))) return false;
-      const suggested = consentFieldValue(field, patient);
-      return field.value && suggested && documentKey(field.value) !== documentKey(suggested);
-    });
-    if (hasConflict) throw new Error("Il PDF contiene dati anagrafici diversi dalla cartella. Usa un modulo vuoto o verifica il paziente.");
-    appendDocumentElement(documentResult, "p", "Cartella Eumed · " + patient.values.fullName);
-    if (patient.values.creatinine) {
-      appendDocumentElement(documentResult, "p", `Creatinina visibile: ${patient.values.creatinine} · ${patient.values.creatinineDate || "data da verificare"}`);
     }
     const answers = consentAnswerControls(documentResult, form.questions);
     const inputs = fields.map((widgets, index) => {
       const row = appendDocumentElement(documentResult, "div", "");
-      const name = widgets[0].name;
-      const label = appendDocumentElement(row, "label", name);
+      const mapping = widgets.map(widget => consentFieldDefinition(widget, form));
+      const first = mapping[0];
+      const semantic = first && mapping.every(definition => definition?.key === first.key && definition.unit === first.unit) ? first : null;
+      const label = appendDocumentElement(row, "label", (semantic?.label || widgets[0].name) + " ");
       const field = appendDocumentElement(row, "input", "");
       field.id = "consentField" + index;
       label.htmlFor = field.id;
       const limits = widgets.map(widget => widget.charLimit).filter(limit => limit > 0);
       if (limits.length) field.maxLength = Math.min(...limits);
       const existing = String(widgets[0].value ?? "");
-      const suggestion = consentFieldValue(widgets[0], patient);
+      const suggestion = consentValue(semantic, patient);
       field.value = existing || (field.maxLength < 0 || suggestion.length <= field.maxLength ? suggestion : "");
+      if (existing) field.readOnly = true;
+      if (!field.value) {
+        row.className = "row warning";
+        appendDocumentElement(row, "span", " Da verificare; nessun dato proposto automaticamente.");
+      }
       return { widgets, field, existing };
     });
-    const placements = [];
     if (form.allowStamp) {
-      const sign = appendDocumentElement(documentResult, "button", "Posiziona firma del medico richiedente");
-      sign.onclick = async () => {
-        sign.hidden = true;
-        await showConsentPageEditor(session, patient, file, form.totalPages, placements, sign);
+      const edit = appendDocumentElement(documentResult, "button", "Apri anteprima, aggiungi testo o firma");
+      edit.onclick = async () => {
+        if (!sameVisitChart(session.chart) || !currentConsentPatient(patient)) return;
+        edit.hidden = true;
+        await showConsentPageEditor(session, patient, file, form.totalPages, placements, edit, true);
       };
+      if (placements.length) await edit.onclick();
     }
     const save = appendDocumentElement(documentResult, "button", "Scarica il PDF verificato");
     save.type = "button";
     save.onclick = () => downloadConsent(session, patient, file, inputs, save, placements, answers);
-    documentStatus.textContent = "Verifica il paziente, i valori, le unità e la data prima di scaricare la copia.";
+    documentStatus.textContent = "Verifica il paziente, i valori, le unità e la data. Il PDF non include risposte di sicurezza non confermate.";
   }
 
   function currentConsentPatient(patient) {
-    const current = readConsentPatient();
+    const current = readConsentPatient(patient.maxAgeDays);
     return current?.title === patient.title && current.key === patient.key;
   }
 
   async function downloadConsent(session, patient, file, inputs, save, placements, answers = []) {
-    if (documentSession !== session || session.busy) return;
-    if (!currentConsentPatient(patient)) {
+    if (documentSession !== session || session.busy || session.consentFile !== file || documentFile.files?.[0] !== file) return;
+    if (!sameVisitChart(session.chart) || !currentConsentPatient(patient)) {
       documentResult.replaceChildren();
       documentStatus.textContent = "La cartella è cambiata. Rileggi il modulo.";
       return;
     }
     setDocumentBusy(session, true);
     save.disabled = true;
+    for (const {field} of inputs) field.disabled = true;
+    for (const {tentative, confirm} of answers) {
+      tentative.disabled = true;
+      if (confirm) confirm.disabled = true;
+    }
     try {
-      const updates = inputs.map(({ widgets, field, existing }) => ({ widgets, value: field.value.trim(), existing }))
+      const updates = inputs.filter(({ existing }) => !existing).map(({ widgets, field, existing }) => ({ widgets, value: field.value.trim(), existing }))
         .filter(({ value, existing }) => value !== existing);
-      const marks = answers.filter(({ select }) => select.value).map(({ question, select }) => question[select.value]);
+      const marks = SegretarioConsentData.confirmedMarks(answers);
       if (!updates.length && !marks.length && !placements.length) throw new Error("Compila un campo o posiziona la firma prima di scaricare.");
       const bytes = await withLocalPdf(file, async pdf => {
+        if (!sameVisitChart(session.chart) || !currentConsentPatient(patient) || session.consentFile !== file) throw new Error("Cartella o modulo cambiato.");
         if (placements.length) await writeConsentPlacements(pdf, placements);
+        if (!sameVisitChart(session.chart) || !currentConsentPatient(patient) || session.consentFile !== file) throw new Error("Cartella o modulo cambiato.");
         for (const { widgets, value } of updates) {
           for (const widget of widgets) pdf.annotationStorage.setValue(widget.id, { value });
         }
@@ -2472,8 +2668,8 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
           }
         }
       });
-      if (documentSession !== session) return;
-      if (!currentConsentPatient(patient)) {
+      if (documentSession !== session || session.consentFile !== file || documentFile.files?.[0] !== file) return;
+      if (!sameVisitChart(session.chart) || !currentConsentPatient(patient)) {
         documentResult.replaceChildren();
         throw new Error("La cartella è cambiata. Rileggi il modulo.");
       }
@@ -2483,13 +2679,24 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     } finally {
       if (documentSession === session) setDocumentBusy(session, false);
       save.disabled = false;
+      for (const {field} of inputs) field.disabled = false;
+      for (const {tentative, confirm} of answers) {
+        tentative.disabled = false;
+        if (confirm) confirm.disabled = !tentative.value;
+      }
     }
   }
 
   async function runDocumentMode(readFile, mode = "auto") {
     const session = documentSession;
     if (!session || session.busy) return;
-    if (!session.consent) session.chart = currentVisitChart();
+    if (!sameVisitChart(session.chart)) {
+      resetDocumentInput();
+      setDocumentBusy(session, false);
+      documentStatus.textContent = "Apri la cartella del paziente e ricarica il documento o reincolla il testo.";
+      return;
+    }
+    const startingChart = session.chart;
     const file = documentFile.files?.[0];
     documentFileStatus.textContent = file?.name || "";
     setDocumentBusy(session, true);
@@ -2504,7 +2711,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
           const text = /\.pdf$/i.test(file.name)
             ? await extractTextFromPdfFile(file, null, { mode, documentType: "specialistico" })
             : await extractTextFromImageFile(file, null, { mode: mode === "auto" ? "paddle" : mode, documentType: "specialistico" });
-          if (documentSession !== session) return;
+          if (documentSession !== session || session.chart !== startingChart || !sameVisitChart(startingChart)) return;
           visitText.value = text;
         }
         await analyzeVisit(session);
@@ -2524,7 +2731,12 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
   clinicalEl("documentBack").onclick = closeDocumentMode;
   documentRun.onclick = () => runDocumentMode(false);
   documentFileButton.onclick = () => { if (!documentSession?.busy) documentFile.click(); };
-  documentFile.onchange = () => { if (documentFile.files?.length) runDocumentMode(true); };
+  documentFile.onchange = () => {
+    if (!documentSession || documentSession.busy || !documentFile.files?.length) return;
+    if (documentSession.consentFile !== documentFile.files[0]) documentSession.consentMaxDays = undefined;
+    bindDocumentChart(documentSession);
+    runDocumentMode(true);
+  };
   documentOcrFast.onclick = () => runDocumentMode(true, "paddle");
   documentOcrSlow.onclick = () => runDocumentMode(true, "qwen");
   documentClear.onclick = () => {
@@ -2534,6 +2746,13 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     documentStatus.textContent = documentSession.consent ? "Carica il modulo PDF." : "Carica un documento o incolla il testo.";
   };
   visitText.oninput = () => {
+    if (!documentSession || documentSession.busy) return;
+    if (!documentSession.chart) bindDocumentChart(documentSession);
+    if (!sameVisitChart(documentSession.chart)) {
+      resetDocumentInput();
+      documentStatus.textContent = "La cartella è cambiata. Reincolla il testo nella cartella corretta.";
+      return;
+    }
     documentResult.replaceChildren();
     documentStatus.classList.remove("error");
     documentStatus.textContent = "Testo modificato. Analizza per aggiornare le bozze.";
@@ -2594,6 +2813,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
   }
 
   function selectWorkflowMode(mode) {
+    if (isBusy) return;
     activeWorkflowMode = mode;
     invalidate();
     renderWorkflowMode();
@@ -2667,6 +2887,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
   });
 
   textarea.addEventListener("input", () => {
+    bindWorkflowSource(currentVisitChart());
     // Se l'utente passa da un file a una lista incollata, la lista manuale
     // deve avere la precedenza sul vecchio allegato.
     if (activeWorkflowMode === WORKFLOW_MODE.PRESCRIPTION_LIST) {
@@ -2688,6 +2909,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
   function analyzeDirect() {
     if (isBusy) return;
 
+    if (!requireWorkflowSource()) return;
     invalidate();
 
     const parsed = parseDirectText(textarea.value);
@@ -2845,12 +3067,16 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       return;
     }
 
+    const chart = requireWorkflowSource();
+    if (!chart) return;
+    invalidate();
     setBusy(true);
     prescriptionListItems = [];
     prescriptionListUncertain = [];
     prescriptionCompletedCodes.clear();
     try {
       const payload = await extractPrescriptionListWithQwenText(text, renderPrescriptionQwenProgress);
+      assertWorkflowChart(chart);
       renderPrescriptionListAnalysis(payload, activeTextSource || "testo incollato");
     } catch (error) {
       prescriptionListItems = [];
@@ -2863,6 +3089,9 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
 
   async function analyzePrescriptionUploadedFile(file) {
     if (isBusy || !file) return;
+    bindWorkflowSource(currentVisitChart());
+    const chart = requireWorkflowSource();
+    if (!chart) return;
     currentUploadedFile = file;
     invalidate();
     setBusy(true);
@@ -2871,6 +3100,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
 
     try {
       const payload = await extractPrescriptionListFromFile(file, renderPrescriptionQwenProgress);
+      assertWorkflowChart(chart);
       const selectedText = (payload.items || []).map(x => x.raw_label).join("\n");
       textarea.value = selectedText;
       activeTextSource = "IA per immagini · lista selezionata";
@@ -2878,7 +3108,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       renderPrescriptionListAnalysis(payload, activeTextSource);
     } catch (error) {
       resultsBox.innerHTML = `<div class="row error">Analisi IA per immagini non completata.<span class="small">${escapeHtml(error?.message || String(error))}</span></div>`;
-      fileStatus.textContent = file.name || "";
+      fileStatus.textContent = workflowChartIsCurrent(chart) ? file.name || "" : "";
     } finally {
       setBusy(false);
       fileInput.value = "";
@@ -2887,13 +3117,8 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
 
   async function compilePrescriptionList() {
     if (isBusy || !prescriptionListItems.length) return;
-    const chart = prescriptionVisitChart;
-    if (chart && !sameVisitChart(chart)) {
-      invalidate();
-      textarea.value = "";
-      resultsBox.textContent = "La cartella è cambiata. Riapri la lettera nella cartella corretta.";
-      return;
-    }
+    const chart = requireWorkflowSource();
+    if (!chart) return;
 
     if (!prescriptionPageIsReady()) {
       resultsBox.innerHTML = `
@@ -2905,6 +3130,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       return;
     }
 
+    const writeTarget = beginWorkflowWrite(chart);
     setBusy(true);
     const started = performance.now();
     try {
@@ -2921,7 +3147,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
             </div>
           `;
         },
-        () => !chart || sameVisitChart(chart)
+        () => workflowChartIsCurrent(chart)
       );
 
       const elapsed = ((performance.now() - started) / 1000).toFixed(1);
@@ -2959,6 +3185,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     } catch (error) {
       resultsBox.innerHTML = `<div class="row error">Errore durante la prescrizione della lista.<span class="small">${escapeHtml(error?.message || String(error))}</span><span class="small">Nessun pulsante Ricette è stato premuto.</span></div>`;
     } finally {
+      endWorkflowWrite(writeTarget);
       setBusy(false);
     }
   }
@@ -2988,6 +3215,8 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       return;
     }
 
+    const chart = requireWorkflowSource();
+    if (!chart) return;
     setBusy(true);
 
     try {
@@ -3002,6 +3231,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
           </div>`;
       });
 
+      assertWorkflowChart(chart);
       const targetExams =
         getEmptyEumedExams();
 
@@ -3056,6 +3286,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
           }
         );
 
+      assertWorkflowChart(chart);
       const extraction = analysis.merged;
 
       validated = extraction.results || [];
@@ -3359,9 +3590,12 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
 
     if (isBusy || !hasCompilableItems()) return;
 
+    const chart = requireWorkflowSource();
+    if (!chart) return;
     const numericSnapshot = validated.map(x => ({ ...x }));
     const longSnapshot = validatedLongReports.map(x => ({ ...x }));
 
+    const writeTarget = beginWorkflowWrite(chart);
     setBusy(true);
 
     try {
@@ -3417,6 +3651,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         );
       }
 
+      assertWorkflowChart(chart);
       if (!longResult.success) {
         resultsBox.innerHTML = `
           <div class="row error">
@@ -3635,6 +3870,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       `;
 
     } finally {
+      endWorkflowWrite(writeTarget);
       setBusy(false);
     }
   }
@@ -3707,6 +3943,8 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       return;
     }
 
+    const chart = requireWorkflowSource();
+    if (!chart) return;
     setBusy(true);
 
     try {
@@ -3724,6 +3962,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         }
       });
 
+      assertWorkflowChart(chart);
       unprescribedNumeric = extraction.numeric;
       unprescribedComplex = extraction.complex;
       unprescribedUncertain = extraction.uncertain;
@@ -3758,6 +3997,8 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
   async function compileUnprescribedValidated() {
     if (isBusy || !hasCompilableItems()) return;
 
+    const chart = requireWorkflowSource();
+    if (!chart) return;
     const numeric = unprescribedNumeric.map(x => ({ ...x }));
     const complex = unprescribedComplex.map(x => ({ ...x }));
     const items = [...numeric, ...complex];
@@ -3771,6 +4012,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       return;
     }
 
+    const writeTarget = beginWorkflowWrite(chart);
     setBusy(true);
     const started = Date.now();
 
@@ -3784,6 +4026,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
           </div>`;
       });
 
+      assertWorkflowChart(chart);
       const elapsed = Date.now() - started;
 
       // Gli elementi già confermati non restano più "pronti": un secondo click
@@ -3818,6 +4061,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
           <span class="small">Nessun Salva generale è stato premuto.</span>
         </div>`;
     } finally {
+      endWorkflowWrite(writeTarget);
       setBusy(false);
     }
   }
@@ -5343,7 +5587,10 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       return;
     }
 
+    const chart = requireWorkflowSource();
+    if (!chart) return;
     invalidate();
+    const writeTarget = beginWorkflowWrite(chart);
     setBusy(true);
     examRowSelectionCache.clear();
 
@@ -5352,6 +5599,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
 
     try {
       await ensureLabCatalog();
+      assertWorkflowChart(chart);
 
       resultsBox.innerHTML =
         '<div class="summary">INSERIMENTO AUTOMATICO · indicizzazione completa di Eumed…</div>';
@@ -5365,6 +5613,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
             </div>`;
         });
 
+      assertWorkflowChart(chart);
       const targetExams =
         getEmptyEumedExams();
 
@@ -5373,6 +5622,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         // prescription rows. This path never invokes a writer.
         resultsBox.innerHTML='<div class="summary">Nessuna riga vuota in Eumed. Analisi del referto per preparare il blocco da copiare...</div>';
         const analysis=await extractUnprescribedFromReport(text);
+        assertWorkflowChart(chart);
         const transferText=buildPrescribedTransferText({reportDate:analysis.reportDate,
           recognizedNotInGrid:analysis.numeric.map(item=>({...item,value:item.originalValue || item.value,unit:item.originalUnit || item.unit}))},text);
         resultsBox.innerHTML =
@@ -5444,6 +5694,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
           }
         );
 
+      assertWorkflowChart(chart);
       const strongWriteSet =
         buildStrongParserWriteSet(
           plan
@@ -5544,14 +5795,16 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         })();
 
       // Le due attività procedono realmente insieme.
-      const [
-        analysis,
-        strongWriter
-      ] =
-        await Promise.all([
-          qwenPromise,
-          strongWriterPromise
-        ]);
+      try {
+        await Promise.all([qwenPromise, strongWriterPromise]);
+      } catch (error) {
+        writeTarget.cancelled = true;
+        await Promise.allSettled([qwenPromise, strongWriterPromise]);
+        throw error;
+      }
+      assertWorkflowChart(chart);
+      const analysis = await qwenPromise;
+      const strongWriter = await strongWriterPromise;
 
       const parserExtraction =
         analysis.parserExtraction;
@@ -5647,6 +5900,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         Date.now() -
         qwenWriterStartedAt;
 
+      assertWorkflowChart(chart);
       validated = merged.results;
       validatedLongReports =
         merged.longReports;
@@ -5861,6 +6115,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
           </span>
         </div>`;
     } finally {
+      endWorkflowWrite(writeTarget);
       setBusy(false);
     }
   }
@@ -5884,6 +6139,8 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       throw new Error("In modalità lista i file vengono analizzati direttamente da IA per immagini, senza OCR leggero.");
     }
     if(!currentUploadedFile) throw new Error("Carica prima un PDF/JPEG/PNG.");
+    const chart = requireWorkflowSource();
+    if (!chart) throw new Error("Ricarica il documento dalla cartella corretta.");
     const file=currentUploadedFile;
     const lower=String(file.name||"").toLowerCase();
     const isPdf=file.type==="application/pdf"||lower.endsWith(".pdf");
@@ -5893,6 +6150,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     const text=isPdf
       ? await extractTextFromPdfFile(file,info=>renderOcrProgress(info,effectiveMode),{mode:effectiveMode})
       : await extractTextFromImageFile(file,info=>renderOcrProgress(info,effectiveMode),{mode:effectiveMode==="auto"?"paddle":effectiveMode});
+    assertWorkflowChart(chart);
     if(text.trim().length<20) throw new Error("Il file non ha prodotto testo sufficiente.");
     textarea.value=text;
     activeTextSource=effectiveMode==="qwen"?"lettura con IA":effectiveMode==="paddle"?"lettura rapida":isPdf?"lettura PDF e immagini":"lettura rapida";
@@ -5910,6 +6168,8 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       return;
     }
     if(isBusy||!file)return;
+    bindWorkflowSource(currentVisitChart());
+    if (!requireWorkflowSource()) return;
     currentUploadedFile=file;
     invalidate(); setBusy(true);
     fileStatus.textContent=`File: ${file.name}`;
@@ -6023,6 +6283,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
   clearButton.addEventListener("click", () => {
     if (isBusy) return;
     textarea.value = "";
+    bindWorkflowSource(null);
     currentUploadedFile = null;
     activeTextSource = "manuale";
     fileStatus.textContent = "";
@@ -6156,7 +6417,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
 
   // API di debug locale (nessun dato inviato fuori dal browser/Ollama).
   window.SegretarioMMG = {
-    version: "0.15.31",
+    version: chrome.runtime.getManifest().version,
     getAvailableExams,
     resolveExamName,
     getExamConcept,
@@ -6202,6 +6463,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     destroy() {
       closeClinicalReview();
       destroyPaddleSandbox();
+      bindWorkflowSource(null);
       host.remove();
       delete window.SegretarioMMG;
     }

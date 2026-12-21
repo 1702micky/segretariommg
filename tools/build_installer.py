@@ -1,6 +1,9 @@
 """Build a self-contained setup using Windows' .NET Framework compiler. Does not install."""
 from pathlib import Path
 import base64,hashlib,json,zipfile,subprocess,sys
+if len(sys.argv)>2 or (len(sys.argv)==2 and sys.argv[1]!='--update-only'):
+ raise SystemExit('Usage: build_installer.py [--update-only]')
+update_only=sys.argv[1:]==['--update-only']
 root=Path(__file__).resolve().parents[1]
 output=root/'outputs';output.mkdir(exist_ok=True)
 manifest=json.loads((root/'manifest.json').read_text())
@@ -20,6 +23,16 @@ update=output/'segretario-mmg-update.zip'
 with zipfile.ZipFile(update,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
  z.writestr('inventory.json',json.dumps(inventory,indent=2))
  for n in names:z.write(root/n,'extension/'+n)
+# Independent archive re-read, hash and privacy inventory checks.
+with zipfile.ZipFile(update) as z:
+ assert set(z.namelist())=={'inventory.json'}|{'extension/'+n for n in names}
+ for f in inventory['files']:assert hashlib.sha256(z.read('extension/'+f['path'])).hexdigest()==f['sha256']
+ assert not any(n.lower().endswith(('.pdf','.xlsx','.log')) or '/sn' in n for n in z.namelist())
+if update_only:
+ checksum=hashlib.sha256(update.read_bytes()).hexdigest()
+ (output/(update.name+'.sha256')).write_text(checksum+'  '+update.name+'\n')
+ print(json.dumps({'version':version,'extension_files':len(names),'update_bytes':update.stat().st_size}))
+ sys.exit(0)
 (root/'work').mkdir(exist_ok=True)
 package=root/'work/installer-package.zip'
 with zipfile.ZipFile(package,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
@@ -31,11 +44,6 @@ with zipfile.ZipFile(package,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
 csc=Path('C:/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe')
 exe=output/f'SegretarioMMG-Setup-{version}.exe'
 subprocess.run([str(csc),'/nologo','/target:winexe','/platform:x64',f'/out:{exe}',f'/win32manifest:{root / "installer/launcher.manifest"}',f'/resource:{package},package.zip','/reference:System.IO.Compression.FileSystem.dll','/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll','/reference:System.Web.Extensions.dll',str(root/'installer/Launcher.cs')],check=True)
-# Independent archive re-read, hash and privacy inventory checks.
-with zipfile.ZipFile(update) as z:
- assert set(z.namelist())=={'inventory.json'}|{'extension/'+n for n in names}
- for f in inventory['files']:assert hashlib.sha256(z.read('extension/'+f['path'])).hexdigest()==f['sha256']
- assert not any(n.lower().endswith(('.pdf','.xlsx','.log')) or '/sn' in n for n in z.namelist())
 with zipfile.ZipFile(package) as z:
  assert 'Setup.ps1' in z.namelist() and 'Setup.Helpers.ps1' in z.namelist() and 'runtime/Startup.ps1' in z.namelist()
  assert 'runtime/Uninstall.ps1' in z.namelist() and 'runtime/Uninstall.Helpers.ps1' in z.namelist()

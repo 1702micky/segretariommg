@@ -8,16 +8,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/1702micky/segretariommg/releases/download/v0.16.83/SegretarioMMG-Setup-0.16.83.exe"><strong>↓ Scarica per Windows</strong></a>
-  &nbsp; · &nbsp;
-  <a href="#inizia-in-quattro-passaggi">Come si installa</a>
+  <a href="#gli-aggiornamenti">Aggiorna Segretario MMG</a>
   &nbsp; · &nbsp;
   <a href="#domande-frequenti">Domande frequenti</a>
 </p>
 
 <p align="center">Windows 64 bit · Google Chrome · IA sul tuo computer</p>
 
-> **Versione pilota 0.16.83.** Prima dell’uso abituale, prova il programma e controlla i risultati in Eumed. Il programma di installazione non è ancora firmato digitalmente.
+> **Versione pilota 0.16.84.** Prima dell’uso abituale, prova il programma e controlla i risultati in Eumed. **Solo aggiornamento** per le installazioni esistenti: nessun nuovo Setup.exe pubblicato.
 
 ## Cosa puoi fare
 
@@ -34,7 +32,7 @@ Puoi incollare il testo o caricare un **PDF, un JPEG o un PNG**. Gli esami vengo
 ### Documenti specialistici e consensi
 
 - **Documento specialistico** analizza PDF, foto, lettere e testo del diario con un solo comando. Mostra nello stesso risultato la nota per il diario, le indicazioni, i problemi con le proposte ICD-9 e gli esami richiesti, collegati alla fonte. Per trasferire gli esami con corrispondenza nel catalogo apri prima *Accertamenti* nella cartella corretta. Verifica condizioni e scadenze e seleziona le voci da portare in anteprima in *Prescrivi esami da lista*. Gli esami senza corrispondenza restano visibili per la verifica. Per rileggere una scansione usa **Lettura rapida** o **Lettura con IA**.
-- **Consensi RM e mezzo di contrasto** propone i dati riconosciuti nella cartella visibile. Per i moduli compilabili propone i valori nei campi di testo. Per moduli vuoti piatti o scansionati in PDF, seleziona un dato, rivedi il valore e fai clic sulla pagina per posizionarlo. Puoi ripetere un dato, inserire testo libero e segnare manualmente le caselle con una X. Per firmare, carica una JPG o PNG e posizionala nello spazio del medico richiedente o curante. La firma misura circa 5 cm in stampa al 100%. Lo spazio del medico responsabile dell’esecuzione è riservato al radiologo. Controlla l’anteprima e scarica una copia.
+- **Consensi RM e mezzo di contrasto** riconosce campi AcroForm e spazi univoci nei moduli digitali, proponendo i dati separati della cartella in anteprima. Peso e creatininemia richiedono valore, unità e data di misura/prelievo, da non più di 120 giorni (il servizio può richiedere meno). «No · da confermare» non scrive la risposta finché il medico non conferma quella singola voce. Campi ambigui e scansioni restano manuali. [Guida ai consensi RM](docs/CONSENSI-RM.md).
 
 ## Uno sguardo al programma
 
@@ -54,91 +52,13 @@ Sono riconosciuti anche i referti con **ES. EMOCROMOCITOMETRICO** in italiano e 
 
 **Controlla sempre l’anteprima, le voci segnalate e il risultato finale.** Durante l’inserimento tieni Eumed in primo piano e non lavorare contemporaneamente sugli stessi campi.
 
-## Inizia in quattro passaggi
+## Prima installazione
 
-### 1 · Scarica e avvia il setup
-
-[**Scarica Segretario MMG per Windows**](https://github.com/1702micky/segretariommg/releases/download/v0.16.83/SegretarioMMG-Setup-0.16.83.exe)
-
-Salva i lavori aperti in Chrome e chiudi gli eventuali lavori IA in corso. Il primo avviso del setup spiega che **premendo OK Chrome verrà chiuso automaticamente**, anche in background, per il tuo account: i dati non salvati potrebbero andare persi. Annullando, Chrome resta aperto. Non riaprirlo fino al messaggio finale. I download possono richiedere anche un'ora o più. Avvia il file e autorizza la richiesta di Windows. Usa lo stesso account amministratore con cui lavori in Chrome.
-
-La finestra di installazione mostra **fase in corso, tempo trascorso, MB e barra di avanzamento**. Durante le attese mostra un indicatore animato. La percentuale si riferisce al singolo download, non al tempo totale rimasto. Ollama viene avviato in background, senza aprire la chat durante il primo avvio gestito dal setup.
-
-Il programma viene installato in **`C:\AI\segretario-mmg-extension`**: mantieni questa cartella nello stesso posto.
-
-Durante il download di Ollama e degli aggiornamenti vedi i **MB scaricati** e, se il server comunica il totale, una **barra di avanzamento con percentuale**. Se il totale non e disponibile, vengono mostrati i MB ricevuti. Il modello IA mantiene la barra di download di Ollama.
-
-### 2 · Scegli il modello IA
-
-Il setup mostra la RAM disponibile e propone un modello. Puoi cambiare la scelta:
-
-| Computer | Modello proposto |
-|---|---|
-| Meno di circa 12 GB di RAM | **Qwen3-VL 2B**, più leggero |
-| Da circa 12 GB di RAM | **Qwen3.5 4B**, il modello di riferimento del progetto |
-
-La RAM è un’indicazione, non una garanzia di velocità. Servono Internet per i download e almeno **12 GB liberi su C:**. Il setup prepara Ollama, PDF e OCR e verifica i componenti; non devi installare Node o Python.
-
-Per le richieste a Ollama, Segretario MMG usa due thread in meno rispetto ai processori logici rilevati da Chrome, con un minimo di uno. Su un PC con 10 processori logici richiede 8 thread. Se Chrome non comunica il numero, Ollama sceglie automaticamente quanti usarne.
-
-Se hai già un modello, scegli **Non scaricare un modello IA: ne ho già uno installato**. Il setup salta il download e la prova del modello; potrai selezionarlo nella schermata iniziale dell'estensione. Gli altri componenti vengono comunque configurati e verificati.
-
-### 3 · Aggiungi l’estensione a Chrome
-
-Al termine del setup segui queste istruzioni, necessarie **solo la prima volta**:
-
-1. Digita **`chrome://extensions`** nella barra degli indirizzi di Chrome.
-2. Attiva **Modalità sviluppatore**.
-3. Premi **Carica estensione non pacchettizzata**.
-4. Seleziona **`C:\AI\segretario-mmg-extension`**.
-
-Se avevi una vecchia copia di Segretario MMG, disattivala prima di aggiungere questa: non lasciare due copie attive.
-
-Se l'estensione sparisce dopo un aggiornamento e Chrome conserva due ID storici per `C:\AI\segretario-mmg-extension`, esegui `Repair.ChromeRegistration.ps1 -Apply` del pacchetto manuale con Chrome chiuso e dopo l'aggiornamento della release. Senza `-Apply` il comando fa solo una verifica. La riparazione prepara `C:\AI\segretario-mmg-extension\Chrome-Extension` senza cambiare le preferenze protette di Chrome. Carica **questa** cartella in Chrome una sola volta; nelle release successive l'updater ne aggiorna i file insieme alla cartella originale. Non usare questa procedura sulle installazioni senza il conflitto.
-
-**Aprire la pagina delle estensioni:** il setup apre questa pagina automaticamente al termine dell'installazione. In alternativa copia questo indirizzo con il pulsante di copia del riquadro e incollalo nella barra degli indirizzi:
-
-```text
-chrome://extensions
-```
-
-Chrome non permette di aprire gli indirizzi `chrome://` da un collegamento in una pagina web. Puoi anche usare il menu **⋮ → Estensioni → Gestisci estensioni**.
-
-### 4 · Apri Eumed
-
-Apri la sezione corretta, premi il pulsante **MMG** e scegli l’attività:
-
-| Attività | Dove andare in Eumed |
-|---|---|
-| Referto già prescritto | **Registrazione esiti → Inserimento da prescrizioni** |
-| Referto non prescritto | **Registrazione esiti → Inserimento senza prescrizioni** |
-| Prescrivi esami da lista | **Accertamenti**, non Dashboard |
-
-Nella schermata iniziale trovi anche il modello IA: puoi selezionare un altro modello già installato o premere **Aggiorna elenco**.
-
-Se usi **Referto già prescritto** ma alcuni esami riconosciuti con certezza non hanno una riga disponibile in Eumed, compare **Da inserire senza prescrizioni** con **Copia blocco**. Copialo, apri **Registrazione esiti → Inserimento senza prescrizioni**, scegli **Referto non prescritto** e incollalo nel campo del referto. Analizza e controlla l'anteprima prima di inserire. Il blocco conserva data, valori, unità, intervalli disponibili e referti complessi, viene rivalidato senza IA e non è incluso nel report diagnostico. Contiene risultati del referto: usalo solo nel paziente corretto e non allegarlo a segnalazioni pubbliche.
-
-Per la prima prova usa una breve lista di esami e controlla l’anteprima prima di inserire i dati.
-
-### Dove trovo il pulsante MMG? Posso spostarlo?
-
-![Pulsante MMG: premi per aprire, trascina per spostare](docs/images/pulsante-mmg.svg)
-
-Nella pagina di Eumed compare il pulsante scuro **MMG**, inizialmente in alto a destra. **Un clic apre il pannello** di Segretario MMG.
-
-Per spostarlo, **tieni premuto il tasto sinistro sul pulsante, trascinalo nella posizione che preferisci e rilascia**. Puoi così evitare che copra un campo o un comando di Eumed. La posizione viene ricordata nel profilo Chrome.
-
-Quando il pannello è aperto, puoi spostarlo trascinando la sua **barra superiore “SEGRETARIO MMG”**. L’immagine è illustrativa e riproduce l’aspetto del pulsante, senza dati reali.
-
-La diagnostica della prescrizione da lista registra anche i passaggi della selezione: tentativo, proposte visibili, verifica del campo, uso del Tab, conferma locale e verifica della nuova riga. Le righe sono identificate da un numero progressivo; nomi degli esami, codici e contenuto dei campi non vengono inclusi. Il file contiene una legenda per interpretare questi stati.
-
-Nella prescrizione da lista, una riga già presente blocca il reinserimento come duplicato solo quando **Data presc. è quella di oggi**. Le prescrizioni vecchie non impediscono un nuovo inserimento; la data dell'esito non viene usata per questo controllo. Se la colonna o la data non sono leggibili, il programma chiede una verifica esplicita. La selezione riconosce anche le proposte che mostrano solo il nome dopo una ricerca per codice, ma esclude quelle con un codice diverso.
-
-I codici citati nelle note **Incluso / Non associabile** non vengono confusi con il codice della proposta. Sono riconosciute anche diciture abbreviate come **Emogruppo** e **HBcAb**. Le richieste accorpate nel reflex HBV restano visibili nell'anteprima, con una nota sulle condizioni di inclusione dell'IgM previste dal catalogo.
+La versione 0.16.84 non include un installer per PC nuovi. Il pacchetto di aggiornamento richiede un’installazione già configurata.
 
 ## Gli aggiornamenti
 
-Nella schermata iniziale, vicino alla scelta del modello IA, trovi la **versione installata**, lo stato rispetto all'ultima release GitHub e la data dell'ultima verifica. **Verifica aggiornamenti** esegue subito un nuovo controllo. **Apri Aggiorna-Segretario** apre l’updater già installato. Salva i lavori, chiudi completamente Chrome e premi Invio nella finestra dell’updater. **Scarica il setup completo** resta disponibile per l’installazione completa e per configurare il collegamento su un PC che ne è sprovvisto.
+Nella schermata iniziale, vicino alla scelta del modello IA, trovi la **versione installata**, lo stato rispetto all'ultima release GitHub e la data dell'ultima verifica. **Verifica aggiornamenti** esegue subito un nuovo controllo. **Apri Aggiorna-Segretario** apre l’updater già installato. Salva i lavori, chiudi completamente Chrome e premi Invio nella finestra dell’updater. Questa release non propone il download di un setup.
 
 Se lasci attiva l’opzione del setup, il programma cerca nuove versioni all’accesso Windows e ogni ora. Gli aggiornamenti dell’estensione vengono applicati **soltanto quando Chrome è completamente chiuso**; altrimenti vengono rimandati.
 
@@ -146,7 +66,7 @@ Alla riapertura Chrome carica la versione aggiornata. Se il collegamento dal pan
 
 La nuova finestra di aggiornamento mostra **versione attuale → nuova versione**, download in **MB**, barra percentuale, MB residui, velocità e tempo stimato. Seguono controllo dei file, backup e installazione. Alla fine resta aperta fino a INVIO, anche se non ci sono aggiornamenti o si verifica un errore.
 
-**Hai già una versione precedente?** Per aggiornare anche il programma di aggiornamento e il collegamento desktop, esegui il nuovo setup una volta. Puoi scegliere di non scaricare un modello IA. Per usare soltanto la nuova console manuale, scarica il [pacchetto Aggiorna](https://github.com/1702micky/segretariommg/releases/download/v0.16.83/SegretarioMMG-Aggiorna-0.16.83.zip), estrailo in una cartella e avvia **Aggiorna-Segretario.bat** dopo aver chiuso Chrome. Il pacchetto manuale non sostituisce il vecchio controllo automatico.
+[Pacchetto ufficiale dell’aggiornamento 0.16.84](https://github.com/1702micky/segretariommg/releases/download/v0.16.84/segretario-mmg-update.zip). Usa preferibilmente l’updater già installato: verifica il digest e l’identità dell’estensione, esegue il backup e aggiorna le copie registrate.
 
 L’aggiornamento automatico riguarda l’estensione. Modelli IA, Ollama e programma di installazione hanno una gestione separata.
 
@@ -160,7 +80,7 @@ La disinstallazione rimuove i file installati, l'avvio automatico, il controllo 
 
 **Ollama e i modelli IA restano installati**, così puoi usarli con altri programmi. I dati in Eumed non vengono modificati. Log, backup e file aggiunti manualmente sono conservati; il messaggio finale indica dove trovarli.
 
-La voce di disinstallazione viene aggiunta dal **nuovo setup**: se hai già installato una versione precedente, esegui il setup aggiornato. Il solo aggiornamento automatico dell'estensione non aggiunge questa funzione.
+L’aggiornamento dell’estensione non aggiunge la voce di disinstallazione a installazioni precedenti che non la prevedevano.
 
 ## Domande frequenti
 
@@ -214,4 +134,4 @@ Apri una [segnalazione su GitHub](https://github.com/1702micky/segretariommg/iss
 
 ---
 
-[Tutte le versioni](https://github.com/1702micky/segretariommg/releases) · [Guida completa al setup](installer/LEGGIMI-INSTALLER.md) · [Informazioni per sviluppatori](docs/SVILUPPO.md)
+[Tutte le versioni](https://github.com/1702micky/segretariommg/releases) · [Informazioni per sviluppatori](docs/SVILUPPO.md)

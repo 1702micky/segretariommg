@@ -11,19 +11,22 @@ RELEASE_INPUTS = [
     "paddle_sandbox.html", "paddle_sandbox.js", "README.txt",
     "VERIFICA_PADDLEOCR_BROWSER.ps1", "PaddleOCR_Browser", "vendor", "installer",
     "INSTALLA_PADDLEOCR_BROWSER.ps1", "tools/build_installer.py",
-    ".github/workflows/release.yml",
+    ".github/workflows/release.yml", "tools/check_release.py", "tools/scan_update_candidate.ps1",
 ]
 
 def main():
     version = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))["version"]
     tag = f"v{version}"
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    # New distributions require an explicit channel decision. Do not silently restore Setup.
+    if version != "0.16.84":
+        raise SystemExit(f"Nessun canale di distribuzione approvato per {tag}.")
     base = f"https://github.com/1702micky/segretariommg/releases/download/{tag}/"
-    expected = {base + f"SegretarioMMG-Setup-{version}.exe",
-                base + f"SegretarioMMG-Aggiorna-{version}.zip"}
-    links = set(re.findall(r'https://github\.com/1702micky/segretariommg/releases/download/[^\s")]+', readme))
-    if links != expected or f"**Versione pilota {version}.**" not in readme:
-        raise SystemExit(f"Allineare i link di download e la versione del README a {tag}.")
+    expected = {base + "segretario-mmg-update.zip"}
+    links = set(re.findall(r'https://github\.com/1702micky/segretariommg/releases/download/[^\s")<>]+', readme))
+    if (links != expected or f"**Versione pilota {version}.**" not in readme
+            or "**Solo aggiornamento**" not in readme):
+        raise SystemExit(f"Allineare link e canale di aggiornamento a {tag}. Nessun setup pubblico.")
     tags = subprocess.check_output(["git", "tag", "--list", tag], cwd=ROOT, text=True)
     if tags.strip():
         changed = subprocess.check_output(

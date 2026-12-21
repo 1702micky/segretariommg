@@ -927,7 +927,7 @@ Output JSON compatto:
     if (!current) return { success: false, exactOptionFound: true };
     dispatchLegacyKey(current, "keydown", "Tab", "Tab", 9);
     dispatchLegacyKey(current, "keyup", "Tab", "Tab", 9);
-    try { form.exemption?.focus({ preventScroll: true }); } catch {}
+    try { eumedAction(form.exemption, "focus", { preventScroll: true }); } catch {}
     selected = await waitPrescriptionCatalogSelection(item, popup, 1800);
     trace(4, selected);
     if (selected.success) return { success: true, exactOptionFound: true };
@@ -945,12 +945,12 @@ Output JSON compatto:
 
   async function prescriptionTabTo(from, to, waitMs = 180) {
     if (!from || !to) return false;
-    try { from.focus({ preventScroll: true }); } catch { try { from.focus(); } catch {} }
+    try { eumedAction(from, "focus", { preventScroll: true }); } catch { try { eumedAction(from, "focus"); } catch {} }
     dispatchLegacyKey(from, "keydown", "Tab", "Tab", 9);
     dispatchLegacyKey(from, "keyup", "Tab", "Tab", 9);
-    try { from.blur(); } catch {}
+    try { eumedAction(from, "blur"); } catch {}
     await sleep(35);
-    try { to.focus({ preventScroll: true }); } catch { try { to.focus(); } catch {} }
+    try { eumedAction(to, "focus", { preventScroll: true }); } catch { try { eumedAction(to, "focus"); } catch {} }
     await sleep(waitMs);
     return document.activeElement === to || document.activeElement !== from;
   }
@@ -991,11 +991,11 @@ Output JSON compatto:
     // Nessuna priorita': non selezioniamo alcuna voce.
     if (String(form.priority?.value || "").trim()) {
       try {
-        form.priority.focus();
+        eumedAction(form.priority, "focus");
         form.priority.select?.();
-        document.execCommand("delete", false);
-        form.priority.dispatchEvent(new Event("input", { bubbles: true }));
-        form.priority.dispatchEvent(new Event("change", { bubbles: true }));
+        eumedAction(document, "execCommand", "delete", false);
+        eumedAction(form.priority, "dispatchEvent", new Event("input", { bubbles: true }));
+        eumedAction(form.priority, "dispatchEvent", new Event("change", { bubbles: true }));
       } catch {}
     }
 

@@ -1,3 +1,11 @@
+Segretario MMG 0.16.84
+
+- Le compilazioni si fermano se cambia la cartella di origine; controllare eventuali righe gia inserite prima di riprovare.
+- I consensi RM propongono i dati anagrafici nei campi riconosciuti, anche nei PDF digitali privi di campi nativi.
+- Peso misurato e creatininemia richiedono unita e data di misura/prelievo (massimo 120 giorni, riducibile).
+- Nessuna risposta di sicurezza viene scritta senza conferma della singola voce. I PDF originali non cambiano.
+- Restano disponibili la lettura locale dei referti EEC e i relativi abbinamenti verificati introdotti nella 0.16.83.
+
 Segretario MMG 0.16.47
 
 - Aggiornamento manuale in console: versione installata e nuova, sei fasi, barra download in MB, MB residui, velocita e tempo stimato.
