@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/1702micky/segretariommg/releases/download/v0.16.83/SegretarioMMG-Setup-0.16.83.exe"><strong>↓ Scarica per Windows</strong></a>
+  <a href="https://github.com/1702micky/segretariommg/releases/download/v0.16.84/SegretarioMMG-Setup-0.16.84.exe"><strong>↓ Scarica per Windows</strong></a>
   &nbsp; · &nbsp;
   <a href="#inizia-in-quattro-passaggi">Come si installa</a>
   &nbsp; · &nbsp;
@@ -17,7 +17,7 @@
 
 <p align="center">Windows 64 bit · Google Chrome · IA sul tuo computer</p>
 
-> **Versione pilota 0.16.83.** Prima dell’uso abituale, prova il programma e controlla i risultati in Eumed. Il programma di installazione non è ancora firmato digitalmente.
+> **Versione pilota 0.16.84.** Prima dell’uso abituale, prova il programma e controlla i risultati in Eumed. Il programma di installazione non è ancora firmato digitalmente.
 
 ## Cosa puoi fare
 
@@ -34,7 +34,7 @@ Puoi incollare il testo o caricare un **PDF, un JPEG o un PNG**. Gli esami vengo
 ### Documenti specialistici e consensi
 
 - **Documento specialistico** analizza PDF, foto, lettere e testo del diario con un solo comando. Mostra nello stesso risultato la nota per il diario, le indicazioni, i problemi con le proposte ICD-9 e gli esami richiesti, collegati alla fonte. Per trasferire gli esami con corrispondenza nel catalogo apri prima *Accertamenti* nella cartella corretta. Verifica condizioni e scadenze e seleziona le voci da portare in anteprima in *Prescrivi esami da lista*. Gli esami senza corrispondenza restano visibili per la verifica. Per rileggere una scansione usa **Lettura rapida** o **Lettura con IA**.
-- **Consensi RM e mezzo di contrasto** propone i dati riconosciuti nella cartella visibile. Per i moduli compilabili propone i valori nei campi di testo. Per moduli vuoti piatti o scansionati in PDF, seleziona un dato, rivedi il valore e fai clic sulla pagina per posizionarlo. Puoi ripetere un dato, inserire testo libero e segnare manualmente le caselle con una X. Per firmare, carica una JPG o PNG e posizionala nello spazio del medico richiedente o curante. La firma misura circa 5 cm in stampa al 100%. Lo spazio del medico responsabile dell’esecuzione è riservato al radiologo. Controlla l’anteprima e scarica una copia.
+- **Consensi RM e mezzo di contrasto** riconosce campi AcroForm e spazi univoci nei moduli digitali, proponendo i dati separati della cartella in anteprima. Peso e creatininemia richiedono valore, unità e data di misura/prelievo, da non più di 120 giorni (il servizio può richiedere meno). «No · da confermare» non scrive la risposta finché il medico non conferma quella singola voce. Campi ambigui e scansioni restano manuali. [Guida ai consensi RM](docs/CONSENSI-RM.md).
 
 ## Uno sguardo al programma
 
@@ -58,7 +58,7 @@ Sono riconosciuti anche i referti con **ES. EMOCROMOCITOMETRICO** in italiano e 
 
 ### 1 · Scarica e avvia il setup
 
-[**Scarica Segretario MMG per Windows**](https://github.com/1702micky/segretariommg/releases/download/v0.16.83/SegretarioMMG-Setup-0.16.83.exe)
+[**Scarica Segretario MMG per Windows**](https://github.com/1702micky/segretariommg/releases/download/v0.16.84/SegretarioMMG-Setup-0.16.84.exe)
 
 Salva i lavori aperti in Chrome e chiudi gli eventuali lavori IA in corso. Il primo avviso del setup spiega che **premendo OK Chrome verrà chiuso automaticamente**, anche in background, per il tuo account: i dati non salvati potrebbero andare persi. Annullando, Chrome resta aperto. Non riaprirlo fino al messaggio finale. I download possono richiedere anche un'ora o più. Avvia il file e autorizza la richiesta di Windows. Usa lo stesso account amministratore con cui lavori in Chrome.
 
@@ -146,7 +146,7 @@ Alla riapertura Chrome carica la versione aggiornata. Se il collegamento dal pan
 
 La nuova finestra di aggiornamento mostra **versione attuale → nuova versione**, download in **MB**, barra percentuale, MB residui, velocità e tempo stimato. Seguono controllo dei file, backup e installazione. Alla fine resta aperta fino a INVIO, anche se non ci sono aggiornamenti o si verifica un errore.
 
-**Hai già una versione precedente?** Per aggiornare anche il programma di aggiornamento e il collegamento desktop, esegui il nuovo setup una volta. Puoi scegliere di non scaricare un modello IA. Per usare soltanto la nuova console manuale, scarica il [pacchetto Aggiorna](https://github.com/1702micky/segretariommg/releases/download/v0.16.83/SegretarioMMG-Aggiorna-0.16.83.zip), estrailo in una cartella e avvia **Aggiorna-Segretario.bat** dopo aver chiuso Chrome. Il pacchetto manuale non sostituisce il vecchio controllo automatico.
+**Hai già una versione precedente?** Per aggiornare anche il programma di aggiornamento e il collegamento desktop, esegui il nuovo setup una volta. Puoi scegliere di non scaricare un modello IA. Per usare soltanto la nuova console manuale, scarica il [pacchetto Aggiorna](https://github.com/1702micky/segretariommg/releases/download/v0.16.84/SegretarioMMG-Aggiorna-0.16.84.zip), estrailo in una cartella e avvia **Aggiorna-Segretario.bat** dopo aver chiuso Chrome. Il pacchetto manuale non sostituisce il vecchio controllo automatico.
 
 L’aggiornamento automatico riguarda l’estensione. Modelli IA, Ollama e programma di installazione hanno una gestione separata.
 

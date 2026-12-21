@@ -6417,7 +6417,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
 
   // API di debug locale (nessun dato inviato fuori dal browser/Ollama).
   window.SegretarioMMG = {
-    version: "0.15.31",
+    version: chrome.runtime.getManifest().version,
     getAvailableExams,
     resolveExamName,
     getExamConcept,
