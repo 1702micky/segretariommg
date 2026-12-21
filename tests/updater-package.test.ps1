@@ -45,9 +45,10 @@ $ErrorActionPreference='Stop'
 $env:LOCALAPPDATA=$StateParent
 $env:MMG_FIXTURE_ROOT=$Root
 $env:MMG_FIXTURE_MUTEX=$Mutex
+$env:MMG_FIXTURE_SOURCE_ZIP=$Zip
 function Get-FixtureRelease($Uri,$Headers,$TimeoutSec){
     if($Uri -cne 'https://api.github.com/repos/1702micky/segretariommg/releases/latest'){throw 'Unexpected API endpoint.'}
-    $digest=(Get-FileHash -LiteralPath $Zip -Algorithm SHA256).Hash.ToLowerInvariant()
+    $digest=(Get-FileHash -LiteralPath $env:MMG_FIXTURE_SOURCE_ZIP -Algorithm SHA256).Hash.ToLowerInvariant()
     @{
         tag_name=('v'+$Version);prerelease=$false;draft=$false
         assets=@(@{
@@ -58,7 +59,7 @@ function Get-FixtureRelease($Uri,$Headers,$TimeoutSec){
 }
 function Receive-FixtureZip($Uri,$OutFile,$Activity,$TimeoutSeconds,[switch]$ConsoleProgress){
     if($Uri.AbsoluteUri -cne ('https://github.com/1702micky/segretariommg/releases/download/v'+$Version+'/segretario-mmg-update.zip')){throw 'Unexpected download endpoint.'}
-    Copy-Item -LiteralPath $Zip -Destination $OutFile
+    Copy-Item -LiteralPath $env:MMG_FIXTURE_SOURCE_ZIP -Destination $OutFile
 }
 function Test-FixtureChrome{return $false}
 & (Join-Path $PSScriptRoot 'Update.Isolated.ps1')
