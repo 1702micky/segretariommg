@@ -12,6 +12,8 @@ const jsonStart = ollamaSource.indexOf("  function extractJSONObject(");
 const jsonEnd = ollamaSource.indexOf("  function attachOriginalLongReportText(", jsonStart);
 const context = vm.createContext({
   clinicalEl: () => ({}),
+  SegretarioConsentData: require("../vendor/segretario-mmg/consent-form-data.js"),
+  SegretarioConsentLayout: require("../vendor/segretario-mmg/consent-form-layout.js"),
   location: { href: "/synthetic" },
   document: { querySelectorAll: () => [] }
 });
@@ -307,11 +309,11 @@ test("ICD search uses catalogue entries and gives a code match priority", () => 
 });
 
 test("consent only transfers creatinine to a specified unit when it agrees", () => {
-  const patient = { values: { creatinine: "0,82 mg/dL", weight: "78 kg", fullName: "Persona Sintetica" } };
+  const patient = { values: { fullNameNameFirst:"Persona Sintetica" }, observations:{ creatinine:{value:"0,82", unit:"mg/dL", date:"19/12/2026"}, weight:{value:"78", unit:"kg", date:"19/12/2026"} } };
   assert.equal(context.consentFieldValue({ name: "Modello.Creatinina_mg_dL" }, patient), "0,82");
   assert.equal(context.consentFieldValue({ name: "Peso_kg" }, patient), "78");
   assert.equal(context.consentFieldValue({ name: "Nome_e_cognome" }, patient), "Persona Sintetica");
-  assert.equal(context.consentFieldValue({ name: "Creatinina_mg_dL" }, { values: { creatinine: "90 µmol/L" } }), "");
+  assert.equal(context.consentFieldValue({ name: "Creatinina_mg_dL" }, { values: {}, observations:{creatinine:{value:"90",unit:"µmol/L",date:"19/12/2026"}} }), "");
   assert.equal(context.consentFieldValue({ name: "Firma del paziente" }, patient), "");
 });
 
@@ -485,7 +487,7 @@ test("MMG signature occupies five printed centimetres independently of rotation,
   }
 });
 
-test("consent bulk No only offers empty, editable and explicitly paired answers", () => {
+test("consent recognizes only empty, editable and explicitly paired answers", () => {
   const box = (name, value = "Off") => [name, [{ name, type: "checkbox", value, exportValues: "Yes", editable: true, id: name }]];
   const radio = (name, labels) => [name, labels.map((exportValues, i) => ({
     name, exportValues, id: name + i, value: "Off", type: "radiobutton", editable: true
@@ -500,4 +502,108 @@ test("consent bulk No only offers empty, editable and explicitly paired answers"
   data.get("Bloccata_No")[0].editable = false;
   const questions = context.consentBinaryQuestions(data);
   assert.deepEqual(Array.from(questions, q => [q.name, q.no.id]), [["Radio", "Radio1"], ["Domanda", "Domanda_No"]]);
+});
+
+test("consent patient structured fields keep separate compound surname, name, and date", () => {
+  const values = context.consentIdentity({
+    innerText:"Data di nascita: 19/02/1988\nNome: Ada Lia\nCognome: De Esempio",
+    querySelectorAll:()=>[]
+  });
+  assert.equal(values.birth,"19/02/1988");
+  assert.equal(values.name,"Ada Lia");
+  assert.equal(values.surname,"De Esempio");
+  assert.equal(values.fullNameSurnameFirst,"De Esempio Ada Lia");
+  assert.equal(values.fullNameNameFirst,"Ada Lia De Esempio");
+  assert.equal(context.consentIdentity({innerText:"De Esempio Ada Lia",querySelectorAll:()=>[]}).surname,undefined);
+  assert.equal(context.consentIdentity({innerText:"Cognome: A\nCognome: B",querySelectorAll:()=>[]}).surname,"");
+});
+
+test("consent weight and serum creatinine use measurement day, unit, and exact 120-day cutoff", () => {
+  const rules = context.SegretarioConsentData;
+  const today = new Date(2026, 11, 21);
+  const rec = (measuredOn, raw, unit, rest={})=>({measuredOn,raw,unit,source:"fixture strutturata",...rest});
+  assert.equal(rules.observation([rec("23/08/2026","73","kg")],"weight",120,today).value,"73");
+  assert.match(rules.observation([rec("22/08/2026","73","kg")],"weight",999,today).reason,/120/);
+  assert.equal(rules.observation([rec("21/11/2026","82 µmol/L")],"creatinine",30,today).value,"82");
+  assert.match(rules.observation([rec("20/11/2026","82 µmol/L")],"creatinine",30,today).reason,/30/);
+  assert.equal(rules.observation([rec("20/12/2026","80 µmol/L"),rec("16/12/2026","0,7 mg/dL")],"creatinine",120,today).unit,"µmol/L");
+  for (const row of [rec("","73","kg"),rec("22/12/2026","73","kg"),rec("21/12/2026","73",""),rec("21/12/2026","73","kg",{estimated:true})]) {
+    assert.equal(rules.observation([row],"weight",120,today).value,undefined);
+  }
+  assert.equal(rules.observation([rec("21/12/2026","0,8 mg/dL","µmol/L")],"creatinine",120,today).value,undefined);
+  assert.equal(rules.observation([],"weight",120,today).value,undefined);
+  assert.equal(rules.parseDay("30/02/2026"),null);
+});
+
+test("consent ignores urine, eGFR, clearance, and generic import dates", () => {
+  context.clinicalGrid = headers => headers[1] === "Data prelievo" && headers[2] === "Valore" ? {rows:[
+    {cells:{Accertamento:"eGFR", "Data prelievo":"20/12/2026", Valore:"40 mg/dL"}},
+    {cells:{Accertamento:"Creatinina urinaria","Data prelievo":"20/12/2026", Valore:"10 mg/dL"}},
+    {cells:{Accertamento:"Clearance della creatinina","Data prelievo":"20/12/2026", Valore:"90 mg/dL"}},
+    {cells:{Accertamento:"Creatinina sierica", "Data":"22/12/2026", "Data prelievo":"19/12/2026", Valore:"1,01", "Unità":"mg/dL"}}
+  ]} : null;
+  let rows=context.consentMeasurementRows("creatinine");
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].measuredOn,"19/12/2026");
+  assert.equal(rows[0].unit,"mg/dL");
+});
+
+test("RM confirms each binary choice separately; unrecognized answers and abandoned selections do not export", () => {
+  const append = (_parent, tag, text) => ({
+    tag, textContent:text, children:[], ...(tag === "select" ? {value:"no"} : {}),
+    ...(_parent?.children?.push ? {parents:_parent.children} : {})
+  });
+  context.appendDocumentElement = (parent,tag,text) => {const node=append(parent,tag,text);parent?.children?.push(node);return node;};
+  const parent={children:[]};
+  const items = [
+    {name:"Presenza pacemaker", no:{id:"n1"},yes:{id:"y1"}},
+    {name:"Allergie accertate", no:{id:"n2"},yes:{id:"y2"}},
+    {name:"Domanda_1", no:{id:"unknown"},yes:{id:"unknown-yes"}}
+  ];
+  const answers=context.consentAnswerControls(parent,items);
+  const exportIds=()=>Array.from(context.SegretarioConsentData.confirmedMarks(answers), a=>a.id);
+  assert.equal(answers.length,2);
+  assert.deepEqual(exportIds(),[]);
+  const buttons=parent.children[0].children.filter(x=>x.tag==="div").map(row=>row.children.find(node=>node.tag==="button"));
+  buttons[0].onclick();
+  assert.deepEqual(exportIds(),["n1"]);
+  answers[0].tentative.value="yes";
+  answers[0].tentative.onchange();
+  assert.deepEqual(exportIds(),[]);
+  buttons[0].onclick();
+  assert.deepEqual(exportIds(),["y1"]);
+  assert.deepEqual(Array.from(context.SegretarioConsentData.confirmedMarks([])),[]);
+});
+
+test("RM save entry point skips a suggested No, verifies a confirmed response and blocks export after patient switch", async () => {
+  const file={name:"rm-sintetico.pdf"}, patient={};
+  let changed=false, launch=0, writes=[], flipOnReadback=false;
+  const recognized = {question:{name:"Pacemaker",no:{id:"no",name:"Pacemaker",exportValues:"No"}},tentative:{value:"no"},confirmed:""};
+  Object.assign(context,{
+    Blob, sameVisitChart:()=>!changed, currentConsentPatient:()=>!changed, setDocumentBusy:(s,busy)=>s.busy=busy,
+    showConsentDownload:()=>launch++, verifyConsentPlacements:async()=>{},
+    withLocalPdf:async (opened,cb)=>{
+      if(opened!==file && flipOnReadback) changed=true;
+      return cb({annotationStorage:{setValue:(id,value)=>writes.push([id,value.value])},
+        saveDocument:async()=>new Uint8Array([0]),
+        getFieldObjects:async()=>({Pacemaker:[{id:"no",value:"No"}],Nome:[{id:"text",value:"Ada Lia"}]})});
+    }
+  });
+  vm.runInContext("documentSession = {chart:{},busy:false};",context);
+  const session=vm.runInContext("documentSession",context);
+  vm.runInContext("documentFile.files = fileList;",Object.assign(context,{fileList:[file]}));
+  session.consentFile=file; const save={};
+  const text=[{widgets:[{id:"text",name:"Nome"}],field:{value:"Ada Lia"},existing:""}];
+  await context.downloadConsent(session,patient,file,text,save,[],[recognized]);
+  assert.deepEqual(writes,[["text","Ada Lia"]]);assert.equal(launch,1);
+  recognized.confirmed="no"; writes=[];
+  await context.downloadConsent(session,patient,file,text,save,[],[recognized]);
+  assert.deepEqual(writes,[["text","Ada Lia"],["no",true]]);assert.equal(launch,2);
+  flipOnReadback=true;
+  const status=vm.runInContext("documentStatus",context);
+  const output=vm.runInContext("documentResult",context);
+  output.replaceChildren=()=>{};
+  await context.downloadConsent(session,patient,file,text,save,[],[recognized]);
+  assert.match(status.textContent,/cartella è cambiata/);
+  assert.equal(launch,2);
 });

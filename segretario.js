@@ -1195,6 +1195,7 @@ button:disabled {
       documentSession.chartObserver = null;
       documentSession.chart = null;
       documentSession.consentFile = null;
+      documentSession.consentMaxDays = undefined;
     }
     documentFile.value = "";
     documentFileStatus.textContent = "";
@@ -2057,77 +2058,104 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     return chunks;
   }
 
-  const consentLabels = {
-    fullName: ["nome e cognome", "cognome e nome", "nominativo", "paziente"],
-    name: ["nome"],
-    surname: ["cognome"],
-    taxId: ["codice fiscale", "cf", "c f"],
-    birth: ["data di nascita", "data nascita", "nato il", "nata il"],
-    birthPlace: ["luogo di nascita", "luogo nascita", "comune di nascita"],
-    address: ["indirizzo", "residenza"],
-    weight: ["peso", "peso kg", "peso corporeo", "peso corporeo kg"],
-    creatinine: ["creatinina", "creatinina mg dl", "creatinina sierica", "creatininemia", "creatininemia mg dl"],
-    creatinineDate: ["data creatinina", "data creatininemia", "data prelievo creatinina"]
-  };
-
-  function consentKey(label) {
-    const words = documentKey(String(label).replace(/([a-z])([A-Z])/g, "$1 $2")).replace(/\bmg d l\b/g, "mg dl");
-    return Object.keys(consentLabels).find(key => consentLabels[key].includes(words)) || "";
+  function consentLabel(label) {
+    return SegretarioConsentLayout.classifyLabel(String(label).replace(/([a-z])([A-Z])/g, "$1 $2"));
   }
 
-  function readConsentPatient() {
-    const titles = [...document.querySelectorAll(".info-paziente-title")].filter(node => node.getClientRects().length);
-    if (titles.length !== 1 || !titles[0].textContent.trim()) return null;
-    const title = titles[0];
-    const identity = title.closest(".info-paziente") || title.parentElement;
+  function consentIdentity(snapshot) {
     const values = {};
-    const add = (key, value) => {
-      if (!key || !value) return;
+    const add = (definition, value) => {
+      if (!definition || !value) return;
+      const {key} = definition;
+      if (!["name", "surname", "taxId", "birth", "birthPlace", "address"].includes(key)) return;
+      if (key === "birth") value = SegretarioConsentData.parseDay(value)?.label || "";
       if (!Object.hasOwn(values, key)) values[key] = value;
       else if (values[key] !== value) values[key] = "";
     };
-    add("fullName", title.textContent.trim());
-    for (const line of (identity.innerText || "").split(/\r?\n/)) {
+    for (const line of (snapshot.innerText || "").split(/\r?\n/)) {
       const match = /^([^:]{1,45}):\s*(.+)$/.exec(line.trim());
-      if (match) add(consentKey(match[1]), match[2].trim());
+      if (match) add(consentLabel(match[1]), match[2].trim());
     }
-    for (const label of identity.querySelectorAll("label")) {
+    for (const label of snapshot.querySelectorAll("label")) {
       const control = label.control;
-      if (control?.getClientRects().length) add(consentKey(label.textContent), String(control.value || "").trim());
+      if (control?.getClientRects().length) add(consentLabel(label.textContent), String(control.value || "").trim());
     }
-    const exams = clinicalGrid(["Accertamento", "Data", "Valore"]);
-    const readings = (exams?.rows || []).map(({ cells }) => ({
-      date: clinicalDate(cells.Data), shownDate: cells.Data,
-      reading: /^(\d+(?:[,.]\d+)?)\s*(mg\s*\/\s*d[lL]|[µμu]mol\s*\/\s*[lL])$/i.exec(cells.Valore),
-      exam: documentKey(cells.Accertamento)
-    })).filter(row => row.date && row.reading &&
-      /^(?:creatinina sierica|creatininemia|creatinina s|creatinina p|s creatinina|p creatinina)$/.test(row.exam))
-      .sort((a, b) => b.date.localeCompare(a.date));
-    const latest = readings[0];
-    const unique = latest && readings.filter(row => row.date === latest.date)
-      .every(row => row.reading[0] === latest.reading[0]);
-    if (unique) {
-      add("creatinine", latest.reading[0]);
-      add("creatinineDate", latest.shownDate);
+    if (values.name && values.surname) {
+      values.fullNameNameFirst = values.name + " " + values.surname;
+      values.fullNameSurnameFirst = values.surname + " " + values.name;
+      values.fullName = values.fullNameNameFirst;
     }
-    return { title, values, key: JSON.stringify([location.href, identity.innerText, values]) };
+    return values;
+  }
+
+  function consentMeasurementRows(kind) {
+    const grids = [];
+    const units = ["Unità", "U.M.", "Unità di misura"];
+    const kinds = kind === "creatinine" ?
+      [["Accertamento", "Data prelievo"], ["Accertamento", "Data del prelievo"], ["Accertamento", "Data campione"]] :
+      ["Parametro vitale", "Dato fisiologico", "Peso"].flatMap(label =>
+        ["Data misurazione", "Data rilevazione", "Data della misura"].map(date => [label, date]));
+    for (const [label, date] of kinds) {
+      const valueHeaders = label === "Peso" ? [null] : ["Valore", "Risultato"];
+      for (const value of valueHeaders) {
+        const grid = clinicalGrid([label, date, ...(value ? [value] : [])], [...units, "Origine", "Fonte", "Tipo"]);
+        if (grid) grids.push({grid, label, date, value});
+      }
+    }
+    const rows = [];
+    const unitsIn = cells => [...new Set(units.map(h => cells[h]).filter(Boolean))].join(" | ");
+    for (const {grid, label, date, value} of grids) {
+      for (const {cells} of grid.rows) {
+        const name = label === "Peso" ? "peso" : documentKey(cells[label]);
+        const target = kind === "weight" ? /^(?:peso|peso corporeo|peso misurato|peso kg)$/.test(name) :
+          /^(?:creatinina sierica|creatininemia|creatinina s|creatinina p|s creatinina|p creatinina)$/.test(name);
+        if (!target) continue;
+        const origin = [cells.Fonte, cells.Origine, cells.Tipo].filter(Boolean).join(" · ");
+        rows.push({measuredOn:cells[date], raw:cells[value || label], unit:unitsIn(cells),
+          estimated: /stimat|riferit|autodichiar/i.test(origin), source: label + " · " + date + (origin ? " · " + origin : "")});
+      }
+    }
+    return rows;
+  }
+
+  function readConsentPatient(maxAgeDays = SegretarioConsentData.maxDays) {
+    const chart = currentVisitChart();
+    if (!chart) return null;
+    const title = chart.title;
+    const identity = title.closest(".info-paziente") || title.parentElement || title;
+    const values = consentIdentity(identity);
+    const observations = Object.fromEntries(["weight", "creatinine"].map(kind => [kind,
+      SegretarioConsentData.observation(consentMeasurementRows(kind), kind, maxAgeDays)]));
+    return { title, titleText:title.textContent.trim(), values, observations, maxAgeDays,
+      key:JSON.stringify([chart.url, identity.innerText, values, observations, maxAgeDays]) };
+  }
+
+  function consentFieldDefinition(field, layout) {
+    const semantic = consentLabel(field.name.split(".").at(-1));
+    const graphic = layout?.native.get(field.id);
+    if (semantic && graphic && (semantic.key !== graphic.key ||
+        (semantic.unit && graphic.unit && semantic.unit !== graphic.unit))) return null;
+    return graphic || semantic;
+  }
+
+  function consentValue(definition, patient) {
+    if (!definition) return "";
+    const {key,unit} = definition;
+    const kind = /^(weight|creatinine)(Date)?$/.exec(key)?.[1];
+    if (!kind) return patient.values[key] || "";
+    const entry = patient.observations?.[kind];
+    if (!entry?.date || (unit && unit !== entry.unit)) return "";
+    if (key.endsWith("Date")) return entry.date;
+    return unit ? entry.value : entry.value + " " + entry.unit;
   }
 
   function consentFieldValue(field, patient) {
-    const key = consentKey(field.name.split(".").at(-1));
-    const value = patient?.values[key] || "";
-    if (key === "creatinine" && /\bmg d ?l\b/.test(documentKey(field.name))) {
-      return /^(\d+(?:[,.]\d+)?)\s*mg\s*\/\s*dl$/i.exec(value)?.[1] || "";
-    }
-    if (key === "weight" && /\bkg\b/.test(documentKey(field.name))) {
-      return /^(\d+(?:[,.]\d+)?)\s*(?:kg)?$/i.exec(value)?.[1] || "";
-    }
-    return value;
+    return consentValue(consentFieldDefinition(field), patient);
   }
 
   async function consentPdfFields(pdf) {
     const fields = await pdf.getFieldObjects();
-    return fields instanceof Map ? fields : new Map(Object.entries(fields || {}));
+    return new Map(typeof fields?.entries === "function" ? fields.entries() : Object.entries(fields || {}));
   }
 
   function consentBinaryQuestions(data) {
@@ -2160,36 +2188,40 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     return questions;
   }
 
+  function consentSafetyQuestion(name) {
+    return /\b(?:pacemaker|defibrillatore|impiant\w*|protes\w*|gravidanza|allattamento|allerg\w*|claustrofobia|metall\w*)\b/.test(documentKey(name));
+  }
+
   function consentAnswerControls(parent, questions) {
-    if (!questions.length) {
-      appendDocumentElement(parent, "p", "Nessuna coppia Sì/No vuota riconosciuta per la compilazione automatica.");
+    const recognized = questions.filter(question => consentSafetyQuestion(question.name));
+    if (!recognized.length) {
+      appendDocumentElement(parent, "p", "Domande Sì/No non identificate con certezza: compilarle sul modulo.");
       return [];
     }
     const group = appendDocumentElement(parent, "fieldset", "");
-    appendDocumentElement(group, "legend", "Risposte alle domande Sì/No");
-    const label = appendDocumentElement(group, "label", "");
-    const bulk = appendDocumentElement(label, "input", "");
-    bulk.type = "checkbox";
-    label.append(" Imposta «No» per tutte le domande elencate");
-    const answers = questions.map(question => {
+    appendDocumentElement(group, "legend", "Risposte di sicurezza: conferma ogni voce");
+    return recognized.map(question => {
       const row = appendDocumentElement(group, "div", "");
       const label = appendDocumentElement(row, "label", question.name + " ");
-      const select = appendDocumentElement(label, "select", "");
-      for (const [value, text] of [["", "Lascia vuoto"], ["yes", "Sì"], ["no", "No"]]) {
-        appendDocumentElement(select, "option", text).value = value;
+      const tentative = appendDocumentElement(label, "select", "");
+      for (const [value, text] of [["no", "No · da confermare"], ["yes", "Sì"], ["", "Lascia vuoto"]]) {
+        appendDocumentElement(tentative, "option", text).value = value;
       }
-      return { question, select };
+      const confirm = appendDocumentElement(row, "button", "Conferma questa risposta");
+      const status = appendDocumentElement(row, "span", " Non scritta nel PDF");
+      const state = {question, tentative, confirm, confirmed:""};
+      const update = () => {
+        state.confirmed = "";
+        confirm.disabled = !tentative.value;
+        status.textContent = " Non scritta nel PDF";
+      };
+      tentative.onchange = update;
+      confirm.onclick = () => {
+        state.confirmed = tentative.value;
+        status.textContent = " Risposta confermata: " + (state.confirmed === "yes" ? "Sì" : "No");
+      };
+      return state;
     });
-    const sync = () => {
-      bulk.checked = answers.every(({ select }) => select.value === "no");
-      bulk.indeterminate = !bulk.checked && answers.some(({ select }) => select.value === "no");
-    };
-    for (const { select } of answers) select.onchange = sync;
-    bulk.onchange = () => {
-      for (const { select } of answers) select.value = bulk.checked ? "no" : "";
-      sync();
-    };
-    return answers;
   }
 
   function consentPlacement(viewport, x, y, textWidth, value) {
@@ -2286,19 +2318,19 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     }
   }
 
-  async function showConsentPageEditor(session, patient, file, totalPages, placements, signatureButton = null) {
+  async function showConsentPageEditor(session, patient, file, totalPages, placements, signatureButton = null, mixed = false) {
     const section = appendDocumentElement(documentResult, "section", "");
     if (signatureButton) signatureButton.after(section);
     if (!signatureButton) appendDocumentElement(section, "p", "Usa un modulo vuoto. Ogni clic aggiunge il dato o la X nel punto scelto. Per correggere una posizione, rimuovila dall’elenco.");
-    const fields = signatureButton ? {} : {
-      fullName: "Nome e cognome", name: "Nome", surname: "Cognome", birth: "Data di nascita",
+    const fields = signatureButton && !mixed ? {} : {
+      fullName: "Nominativo", fullNameNameFirst: "Nome e cognome", fullNameSurnameFirst: "Cognome e nome", name: "Nome", surname: "Cognome", birth: "Data di nascita",
       birthPlace: "Luogo di nascita", taxId: "Codice fiscale", address: "Indirizzo",
-      weight: "Peso", creatinine: "Creatinina (con unità)", creatinineDate: "Data creatinina",
+      weight: "Peso", weightDate: "Data peso", creatinine: "Creatinina (con unità)", creatinineDate: "Data creatinina",
       manual: "Testo libero", mark: "Segna una casella (X)"
     };
     fields.signature = "Firma del medico richiedente (MMG)";
     const field = appendDocumentElement(section, "select", "");
-    field.hidden = !!signatureButton;
+    field.hidden = !!signatureButton && !mixed;
     field.setAttribute("aria-label", "Dato da posizionare");
     for (const [key, label] of Object.entries(fields)) appendDocumentElement(field, "option", label).value = key;
     const input = appendDocumentElement(section, "input", "");
@@ -2328,7 +2360,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       signer.hidden = field.value !== "signature";
       input.hidden = !signer.hidden;
       input.readOnly = field.value === "mark";
-      input.value = input.readOnly ? "X" : patient.values[field.value] || "";
+      input.value = input.readOnly ? "X" : consentValue({key:field.value}, patient);
     };
     field.onchange();
     const navigation = appendDocumentElement(section, "div", "");
@@ -2351,7 +2383,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       list.replaceChildren();
       overlay.replaceChildren();
       for (const placement of placements) {
-        const row = appendDocumentElement(list, "div", fields[placement.key] + " · pagina " + placement.page + " · " + placement.value + " ");
+        const row = appendDocumentElement(list, "div", fields[placement.key] + " · pagina " + placement.page + " · " + placement.value + (placement.suggestion ? " · proposta " : " "));
         const remove = appendDocumentElement(row, "button", "Rimuovi");
         remove.onclick = () => {
           if (session.busy) return;
@@ -2448,9 +2480,43 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     return allowed.has(0x20) || (!flat && allowed.has(0x100));
   }
 
+  function consentMeasurementsPanel(session, patient) {
+    for (const [kind,label] of [["weight","Peso"],["creatinine","Creatininemia"]]) {
+      const reading = patient.observations[kind];
+      appendDocumentElement(documentResult, "p", reading.date
+        ? label + ": " + reading.value + " " + reading.unit + " · " + reading.date + " · " + reading.source
+        : label + ": non precompilato. " + reading.reason + ".");
+    }
+    const label = appendDocumentElement(documentResult, "label", "Giorni massimi per peso e creatininemia (tetto 120) ");
+    const input = appendDocumentElement(label, "input", "");
+    input.type = "number"; input.min = "0"; input.max = "120"; input.step = "1";
+    input.value = String(patient.maxAgeDays);
+    const apply = appendDocumentElement(documentResult, "button", "Applica limite e ricalcola");
+    apply.onclick = () => {
+      if (session.busy || documentSession !== session) return;
+      if (!input.reportValidity() || !input.value) return;
+      session.consentMaxDays = SegretarioConsentData.daysLimit(Number(input.value));
+      runDocumentMode(false);
+    };
+  }
+
+  function consentSuggestedPlacement(view, ctx, candidate, value, page) {
+    if (!value) return null;
+    const [left,bottom,right,top] = candidate.rect;
+    const screen = [...view.convertToViewportPoint(left,bottom), ...view.convertToViewportPoint(right,top)];
+    const x = Math.min(screen[0],screen[2]), y = Math.min(screen[1],screen[3]);
+    const width = Math.abs(screen[2]-screen[0]), height = Math.abs(screen[3]-screen[1]);
+    ctx.font = 11 * view.scale + "px Arial";
+    const textWidth = ctx.measureText(value).width;
+    if (textWidth + 6 * view.scale > width || height < 7 * view.scale) return null;
+    const placement = consentPlacement(view, x + 2 * view.scale, y, textWidth, value);
+    return placement ? {...placement, key:candidate.key, page, suggestion:true} : null;
+  }
+
   async function prepareConsent(session, file) {
     if (!file || !/\.pdf$/i.test(file.name)) throw new Error("Carica il modulo PDF.");
-    const patient = readConsentPatient();
+    const patient = readConsentPatient(SegretarioConsentData.daysLimit(session.consentMaxDays));
+    if (!patient || !sameVisitChart(session.chart)) throw new Error("Apri la cartella del paziente in Eumed e rileggi il modulo.");
     session.consentFile = file;
     const form = await withLocalPdf(file, async pdf => {
       const { info } = await pdf.getMetadata();
@@ -2462,63 +2528,99 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         field.type === "text" && field.editable && !field.hidden && !field.password &&
         !Array.isArray(field.value) && !/firm|signature/i.test(field.name)));
       const flat = data.size === 0;
+      const allowStamp = consentModificationAllowed(permissions, true);
       if (!consentModificationAllowed(permissions, flat)) throw new Error("Il PDF protegge il modulo dalla modifica.");
-      return { fields, questions: consentBinaryQuestions(data), flat, totalPages: pdf.numPages, allowStamp: consentModificationAllowed(permissions, true) };
+      const native = new Map(), placements = [], warnings = [];
+      const { OPS } = await getPdfJs();
+      const ctx = document.createElement("canvas").getContext("2d");
+      for (let number = 1; number <= Math.min(pdf.numPages,20); number++) {
+        if (documentSession !== session || session.consentFile !== file || !sameVisitChart(session.chart)) break;
+        try {
+          const page = await pdf.getPage(number);
+          const layout = await SegretarioConsentLayout.readPage(page, OPS);
+          for (const [id, field] of layout.native) native.set(id, field);
+          warnings.push(...layout.warnings.map(message => "Pagina " + number + ": " + message));
+          if (!allowStamp || !ctx) continue;
+          const view = page.getViewport({ scale: 1.4 });
+          for (const candidate of layout.flat) {
+            const value = consentValue(candidate, patient);
+            const placement = consentSuggestedPlacement(view, ctx, candidate, value, number);
+            if (placement) placements.push(placement);
+            else warnings.push("Pagina " + number + " · " + candidate.label + ": dato o spazio da verificare.");
+          }
+        } catch { warnings.push("Pagina " + number + ": posizione dei campi da verificare a mano."); }
+      }
+      if (pdf.numPages > 20) warnings.push("Dalla pagina 21 usa la compilazione manuale.");
+      return { fields, questions: consentBinaryQuestions(data), flat, totalPages: pdf.numPages, allowStamp, native, placements, warnings };
     });
     if (documentSession !== session || session.consentFile !== file || documentFile.files?.[0] !== file) return;
-    if (!patient || !currentConsentPatient(patient)) {
-      throw new Error("Apri la cartella del paziente in Eumed e rileggi il modulo.");
+    if (!sameVisitChart(session.chart) || !currentConsentPatient(patient)) throw new Error("La cartella è cambiata. Rileggi il modulo.");
+    const {fields, placements} = form;
+    if (!form.flat && !fields.length && !form.questions.length && !form.allowStamp) {
+      throw new Error("Il modulo contiene campi non compilabili da questa estensione.");
+    }
+    const identityKeys = ["fullName", "fullNameNameFirst", "fullNameSurnameFirst", "name", "surname", "taxId", "birth"];
+    const hasConflict = fields.some(widgets => widgets.some(field => {
+      const mapped = consentFieldDefinition(field, form);
+      const identities = [mapped, form.native.get(field.id), consentLabel(field.name.split(".").at(-1))]
+        .filter(meta => meta && identityKeys.includes(meta.key));
+      if (!field.value || !identities.length) return false;
+      const comparable = value => mapped?.key === "birth" ?
+        SegretarioConsentData.parseDay(value)?.label || "" : documentKey(value);
+      const expected = mapped && consentValue(mapped, patient);
+      return !expected || !comparable(field.value) || comparable(field.value) !== comparable(expected);
+    }));
+    if (hasConflict) throw new Error("Il PDF contiene dati anagrafici preesistenti non verificati. Usa un modulo vuoto o controlla il paziente.");
+    appendDocumentElement(documentResult, "p", "Cartella Eumed · " + patient.titleText);
+    consentMeasurementsPanel(session,patient);
+    for (const warning of [...new Set(form.warnings)]) {
+      const row = appendDocumentElement(documentResult, "p", warning);
+      row.className = "row warning";
     }
     if (form.flat) {
-      appendDocumentElement(documentResult, "p", "Cartella Eumed · " + patient.values.fullName);
-      appendDocumentElement(documentResult, "p", "Le caselle sono disegnate sulla pagina. Usa la crocetta per segnare le risposte in anteprima.");
-      await showConsentPageEditor(session, patient, file, form.totalPages, []);
+      appendDocumentElement(documentResult, "p", "Verifica le proposte sulla pagina. Le crocette richiedono un clic sul punto scelto; nessuna viene apposta automaticamente.");
+      await showConsentPageEditor(session, patient, file, form.totalPages, placements);
       return;
-    }
-    const { fields } = form;
-    if (!fields.length && !form.questions.length && !form.allowStamp) throw new Error("Il modulo contiene campi non compilabili da questa estensione.");
-    const identityKeys = ["fullName", "name", "surname", "taxId", "birth"];
-    const hasConflict = fields.some(([field]) => {
-      if (!identityKeys.includes(consentKey(field.name.split(".").at(-1)))) return false;
-      const suggested = consentFieldValue(field, patient);
-      return field.value && suggested && documentKey(field.value) !== documentKey(suggested);
-    });
-    if (hasConflict) throw new Error("Il PDF contiene dati anagrafici diversi dalla cartella. Usa un modulo vuoto o verifica il paziente.");
-    appendDocumentElement(documentResult, "p", "Cartella Eumed · " + patient.values.fullName);
-    if (patient.values.creatinine) {
-      appendDocumentElement(documentResult, "p", `Creatinina visibile: ${patient.values.creatinine} · ${patient.values.creatinineDate || "data da verificare"}`);
     }
     const answers = consentAnswerControls(documentResult, form.questions);
     const inputs = fields.map((widgets, index) => {
       const row = appendDocumentElement(documentResult, "div", "");
-      const name = widgets[0].name;
-      const label = appendDocumentElement(row, "label", name);
+      const mapping = widgets.map(widget => consentFieldDefinition(widget, form));
+      const first = mapping[0];
+      const semantic = first && mapping.every(definition => definition?.key === first.key && definition.unit === first.unit) ? first : null;
+      const label = appendDocumentElement(row, "label", (semantic?.label || widgets[0].name) + " ");
       const field = appendDocumentElement(row, "input", "");
       field.id = "consentField" + index;
       label.htmlFor = field.id;
       const limits = widgets.map(widget => widget.charLimit).filter(limit => limit > 0);
       if (limits.length) field.maxLength = Math.min(...limits);
       const existing = String(widgets[0].value ?? "");
-      const suggestion = consentFieldValue(widgets[0], patient);
+      const suggestion = consentValue(semantic, patient);
       field.value = existing || (field.maxLength < 0 || suggestion.length <= field.maxLength ? suggestion : "");
+      if (existing) field.readOnly = true;
+      if (!field.value) {
+        row.className = "row warning";
+        appendDocumentElement(row, "span", " Da verificare; nessun dato proposto automaticamente.");
+      }
       return { widgets, field, existing };
     });
-    const placements = [];
     if (form.allowStamp) {
-      const sign = appendDocumentElement(documentResult, "button", "Posiziona firma del medico richiedente");
-      sign.onclick = async () => {
-        sign.hidden = true;
-        await showConsentPageEditor(session, patient, file, form.totalPages, placements, sign);
+      const edit = appendDocumentElement(documentResult, "button", "Apri anteprima, aggiungi testo o firma");
+      edit.onclick = async () => {
+        if (!sameVisitChart(session.chart) || !currentConsentPatient(patient)) return;
+        edit.hidden = true;
+        await showConsentPageEditor(session, patient, file, form.totalPages, placements, edit, true);
       };
+      if (placements.length) await edit.onclick();
     }
     const save = appendDocumentElement(documentResult, "button", "Scarica il PDF verificato");
     save.type = "button";
     save.onclick = () => downloadConsent(session, patient, file, inputs, save, placements, answers);
-    documentStatus.textContent = "Verifica il paziente, i valori, le unità e la data prima di scaricare la copia.";
+    documentStatus.textContent = "Verifica il paziente, i valori, le unità e la data. Il PDF non include risposte di sicurezza non confermate.";
   }
 
   function currentConsentPatient(patient) {
-    const current = readConsentPatient();
+    const current = readConsentPatient(patient.maxAgeDays);
     return current?.title === patient.title && current.key === patient.key;
   }
 
@@ -2531,13 +2633,20 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     }
     setDocumentBusy(session, true);
     save.disabled = true;
+    for (const {field} of inputs) field.disabled = true;
+    for (const {tentative, confirm} of answers) {
+      tentative.disabled = true;
+      if (confirm) confirm.disabled = true;
+    }
     try {
-      const updates = inputs.map(({ widgets, field, existing }) => ({ widgets, value: field.value.trim(), existing }))
+      const updates = inputs.filter(({ existing }) => !existing).map(({ widgets, field, existing }) => ({ widgets, value: field.value.trim(), existing }))
         .filter(({ value, existing }) => value !== existing);
-      const marks = answers.filter(({ select }) => select.value).map(({ question, select }) => question[select.value]);
+      const marks = SegretarioConsentData.confirmedMarks(answers);
       if (!updates.length && !marks.length && !placements.length) throw new Error("Compila un campo o posiziona la firma prima di scaricare.");
       const bytes = await withLocalPdf(file, async pdf => {
+        if (!sameVisitChart(session.chart) || !currentConsentPatient(patient) || session.consentFile !== file) throw new Error("Cartella o modulo cambiato.");
         if (placements.length) await writeConsentPlacements(pdf, placements);
+        if (!sameVisitChart(session.chart) || !currentConsentPatient(patient) || session.consentFile !== file) throw new Error("Cartella o modulo cambiato.");
         for (const { widgets, value } of updates) {
           for (const widget of widgets) pdf.annotationStorage.setValue(widget.id, { value });
         }
@@ -2570,6 +2679,11 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     } finally {
       if (documentSession === session) setDocumentBusy(session, false);
       save.disabled = false;
+      for (const {field} of inputs) field.disabled = false;
+      for (const {tentative, confirm} of answers) {
+        tentative.disabled = false;
+        if (confirm) confirm.disabled = !tentative.value;
+      }
     }
   }
 
@@ -2619,6 +2733,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
   documentFileButton.onclick = () => { if (!documentSession?.busy) documentFile.click(); };
   documentFile.onchange = () => {
     if (!documentSession || documentSession.busy || !documentFile.files?.length) return;
+    if (documentSession.consentFile !== documentFile.files[0]) documentSession.consentMaxDays = undefined;
     bindDocumentChart(documentSession);
     runDocumentMode(true);
   };

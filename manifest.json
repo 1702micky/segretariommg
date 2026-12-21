@@ -40,6 +40,8 @@
         "vendor/segretario-mmg/unprescribed-extraction.js",
         "vendor/segretario-mmg/unprescribed-entry.js",
         "vendor/segretario-mmg/prescription-list.js",
+        "vendor/segretario-mmg/consent-form-layout.js",
+        "vendor/segretario-mmg/consent-form-data.js",
         "segretario.js"
       ],
       "run_at": "document_idle"

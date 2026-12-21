@@ -1,0 +1,9 @@
+# Consensi RM: precompilazione locale (candidato)
+
+1. Aprire la scheda corretta in Eumed e caricare un modello PDF vuoto da **Consensi RM e mezzo di contrasto**.
+2. Verificare anteprima, anagrafica, unità e date. I moduli digitali con linee o riquadri liberi vengono riconosciuti solo se l'etichetta è abbinabile in modo univoco. Nei campi AcroForm generici usa l'etichetta stampata quando la posizione è univoca. Un dato assente, dubbio o in conflitto non è indovinato o sovrascritto.
+3. Per peso e creatininemia serve una misura della stessa scheda, con fonte strutturata, unità e data di misurazione/prelievo. Sono ammessi al massimo 120 giorni di calendario, inclusi; una struttura può richiedere un periodo più breve, applicabile dal modulo. La data futura, assente o non certa non è utilizzabile. Non si convertono le unità in automatico. I 120 giorni sono un limite informatico e non stabiliscono l'idoneità al mezzo di contrasto.
+4. Nelle coppie Sì/No riconosciute, **«No · da confermare» è solo la proposta visualizzata**: senza il pulsante di conferma della singola voce, la risposta non verrà scritta. Si può scegliere Sì o lasciare vuota la risposta. Nei PDF piatti la crocetta è solo manuale, e si può rimuovere.
+5. Il PDF esportato è una copia riaperta e verificata prima del download; l'originale non cambia. Cambiare scheda o file invalida la bozza. I dati non vengono inviati fuori dal browser.
+
+Restano in modalità manuale i PDF scansionati o con geometria non interpretabile, i campi ambigui e la firma. I PDF protetti, già firmati digitalmente o in formato XFA non sono scritti. Il riconoscimento geometrico esamina al massimo le prime 20 pagine; le altre restano disponibili nell'editor. Alcune schede Eumed possono non mostrare nome e cognome separati o le colonne di data misura/prelievo: in questi casi verificare e compilare a mano, senza usare la data generica della riga come sostituto.
