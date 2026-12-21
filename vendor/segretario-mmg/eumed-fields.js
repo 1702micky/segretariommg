@@ -1,28 +1,28 @@
 "use strict";
 
   function typeVaadinChar(input, char) {
-    input.dispatchEvent(new KeyboardEvent("keydown", {
+    eumedAction(input, "dispatchEvent", new KeyboardEvent("keydown", {
       key: char,
       bubbles: true,
       cancelable: true
     }));
 
-    input.dispatchEvent(new KeyboardEvent("keypress", {
+    eumedAction(input, "dispatchEvent", new KeyboardEvent("keypress", {
       key: char,
       bubbles: true,
       cancelable: true
     }));
 
-    input.dispatchEvent(new InputEvent("beforeinput", {
+    eumedAction(input, "dispatchEvent", new InputEvent("beforeinput", {
       inputType: "insertText",
       data: char,
       bubbles: true,
       cancelable: true
     }));
 
-    document.execCommand("insertText", false, char);
+    eumedAction(document, "execCommand", "insertText", false, char);
 
-    input.dispatchEvent(new KeyboardEvent("keyup", {
+    eumedAction(input, "dispatchEvent", new KeyboardEvent("keyup", {
       key: char,
       bubbles: true
     }));
@@ -46,7 +46,7 @@
       } catch {}
     }
 
-    input.dispatchEvent(event);
+    eumedAction(input, "dispatchEvent", event);
   }
 
   function vaadinDoubleClick(el) {
@@ -54,7 +54,7 @@
     vaadinClick(el);
     vaadinClick(el);
     const r = el.getBoundingClientRect();
-    el.dispatchEvent(new MouseEvent("dblclick", {
+    eumedAction(el, "dispatchEvent", new MouseEvent("dblclick", {
       bubbles: true, cancelable: true, view: window,
       clientX: r.left + r.width/2,
       clientY: r.top + r.height/2,
@@ -148,14 +148,14 @@
       return false;
     }
 
-    input.dispatchEvent(new Event("change", { bubbles: true }));
+    eumedAction(input, "dispatchEvent", new Event("change", { bubbles: true }));
 
-    input.dispatchEvent(new FocusEvent("focusout", {
+    eumedAction(input, "dispatchEvent", new FocusEvent("focusout", {
       bubbles: true,
       relatedTarget: document.body
     }));
 
-    input.blur();
+    eumedAction(input, "blur");
 
     await sleep(CONFIG.commitWaitMs);
 
@@ -354,7 +354,7 @@
   function selectWholeVaadinInput(input) {
     if (!input) return;
 
-    try { input.focus(); } catch {}
+    try { eumedAction(input, "focus"); } catch {}
 
     try {
       input.select();
@@ -370,7 +370,7 @@
     // Evento legacy utile a GWT; la selezione vera viene comunque
     // applicata tramite select()/setSelectionRange().
     try {
-      input.dispatchEvent(
+      eumedAction(input, "dispatchEvent",
         new KeyboardEvent("keydown", {
           key: "a",
           code: "KeyA",
@@ -379,7 +379,7 @@
           cancelable: true
         })
       );
-      input.dispatchEvent(
+      eumedAction(input, "dispatchEvent",
         new KeyboardEvent("keyup", {
           key: "a",
           code: "KeyA",
@@ -392,6 +392,7 @@
   }
 
   function setNativeInputValue(input, value) {
+    if (typeof checkEumedWriteTarget === "function") checkEumedWriteTarget(input);
     try {
       const proto =
         typeof HTMLTextAreaElement !== "undefined" && input instanceof HTMLTextAreaElement
@@ -410,7 +411,7 @@
         input.value = value;
       }
 
-      input.dispatchEvent(
+      eumedAction(input, "dispatchEvent",
         new InputEvent("input", {
           bubbles: true,
           cancelable: false,
@@ -438,7 +439,7 @@
     await sleep(20);
 
     try {
-      document.execCommand(
+      eumedAction(document, "execCommand",
         "insertText",
         false,
         target
@@ -465,7 +466,7 @@
     selectWholeVaadinInput(input);
 
     try {
-      document.execCommand("delete", false);
+      eumedAction(document, "execCommand", "delete", false);
     } catch {}
 
     if (String(input.value || "").trim()) {
@@ -476,8 +477,9 @@
             "value"
           )?.set;
 
+        if (typeof checkEumedWriteTarget === "function") checkEumedWriteTarget(input);
         setter?.call(input, "");
-        input.dispatchEvent(
+        eumedAction(input, "dispatchEvent",
           new InputEvent("input", {
             bubbles: true,
             inputType: "deleteContentBackward"
@@ -591,12 +593,12 @@
     dispatchVaadinKey(input, "keypress", "Enter", "Enter", 13);
     dispatchVaadinKey(input, "keyup", "Enter", "Enter", 13);
 
-    input.dispatchEvent(new Event("change", { bubbles: true }));
-    input.dispatchEvent(new FocusEvent("focusout", {
+    eumedAction(input, "dispatchEvent", new Event("change", { bubbles: true }));
+    eumedAction(input, "dispatchEvent", new FocusEvent("focusout", {
       bubbles: true,
       relatedTarget: document.body
     }));
-    input.blur();
+    eumedAction(input, "blur");
 
     // Forza anche l'uscita dall'editor della riga, come per il FilterSelect.
     const commitCell =
@@ -883,7 +885,7 @@
           await sleep(30);
 
           if (sameNumericValue(input.value, def.expected)) {
-            input.dispatchEvent(
+            eumedAction(input, "dispatchEvent",
               new Event("change", { bubbles: true })
             );
           }
@@ -910,7 +912,7 @@
             document.activeElement;
 
           try {
-            active?.dispatchEvent(
+            eumedAction(active, "dispatchEvent",
               new FocusEvent("focusout", {
                 bubbles: true,
                 relatedTarget: document.body

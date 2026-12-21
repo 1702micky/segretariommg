@@ -689,10 +689,71 @@ button:disabled {
   let lastAnalyzedText = "";
   let currentUploadedFile = null;
   let activeTextSource = "manuale";
-  let prescriptionVisitChart = null;
+  let workflowSourceChart = null;
+  let workflowChartObserver = null;
+  let workflowWriteTarget = null;
+
+  function bindWorkflowSource(chart = currentVisitChart()) {
+    workflowChartObserver?.disconnect();
+    workflowChartObserver = null;
+    workflowSourceChart = chart;
+    if (!chart || typeof MutationObserver !== "function") return;
+    workflowChartObserver = new MutationObserver(() => {
+      if (workflowSourceChart !== chart || sameVisitChart(chart)) return;
+      discardWorkflowForChartChange();
+    });
+    workflowChartObserver.observe(document.body, {
+      subtree: true, childList: true, characterData: true,
+      attributes: true, attributeFilter: ["class", "style", "hidden"]
+    });
+  }
+
+  function discardWorkflowForChartChange() {
+    bindWorkflowSource(null);
+    currentUploadedFile = null;
+    fileInput.value = "";
+    fileStatus.textContent = "";
+    textarea.value = "";
+    activeTextSource = "manuale";
+    invalidate();
+    resultsBox.textContent = "Cartella cambiata o non riconosciuta. Incolla o carica di nuovo il documento nella cartella corretta. Se la compilazione era iniziata, verifica in Eumed le righe già modificate.";
+  }
+
+  function workflowChartIsCurrent(chart) {
+    return Boolean(chart && workflowSourceChart === chart && sameVisitChart(chart));
+  }
+
+  function requireWorkflowSource() {
+    const chart = workflowSourceChart;
+    if (workflowChartIsCurrent(chart)) return chart;
+    discardWorkflowForChartChange();
+    return null;
+  }
+
+  function assertWorkflowChart(chart) {
+    if (!workflowChartIsCurrent(chart)) throw new Error("Cartella, schermata o sorgente cambiata. Inserimento interrotto; verifica le righe già modificate.");
+  }
+
+  function beginWorkflowWrite(chart) {
+    assertWorkflowChart(chart);
+    if (workflowWriteTarget) throw new Error("È già in corso una compilazione Eumed.");
+    const target = { chart, cancelled: false };
+    workflowWriteTarget = target;
+    return target;
+  }
+
+  function endWorkflowWrite(target) {
+    if (workflowWriteTarget === target) workflowWriteTarget = null;
+  }
+
+  function checkEumedWriteTarget(targetNode) {
+    if (!workflowWriteTarget) return;
+    if (workflowWriteTarget.cancelled) throw new Error("Compilazione Eumed annullata; verifica le righe già modificate.");
+    assertWorkflowChart(workflowWriteTarget.chart);
+    if (targetNode?.isConnected === false) throw new Error("La riga Eumed non è più attiva.");
+  }
 
   function invalidate() {
-    prescriptionVisitChart = null;
     validated = [];
     validatedLongReports = [];
     unprescribedNumeric = [];
@@ -1111,7 +1172,30 @@ button:disabled {
   const documentOcrSlow = clinicalEl("documentOcrSlow");
   const documentClear = clinicalEl("documentClear");
 
+  function bindDocumentChart(session) {
+    session.chartObserver?.disconnect();
+    session.chart = currentVisitChart();
+    if (!session.chart) return;
+    if (typeof MutationObserver !== "function") return;
+    session.chartObserver = new MutationObserver(() => {
+      if (documentSession !== session || sameVisitChart(session.chart)) return;
+      resetDocumentInput();
+      documentStatus.textContent = "La cartella è cambiata. Ricarica il documento dalla cartella corretta.";
+      setDocumentBusy(session, session.busy);
+    });
+    session.chartObserver.observe(document.body, {
+      subtree: true, childList: true, characterData: true,
+      attributes: true, attributeFilter: ["class", "style", "hidden"]
+    });
+  }
+
   function resetDocumentInput() {
+    if (documentSession) {
+      documentSession.chartObserver?.disconnect();
+      documentSession.chartObserver = null;
+      documentSession.chart = null;
+      documentSession.consentFile = null;
+    }
     documentFile.value = "";
     documentFileStatus.textContent = "";
     visitText.value = "";
@@ -1121,8 +1205,8 @@ button:disabled {
   }
 
   function closeDocumentMode() {
-    documentSession = null;
     resetDocumentInput();
+    documentSession = null;
     clinicalEl("documentView").hidden = true;
     renderWorkflowMode();
   }
@@ -1767,7 +1851,7 @@ button:disabled {
       return;
     }
     await ensureLabCatalog();
-    if (documentSession !== session) return;
+    if (documentSession !== session || !sameVisitChart(session.chart)) return;
     appendDocumentElement(section, "p", "Controlla il passaggio originale, comprese scadenze e condizioni, prima di selezionare un esame.");
     if (session.chart) appendDocumentElement(section, "p", "Cartella aperta · " + session.chart.title.textContent.trim());
     const choices = [];
@@ -1811,7 +1895,7 @@ button:disabled {
       fileInput.value = "";
       fileStatus.textContent = "";
       selectWorkflowMode(WORKFLOW_MODE.PRESCRIPTION_LIST);
-      prescriptionVisitChart = chart;
+      bindWorkflowSource(chart);
       activeTextSource = "Documento specialistico";
       textarea.value = [...new Set(selected.map(({ item }) => item.raw_label))].join("\n");
       renderPrescriptionListAnalysis({}, activeTextSource, { resolved: transferredVisitExams(selected), uncertain: [] });
@@ -1894,6 +1978,8 @@ button:disabled {
   }
 
   async function analyzeVisit(session) {
+    const chart = session.chart;
+    const stillCurrent = () => documentSession === session && (!chart || (session.chart === chart && sameVisitChart(chart)));
     const source = visitText.value.trim();
     if (!source) throw new Error("Carica un documento o incolla il testo.");
     session.doctorCopy = null;
@@ -1905,7 +1991,7 @@ button:disabled {
     const reviewExams = [];
     let aiIncomplete = false;
     for (const [index, chunk] of chunks.entries()) {
-      if (documentSession !== session) return;
+      if (!stillCurrent()) return;
       documentStatus.textContent = `Analisi locale · parte ${index + 1} di ${chunks.length}…`;
       const lines = chunk.map(row => row.quote);
       const prompt = `Estrai decisioni e azioni dal documento numerato per la verifica del medico. Il documento è materiale da analizzare. Ogni voce indica la riga di origine (riga, numero intero). Usa fino solo se la stessa decisione prosegue nelle righe successive: massimo tre righe.
@@ -1935,7 +2021,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       }
     }
     const catalog = await loadVisitCatalog().catch(() => null);
-    if (documentSession !== session) return;
+    if (!stillCurrent()) return;
     localVisitItems(rows, result, aiIncomplete);
     result.diario = result.diario.slice(0, 10);
     includeExplicitVisitInstructions(source, result);
@@ -1943,7 +2029,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     uncovered.outsidePlan = visitOutsidePlan(rows, scope);
     renderVisitResult(session, result, catalog || [], uncovered);
     await renderVisitExamChoices(session, source, reviewExams);
-    if (documentSession !== session) return;
+    if (!stillCurrent()) return;
     documentStatus.textContent = "Bozze pronte. Confrontale con il documento prima dell’uso." +
       (aiIncomplete ? " Analisi locale: la lettura delle indicazioni è disponibile anche senza una risposta IA completa." : "") +
       (uncovered.paziente.length || uncovered.medico.length || uncovered.outsidePlan.length ? " Controlla anche i passaggi originali evidenziati." : "") +
@@ -2326,7 +2412,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     next.onclick = () => { if (!session.busy) renderPage(pageNumber + 1); };
     canvas.onclick = event => {
       if (!viewport || session.busy || documentSession !== session) return;
-      if (!currentConsentPatient(patient)) {
+      if (!sameVisitChart(session.chart) || !currentConsentPatient(patient)) {
         documentResult.replaceChildren();
         documentStatus.textContent = "La cartella è cambiata. Rileggi il modulo.";
         return;
@@ -2365,6 +2451,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
   async function prepareConsent(session, file) {
     if (!file || !/\.pdf$/i.test(file.name)) throw new Error("Carica il modulo PDF.");
     const patient = readConsentPatient();
+    session.consentFile = file;
     const form = await withLocalPdf(file, async pdf => {
       const { info } = await pdf.getMetadata();
       if (info.IsSignaturesPresent) throw new Error("Il modulo contiene firme digitali. Usa il modello originale da compilare.");
@@ -2378,7 +2465,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       if (!consentModificationAllowed(permissions, flat)) throw new Error("Il PDF protegge il modulo dalla modifica.");
       return { fields, questions: consentBinaryQuestions(data), flat, totalPages: pdf.numPages, allowStamp: consentModificationAllowed(permissions, true) };
     });
-    if (documentSession !== session) return;
+    if (documentSession !== session || session.consentFile !== file || documentFile.files?.[0] !== file) return;
     if (!patient || !currentConsentPatient(patient)) {
       throw new Error("Apri la cartella del paziente in Eumed e rileggi il modulo.");
     }
@@ -2436,8 +2523,8 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
   }
 
   async function downloadConsent(session, patient, file, inputs, save, placements, answers = []) {
-    if (documentSession !== session || session.busy) return;
-    if (!currentConsentPatient(patient)) {
+    if (documentSession !== session || session.busy || session.consentFile !== file || documentFile.files?.[0] !== file) return;
+    if (!sameVisitChart(session.chart) || !currentConsentPatient(patient)) {
       documentResult.replaceChildren();
       documentStatus.textContent = "La cartella è cambiata. Rileggi il modulo.";
       return;
@@ -2472,8 +2559,8 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
           }
         }
       });
-      if (documentSession !== session) return;
-      if (!currentConsentPatient(patient)) {
+      if (documentSession !== session || session.consentFile !== file || documentFile.files?.[0] !== file) return;
+      if (!sameVisitChart(session.chart) || !currentConsentPatient(patient)) {
         documentResult.replaceChildren();
         throw new Error("La cartella è cambiata. Rileggi il modulo.");
       }
@@ -2489,7 +2576,13 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
   async function runDocumentMode(readFile, mode = "auto") {
     const session = documentSession;
     if (!session || session.busy) return;
-    if (!session.consent) session.chart = currentVisitChart();
+    if (!sameVisitChart(session.chart)) {
+      resetDocumentInput();
+      setDocumentBusy(session, false);
+      documentStatus.textContent = "Apri la cartella del paziente e ricarica il documento o reincolla il testo.";
+      return;
+    }
+    const startingChart = session.chart;
     const file = documentFile.files?.[0];
     documentFileStatus.textContent = file?.name || "";
     setDocumentBusy(session, true);
@@ -2504,7 +2597,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
           const text = /\.pdf$/i.test(file.name)
             ? await extractTextFromPdfFile(file, null, { mode, documentType: "specialistico" })
             : await extractTextFromImageFile(file, null, { mode: mode === "auto" ? "paddle" : mode, documentType: "specialistico" });
-          if (documentSession !== session) return;
+          if (documentSession !== session || session.chart !== startingChart || !sameVisitChart(startingChart)) return;
           visitText.value = text;
         }
         await analyzeVisit(session);
@@ -2524,7 +2617,11 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
   clinicalEl("documentBack").onclick = closeDocumentMode;
   documentRun.onclick = () => runDocumentMode(false);
   documentFileButton.onclick = () => { if (!documentSession?.busy) documentFile.click(); };
-  documentFile.onchange = () => { if (documentFile.files?.length) runDocumentMode(true); };
+  documentFile.onchange = () => {
+    if (!documentSession || documentSession.busy || !documentFile.files?.length) return;
+    bindDocumentChart(documentSession);
+    runDocumentMode(true);
+  };
   documentOcrFast.onclick = () => runDocumentMode(true, "paddle");
   documentOcrSlow.onclick = () => runDocumentMode(true, "qwen");
   documentClear.onclick = () => {
@@ -2534,6 +2631,13 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     documentStatus.textContent = documentSession.consent ? "Carica il modulo PDF." : "Carica un documento o incolla il testo.";
   };
   visitText.oninput = () => {
+    if (!documentSession || documentSession.busy) return;
+    if (!documentSession.chart) bindDocumentChart(documentSession);
+    if (!sameVisitChart(documentSession.chart)) {
+      resetDocumentInput();
+      documentStatus.textContent = "La cartella è cambiata. Reincolla il testo nella cartella corretta.";
+      return;
+    }
     documentResult.replaceChildren();
     documentStatus.classList.remove("error");
     documentStatus.textContent = "Testo modificato. Analizza per aggiornare le bozze.";
@@ -2594,6 +2698,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
   }
 
   function selectWorkflowMode(mode) {
+    if (isBusy) return;
     activeWorkflowMode = mode;
     invalidate();
     renderWorkflowMode();
@@ -2667,6 +2772,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
   });
 
   textarea.addEventListener("input", () => {
+    bindWorkflowSource(currentVisitChart());
     // Se l'utente passa da un file a una lista incollata, la lista manuale
     // deve avere la precedenza sul vecchio allegato.
     if (activeWorkflowMode === WORKFLOW_MODE.PRESCRIPTION_LIST) {
@@ -2688,6 +2794,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
   function analyzeDirect() {
     if (isBusy) return;
 
+    if (!requireWorkflowSource()) return;
     invalidate();
 
     const parsed = parseDirectText(textarea.value);
@@ -2845,12 +2952,16 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       return;
     }
 
+    const chart = requireWorkflowSource();
+    if (!chart) return;
+    invalidate();
     setBusy(true);
     prescriptionListItems = [];
     prescriptionListUncertain = [];
     prescriptionCompletedCodes.clear();
     try {
       const payload = await extractPrescriptionListWithQwenText(text, renderPrescriptionQwenProgress);
+      assertWorkflowChart(chart);
       renderPrescriptionListAnalysis(payload, activeTextSource || "testo incollato");
     } catch (error) {
       prescriptionListItems = [];
@@ -2863,6 +2974,9 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
 
   async function analyzePrescriptionUploadedFile(file) {
     if (isBusy || !file) return;
+    bindWorkflowSource(currentVisitChart());
+    const chart = requireWorkflowSource();
+    if (!chart) return;
     currentUploadedFile = file;
     invalidate();
     setBusy(true);
@@ -2871,6 +2985,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
 
     try {
       const payload = await extractPrescriptionListFromFile(file, renderPrescriptionQwenProgress);
+      assertWorkflowChart(chart);
       const selectedText = (payload.items || []).map(x => x.raw_label).join("\n");
       textarea.value = selectedText;
       activeTextSource = "IA per immagini · lista selezionata";
@@ -2878,7 +2993,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       renderPrescriptionListAnalysis(payload, activeTextSource);
     } catch (error) {
       resultsBox.innerHTML = `<div class="row error">Analisi IA per immagini non completata.<span class="small">${escapeHtml(error?.message || String(error))}</span></div>`;
-      fileStatus.textContent = file.name || "";
+      fileStatus.textContent = workflowChartIsCurrent(chart) ? file.name || "" : "";
     } finally {
       setBusy(false);
       fileInput.value = "";
@@ -2887,13 +3002,8 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
 
   async function compilePrescriptionList() {
     if (isBusy || !prescriptionListItems.length) return;
-    const chart = prescriptionVisitChart;
-    if (chart && !sameVisitChart(chart)) {
-      invalidate();
-      textarea.value = "";
-      resultsBox.textContent = "La cartella è cambiata. Riapri la lettera nella cartella corretta.";
-      return;
-    }
+    const chart = requireWorkflowSource();
+    if (!chart) return;
 
     if (!prescriptionPageIsReady()) {
       resultsBox.innerHTML = `
@@ -2905,6 +3015,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       return;
     }
 
+    const writeTarget = beginWorkflowWrite(chart);
     setBusy(true);
     const started = performance.now();
     try {
@@ -2921,7 +3032,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
             </div>
           `;
         },
-        () => !chart || sameVisitChart(chart)
+        () => workflowChartIsCurrent(chart)
       );
 
       const elapsed = ((performance.now() - started) / 1000).toFixed(1);
@@ -2959,6 +3070,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     } catch (error) {
       resultsBox.innerHTML = `<div class="row error">Errore durante la prescrizione della lista.<span class="small">${escapeHtml(error?.message || String(error))}</span><span class="small">Nessun pulsante Ricette è stato premuto.</span></div>`;
     } finally {
+      endWorkflowWrite(writeTarget);
       setBusy(false);
     }
   }
@@ -2988,6 +3100,8 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       return;
     }
 
+    const chart = requireWorkflowSource();
+    if (!chart) return;
     setBusy(true);
 
     try {
@@ -3002,6 +3116,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
           </div>`;
       });
 
+      assertWorkflowChart(chart);
       const targetExams =
         getEmptyEumedExams();
 
@@ -3056,6 +3171,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
           }
         );
 
+      assertWorkflowChart(chart);
       const extraction = analysis.merged;
 
       validated = extraction.results || [];
@@ -3359,9 +3475,12 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
 
     if (isBusy || !hasCompilableItems()) return;
 
+    const chart = requireWorkflowSource();
+    if (!chart) return;
     const numericSnapshot = validated.map(x => ({ ...x }));
     const longSnapshot = validatedLongReports.map(x => ({ ...x }));
 
+    const writeTarget = beginWorkflowWrite(chart);
     setBusy(true);
 
     try {
@@ -3417,6 +3536,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         );
       }
 
+      assertWorkflowChart(chart);
       if (!longResult.success) {
         resultsBox.innerHTML = `
           <div class="row error">
@@ -3635,6 +3755,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       `;
 
     } finally {
+      endWorkflowWrite(writeTarget);
       setBusy(false);
     }
   }
@@ -3707,6 +3828,8 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       return;
     }
 
+    const chart = requireWorkflowSource();
+    if (!chart) return;
     setBusy(true);
 
     try {
@@ -3724,6 +3847,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         }
       });
 
+      assertWorkflowChart(chart);
       unprescribedNumeric = extraction.numeric;
       unprescribedComplex = extraction.complex;
       unprescribedUncertain = extraction.uncertain;
@@ -3758,6 +3882,8 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
   async function compileUnprescribedValidated() {
     if (isBusy || !hasCompilableItems()) return;
 
+    const chart = requireWorkflowSource();
+    if (!chart) return;
     const numeric = unprescribedNumeric.map(x => ({ ...x }));
     const complex = unprescribedComplex.map(x => ({ ...x }));
     const items = [...numeric, ...complex];
@@ -3771,6 +3897,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       return;
     }
 
+    const writeTarget = beginWorkflowWrite(chart);
     setBusy(true);
     const started = Date.now();
 
@@ -3784,6 +3911,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
           </div>`;
       });
 
+      assertWorkflowChart(chart);
       const elapsed = Date.now() - started;
 
       // Gli elementi già confermati non restano più "pronti": un secondo click
@@ -3818,6 +3946,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
           <span class="small">Nessun Salva generale è stato premuto.</span>
         </div>`;
     } finally {
+      endWorkflowWrite(writeTarget);
       setBusy(false);
     }
   }
@@ -5343,7 +5472,10 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       return;
     }
 
+    const chart = requireWorkflowSource();
+    if (!chart) return;
     invalidate();
+    const writeTarget = beginWorkflowWrite(chart);
     setBusy(true);
     examRowSelectionCache.clear();
 
@@ -5352,6 +5484,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
 
     try {
       await ensureLabCatalog();
+      assertWorkflowChart(chart);
 
       resultsBox.innerHTML =
         '<div class="summary">INSERIMENTO AUTOMATICO · indicizzazione completa di Eumed…</div>';
@@ -5365,6 +5498,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
             </div>`;
         });
 
+      assertWorkflowChart(chart);
       const targetExams =
         getEmptyEumedExams();
 
@@ -5373,6 +5507,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         // prescription rows. This path never invokes a writer.
         resultsBox.innerHTML='<div class="summary">Nessuna riga vuota in Eumed. Analisi del referto per preparare il blocco da copiare...</div>';
         const analysis=await extractUnprescribedFromReport(text);
+        assertWorkflowChart(chart);
         const transferText=buildPrescribedTransferText({reportDate:analysis.reportDate,
           recognizedNotInGrid:analysis.numeric.map(item=>({...item,value:item.originalValue || item.value,unit:item.originalUnit || item.unit}))},text);
         resultsBox.innerHTML =
@@ -5444,6 +5579,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
           }
         );
 
+      assertWorkflowChart(chart);
       const strongWriteSet =
         buildStrongParserWriteSet(
           plan
@@ -5544,14 +5680,16 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         })();
 
       // Le due attività procedono realmente insieme.
-      const [
-        analysis,
-        strongWriter
-      ] =
-        await Promise.all([
-          qwenPromise,
-          strongWriterPromise
-        ]);
+      try {
+        await Promise.all([qwenPromise, strongWriterPromise]);
+      } catch (error) {
+        writeTarget.cancelled = true;
+        await Promise.allSettled([qwenPromise, strongWriterPromise]);
+        throw error;
+      }
+      assertWorkflowChart(chart);
+      const analysis = await qwenPromise;
+      const strongWriter = await strongWriterPromise;
 
       const parserExtraction =
         analysis.parserExtraction;
@@ -5647,6 +5785,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         Date.now() -
         qwenWriterStartedAt;
 
+      assertWorkflowChart(chart);
       validated = merged.results;
       validatedLongReports =
         merged.longReports;
@@ -5861,6 +6000,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
           </span>
         </div>`;
     } finally {
+      endWorkflowWrite(writeTarget);
       setBusy(false);
     }
   }
@@ -5884,6 +6024,8 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       throw new Error("In modalità lista i file vengono analizzati direttamente da IA per immagini, senza OCR leggero.");
     }
     if(!currentUploadedFile) throw new Error("Carica prima un PDF/JPEG/PNG.");
+    const chart = requireWorkflowSource();
+    if (!chart) throw new Error("Ricarica il documento dalla cartella corretta.");
     const file=currentUploadedFile;
     const lower=String(file.name||"").toLowerCase();
     const isPdf=file.type==="application/pdf"||lower.endsWith(".pdf");
@@ -5893,6 +6035,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     const text=isPdf
       ? await extractTextFromPdfFile(file,info=>renderOcrProgress(info,effectiveMode),{mode:effectiveMode})
       : await extractTextFromImageFile(file,info=>renderOcrProgress(info,effectiveMode),{mode:effectiveMode==="auto"?"paddle":effectiveMode});
+    assertWorkflowChart(chart);
     if(text.trim().length<20) throw new Error("Il file non ha prodotto testo sufficiente.");
     textarea.value=text;
     activeTextSource=effectiveMode==="qwen"?"lettura con IA":effectiveMode==="paddle"?"lettura rapida":isPdf?"lettura PDF e immagini":"lettura rapida";
@@ -5910,6 +6053,8 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       return;
     }
     if(isBusy||!file)return;
+    bindWorkflowSource(currentVisitChart());
+    if (!requireWorkflowSource()) return;
     currentUploadedFile=file;
     invalidate(); setBusy(true);
     fileStatus.textContent=`File: ${file.name}`;
@@ -6023,6 +6168,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
   clearButton.addEventListener("click", () => {
     if (isBusy) return;
     textarea.value = "";
+    bindWorkflowSource(null);
     currentUploadedFile = null;
     activeTextSource = "manuale";
     fileStatus.textContent = "";
@@ -6202,6 +6348,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     destroy() {
       closeClinicalReview();
       destroyPaddleSandbox();
+      bindWorkflowSource(null);
       host.remove();
       delete window.SegretarioMMG;
     }

@@ -9,7 +9,7 @@ const scripts = require('../manifest.json').content_scripts[0].js;
 const source = scripts.map(file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8')).join('\n');
 const labMatching = require('../vendor/segretario-mmg/lab-matching.js');
 function load(names, globals = {}, existingContext = null) {
-  const context = existingContext || vm.createContext({ SegretarioLab: labMatching, sleep: async () => {}, ...globals });
+  const context = existingContext || vm.createContext({ SegretarioLab: labMatching, sleep: async () => {}, eumedAction: (target, method, ...args) => target?.[method](...args), ...globals });
   for (const name of names) {
     if (Object.hasOwn(labMatching, name)) {
       context[name] = labMatching[name];
@@ -1360,6 +1360,7 @@ test('no empty Eumed rows runs read-only analysis and offers transfer without in
   Object.assign(c,{isBusy:false,textarea:{value:inlineLabFixture},resultsBox:{innerHTML:''},
     invalidate(){},setBusy(value){c.isBusy=value;},examRowSelectionCache:new Map(),ensureLabCatalog:async()=>{},
     scanAllEumedRows:async()=>({count:0}),getEmptyEumedExams:()=>[],
+    requireWorkflowSource:()=>({}),beginWorkflowWrite:()=>({}),endWorkflowWrite(){},assertWorkflowChart(){},
     extractUnprescribedFromReport:async()=>{reads++;return {reportDate:'2026-02-01',numeric:[]};},
     setExamRecords:async()=>{writes++;throw Error('Unexpected writer');},
     writeNonPrescribedItems:async()=>{writes++;throw Error('Unexpected writer');}});
@@ -2362,4 +2363,59 @@ test('a single grid row cannot substitute HDL for non-HDL or urine glucose for s
     assert.equal(c.resolveExamName(source).exam,source);
   }
   assert.equal(c.matchCatalogForCreation('non-HDL',{}).blocked,true);
+});
+
+test('prescription paste and async completion are tied to the originating chart', async () => {
+  const B = {id:'B'};
+  const A = {id:'A'};
+  let visible = A, resolve, renders = 0, writes = 0;
+  const c = load(['workflowChartIsCurrent','requireWorkflowSource','assertWorkflowChart',
+    'beginWorkflowWrite','endWorkflowWrite','analyzePrescriptionList','compilePrescriptionList'], {
+    isBusy:false, textarea:{value:'Analita di prova'}, resultsBox:{}, workflowSourceChart:A, workflowWriteTarget:null,
+    sameVisitChart:chart=>visible===chart, invalidate(){c.prescriptionListItems=[];},
+    prescriptionListItems:[], prescriptionListUncertain:[], prescriptionCompletedCodes:new Set(),
+    prescriptionPageIsReady:()=>true, performance:{now:()=>1}, escapeHtml:String, activeTextSource:'manuale',
+    discardWorkflowForChartChange(){c.prescriptionListItems=[];c.workflowSourceChart=null;c.textarea.value='';},
+    setBusy(v){c.isBusy=v;}, renderPrescriptionQwenProgress(){},
+    extractPrescriptionListWithQwenText:()=>new Promise(r=>{resolve=r;}),
+    renderPrescriptionListAnalysis(){renders++;c.prescriptionListItems=[item()];},
+    writePrescriptionListItems:async(_items,_done,_progress,valid)=>{
+      writes++;assert.equal(valid(),true); visible=B; assert.equal(valid(),false);
+      return {success:false,failed:item(),field:'Cartella cambiata'};
+    }
+  });
+  const a = c.analyzePrescriptionList();
+  visible=B; resolve({});
+  await a;
+  assert.equal(renders,0);
+  assert.match(c.resultsBox.innerHTML,/Cartella/);
+  visible=A;
+  let ready = c.analyzePrescriptionList();
+  resolve({}); await ready;
+  visible=B;
+  await c.compilePrescriptionList();
+  assert.equal(writes,0);
+  assert.equal(c.textarea.value,'');
+  visible=A; c.workflowSourceChart=A; c.textarea.value='Analita di prova';
+  ready=c.analyzePrescriptionList(); resolve({}); await ready;
+  await c.compilePrescriptionList();
+  assert.equal(writes,1);
+  assert.equal(c.workflowWriteTarget,null);
+  assert.match(c.resultsBox.innerHTML,/interrotta/);
+});
+
+test('guarded Eumed action is revalidated even after synchronous DOM events and while a writer is pending', () => {
+  const A={id:'A'}, B={id:'B'}; let current=A;
+  const c=load(['workflowChartIsCurrent','assertWorkflowChart','beginWorkflowWrite','endWorkflowWrite',
+    'checkEumedWriteTarget','eumedAction'], {
+    workflowSourceChart:A,workflowWriteTarget:null,sameVisitChart:chart=>current===chart
+  });
+  const target={isConnected:true, events:[],dispatchEvent(e){this.events.push(e);current=B;}};
+  const guard = c.beginWorkflowWrite(A);
+  c.eumedAction(target,'dispatchEvent','first');
+  assert.throws(()=>c.eumedAction(target,'dispatchEvent','second'),/Cartella/);
+  current=A; guard.cancelled=true;
+  assert.throws(()=>c.eumedAction(target,'dispatchEvent','third'),/annullata/);
+  assert.deepEqual(target.events,['first']);
+  c.endWorkflowWrite(guard);
 });

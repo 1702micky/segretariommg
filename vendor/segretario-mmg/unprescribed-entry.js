@@ -109,9 +109,9 @@
     };
 
     try {
-      target.dispatchEvent(new MouseEvent('mouseover', base));
-      target.dispatchEvent(new MouseEvent('mouseenter', { ...base, bubbles: false }));
-      target.dispatchEvent(new MouseEvent('mousemove', base));
+      eumedAction(target, "dispatchEvent", new MouseEvent('mouseover', base));
+      eumedAction(target, "dispatchEvent", new MouseEvent('mouseenter', { ...base, bubbles: false }));
+      eumedAction(target, "dispatchEvent", new MouseEvent('mousemove', base));
     } catch {}
 
     const loops = Math.max(1, Math.ceil(timeoutMs / 70));
@@ -395,11 +395,11 @@
     await sleep(25);
     selectWholeVaadinInput(input);
 
-    try { document.execCommand("insertText", false, target); } catch {}
+    try { eumedAction(document, "execCommand", "insertText", false, target); } catch {}
     await sleep(25);
 
     if (numeric ? sameNumericValue(input.value, target) : String(input.value || "").trim() === target) {
-      input.dispatchEvent(new Event("change", { bubbles: true }));
+      eumedAction(input, "dispatchEvent", new Event("change", { bubbles: true }));
       return true;
     }
 
@@ -411,7 +411,7 @@
       ? sameNumericValue(input.value, target)
       : String(input.value || "").trim() === target;
 
-    if (ok) input.dispatchEvent(new Event("change", { bubbles: true }));
+    if (ok) eumedAction(input, "dispatchEvent", new Event("change", { bubbles: true }));
     return ok;
   }
 
@@ -451,7 +451,7 @@
     if (!target) return false;
 
     vaadinClick(input);
-    try { input.focus(); } catch {}
+    try { eumedAction(input, "focus"); } catch {}
     await sleep(60);
     selectWholeVaadinInput(input);
 
@@ -460,14 +460,14 @@
     // scambiato per una selezione valida del ComboBox.
     setNativeInputValue(input, target);
     try {
-      input.dispatchEvent(new InputEvent("input", {
+      eumedAction(input, "dispatchEvent", new InputEvent("input", {
         bubbles: true,
         cancelable: false,
         inputType: "insertFromPaste",
         data: target
       }));
     } catch {
-      input.dispatchEvent(new Event("input", { bubbles: true }));
+      eumedAction(input, "dispatchEvent", new Event("input", { bubbles: true }));
     }
 
     // Il passaggio decisivo per Vaadin 8/GWT: un vero keyup legacy con
@@ -534,7 +534,7 @@
       ["click", 0]
     ]) {
       try {
-        target.dispatchEvent(new MouseEvent(type, { ...base, buttons }));
+        eumedAction(target, "dispatchEvent", new MouseEvent(type, { ...base, buttons }));
       } catch {}
     }
   }
@@ -590,15 +590,15 @@
       nearestControlFromCaption("Data", ".v-datefield input, input");
 
     if (!dateInput) {
-      try { input?.blur(); } catch {}
+      try { eumedAction(input, "blur"); } catch {}
       await sleep(80);
       return document.activeElement !== input;
     }
 
     try {
-      dateInput.focus({ preventScroll: true });
+      eumedAction(dateInput, "focus", { preventScroll: true });
     } catch {
-      try { dateInput.focus(); } catch {}
+      try { eumedAction(dateInput, "focus"); } catch {}
     }
     await sleep(100);
 
@@ -606,9 +606,9 @@
 
     // Secondo passaggio: forza esplicitamente l'uscita dal FilterSelect e poi
     // porta il focus sulla data. Non riscrive ne' riclicca l'Accertamento.
-    try { input?.blur(); } catch {}
+    try { eumedAction(input, "blur"); } catch {}
     await sleep(30);
-    try { dateInput.focus(); } catch {}
+    try { eumedAction(dateInput, "focus"); } catch {}
     await sleep(100);
 
     return document.activeElement === dateInput || document.activeElement !== input;
@@ -624,9 +624,9 @@
     // la verifica forte resta il pulsante blu + comparsa della nuova riga in Grid.
     const realTarget = deepestVisiblePointTarget(option) || option;
 
-    try { input.focus(); } catch {}
+    try { eumedAction(input, "focus"); } catch {}
     try {
-      realTarget.dispatchEvent(new MouseEvent("mouseover", {
+      eumedAction(realTarget, "dispatchEvent", new MouseEvent("mouseover", {
         bubbles: true, cancelable: true, composed: true, view: window
       }));
     } catch {}
@@ -860,9 +860,9 @@
     const target = formatDateForGrid(reportDate);
     const ok = await replaceVaadinDateInputFast(input, target, reportDate);
     if (!ok) return false;
-    input.dispatchEvent(new Event("change", { bubbles: true }));
-    input.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: document.body }));
-    input.blur();
+    eumedAction(input, "dispatchEvent", new Event("change", { bubbles: true }));
+    eumedAction(input, "dispatchEvent", new FocusEvent("focusout", { bubbles: true, relatedTarget: document.body }));
+    eumedAction(input, "blur");
     await sleep(50);
     return sameDateValue(input.value, reportDate);
   }

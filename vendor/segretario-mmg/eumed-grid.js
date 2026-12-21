@@ -1,5 +1,10 @@
 "use strict";
 
+  function eumedAction(target, method, ...args) {
+    if (typeof checkEumedWriteTarget === "function") checkEumedWriteTarget(target);
+    return target?.[method](...args);
+  }
+
   function vaadinClick(el) {
     if (!el) throw new Error("Elemento da cliccare assente.");
 
@@ -16,11 +21,11 @@
       button: 0
     };
 
-    el.dispatchEvent(new MouseEvent("mouseover", { ...base, buttons: 0 }));
-    el.dispatchEvent(new MouseEvent("mousemove", { ...base, buttons: 0 }));
-    el.dispatchEvent(new MouseEvent("mousedown", { ...base, buttons: 1 }));
-    el.dispatchEvent(new MouseEvent("mouseup", { ...base, buttons: 0 }));
-    el.dispatchEvent(new MouseEvent("click", { ...base, buttons: 0 }));
+    eumedAction(el, "dispatchEvent", new MouseEvent("mouseover", { ...base, buttons: 0 }));
+    eumedAction(el, "dispatchEvent", new MouseEvent("mousemove", { ...base, buttons: 0 }));
+    eumedAction(el, "dispatchEvent", new MouseEvent("mousedown", { ...base, buttons: 1 }));
+    eumedAction(el, "dispatchEvent", new MouseEvent("mouseup", { ...base, buttons: 0 }));
+    eumedAction(el, "dispatchEvent", new MouseEvent("click", { ...base, buttons: 0 }));
   }
 
   function getGridRows() {
@@ -380,7 +385,7 @@
 
     for (let i = 0; i < positions.length; i++) {
       container.scrollTop = positions[i];
-      container.dispatchEvent(
+      eumedAction(container, "dispatchEvent",
         new Event("scroll", { bubbles: true })
       );
 
@@ -404,7 +409,7 @@
         )
       );
 
-    container.dispatchEvent(
+    eumedAction(container, "dispatchEvent",
       new Event("scroll", { bubbles: true })
     );
 
@@ -462,7 +467,7 @@
       container.scrollTop =
         Number(snapshot.scrollTop || 0);
 
-      container.dispatchEvent(
+      eumedAction(container, "dispatchEvent",
         new Event("scroll", { bubbles: true })
       );
 
@@ -506,7 +511,7 @@
         container.scrollTop =
           Math.min(pos, maxScroll);
 
-        container.dispatchEvent(
+        eumedAction(container, "dispatchEvent",
           new Event("scroll", { bubbles: true })
         );
 
@@ -524,7 +529,7 @@
       if (maxScroll > 0) {
         container.scrollTop = maxScroll;
 
-        container.dispatchEvent(
+        eumedAction(container, "dispatchEvent",
           new Event("scroll", { bubbles: true })
         );
 

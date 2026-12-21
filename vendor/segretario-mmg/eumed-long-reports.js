@@ -59,7 +59,7 @@
       } catch {}
     }
 
-    input.dispatchEvent(event);
+    eumedAction(input, "dispatchEvent", event);
   }
 
   function filterSelectCandidateScore(candidateText, targetText) {
@@ -416,33 +416,34 @@
     const { popup, textarea } = opened;
 
     vaadinClick(textarea);
-    textarea.focus();
+    eumedAction(textarea, "focus");
     textarea.select();
     await sleep(40);
 
     let inserted = false;
 
     try {
-      inserted = document.execCommand("insertText", false, target);
+      inserted = eumedAction(document, "execCommand", "insertText", false, target);
     } catch {
       inserted = false;
     }
 
     if (!inserted || normalizeLongReportText(textarea.value) !== target) {
+      if (typeof checkEumedWriteTarget === "function") checkEumedWriteTarget(textarea);
       textarea.value = target;
-      textarea.dispatchEvent(new InputEvent("input", {
+      eumedAction(textarea, "dispatchEvent", new InputEvent("input", {
         bubbles: true,
         inputType: "insertText",
         data: target
       }));
     }
 
-    textarea.dispatchEvent(new Event("change", { bubbles: true }));
-    textarea.dispatchEvent(new FocusEvent("focusout", {
+    eumedAction(textarea, "dispatchEvent", new Event("change", { bubbles: true }));
+    eumedAction(textarea, "dispatchEvent", new FocusEvent("focusout", {
       bubbles: true,
       relatedTarget: document.body
     }));
-    textarea.blur();
+    eumedAction(textarea, "blur");
 
     await sleep(250);
 
