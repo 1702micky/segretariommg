@@ -4467,6 +4467,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     const knownLayout =
       parserExtraction?.labLayout ||
       detectKnownLabLayout(reportText);
+    const aiFirstLayout = knownLayout === "EEC_LAB";
 
     const skippedNoEvidenceTargets = [];
     const residualTargets = [];
@@ -4481,9 +4482,13 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       parserExtraction
     );
 
-    for (const exam of unresolvedTargets) {
+    for (const exam of aiFirstLayout ? targets : unresolvedTargets) {
       if (manualQualitativeTargets.has(exam)) {
         skippedNoEvidenceTargets.push(exam);
+        continue;
+      }
+      if (aiFirstLayout) {
+        residualTargets.push(exam);
         continue;
       }
       const gate = shouldSendResidualTargetToQwen(
@@ -4512,7 +4517,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     }
 
     const residualText =
-      residualTargets.length && !knownLayout
+      residualTargets.length && (!knownLayout || aiFirstLayout)
         ? String(reportText || "").trim()
         : residualTargets.length
         ? buildResidualAiText(
@@ -4545,6 +4550,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       unclaimedEvidenceCount: unclaimedEvidence.count,
       residualText,
       strongLongKinds,
+      aiFirstLayout,
       parserMs: Date.now() - startedAt
     };
 
@@ -4605,9 +4611,9 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
             aiReportTextOverride:
               plan.residualText,
             sourceFirstUnknownLayout:
-              !plan.parserExtraction?.labLayout,
+              !plan.parserExtraction?.labLayout || plan.aiFirstLayout,
             skipLongReportAiKinds:
-              plan.strongLongKinds
+              plan.aiFirstLayout ? [] : plan.strongLongKinds
           }
         );
     }

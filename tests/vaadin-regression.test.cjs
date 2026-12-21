@@ -2062,6 +2062,48 @@ test('unknown layouts send the complete source to source-first analysis',async()
  assert.equal(plan.residualText,source);
  assert.deepEqual(Array.from(plan.residualTargets),['Target sintetico']);
 });
+test('EEC table sends every target and the complete source to AI',async()=>{
+ const c=load(['prepareResidualQwenPlan'],{
+   extractFromReport:async()=>({labLayout:'EEC_LAB',results:[],longReports:[]}),
+   collectStrongResolvedTargets:()=>new Set(['Primo esame']),
+   detectKnownLabLayout:()=>'EEC_LAB',
+   getUnclaimedAiEvidence:()=>({count:0}),
+   getLongReportKind:()=>''
+ });
+ const source='AREA SERVIZI\nESAME RISULTATO UNITA DI MISURA INTERVALLI DI RIFERIMENTO\nSg-Esame emocromocitometrico\nLEGENDA S SIERO U URINE';
+ const plan=await c.prepareResidualQwenPlan(source,['Primo esame','Secondo esame']);
+ assert.equal(plan.aiFirstLayout,true);
+ assert.equal(plan.residualText,source);
+ assert.deepEqual(Array.from(plan.residualTargets),['Primo esame','Secondo esame']);
+});
+test('EEC table header is recognized before the generic chemistry layout',()=>{
+ const c=load(['detectKnownLabLayout'],{
+   normalizeExamName:labMatching.normalizeExamName,
+   reportContainsLongReportCluster:()=>true
+ });
+ const source='AREA SERVIZI\nESAME RISULTATO UNITA DI MISURA INTERVALLI DI RIFERIMENTO\nSg-Esame emocromocitometrico\nBIOCHIMICA CLINICA\nS-Alanina aminotransferasi 12 U/L\nLEGENDA S SIERO U URINE';
+ assert.equal(c.detectKnownLabLayout(source),'EEC_LAB');
+});
+test('paired serology requires both source rows before accepting an AI long report',()=>{
+ const c=load(['reportReallyContainsLongReportKind'],{normalizeExamName:labMatching.normalizeExamName});
+ const paired='S-anticorpi anti Toxoplasma Gondii, IgG 0,2\nS-anticorpi anti Toxoplasma Gondii, IgM 0,12';
+ assert.equal(c.reportReallyContainsLongReportKind(paired,'TOXO_PAIR'),true);
+ assert.equal(c.reportReallyContainsLongReportKind(paired.split('\n')[0],'TOXO_PAIR'),false);
+ assert.equal(c.reportReallyContainsLongReportKind('P-Test di Coombs indiretto Negativo','COOMBS_INDIRECT'),true);
+ assert.equal(c.reportReallyContainsLongReportKind('Esame colturale Nessuno sviluppo','URINE_CULTURE'),true);
+});
+test('source-first EEC reading rejects a partial serology pair',async()=>{
+ const c=evidenceContext();
+ load(['reportReallyContainsLongReportKind','splitReportText','extractUnknownLayoutSourceFirst'],{},c);
+ const source='S-anticorpi anti Toxoplasma Gondii, IgG 0,2\nS-anticorpi anti Toxoplasma Gondii, IgM 0,12';
+ c.extractReportChunk=async()=>({results:[],long_reports:[
+   {kind:'TOXO_PAIR',exam:'Toxo IgG e IgM',text:source.split('\n')[0]},
+   {kind:'TOXO_PAIR',exam:'Toxo IgG e IgM',text:source}
+ ],uncertain:[],report_date:''});
+ const result=await c.extractUnknownLayoutSourceFirst(source,['Toxo IgG e IgM']);
+ assert.equal(result.long_reports.length,1);
+ assert.equal(result.long_reports[0].text,source);
+});
 test('AI evidence accepts a verified 24-hour unit and a flag before the value',()=>{
  const c=evidenceContext();
  const source='Fosfato Inorganico Urinario 24h\t1,0\tg/24h\t0,4 - 1,3\nCalcio Urinario 24h\t↑\t330\tmg/24h\t100 - 300';

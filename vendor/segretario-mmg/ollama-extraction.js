@@ -41,7 +41,11 @@
                 "TIPIZZAZIONE_MONOCLONALE",
                 "BENCE_JONES",
                 "PSA_REFLEX",
-                "IGE_SPECIFICHE"
+                "IGE_SPECIFICHE",
+                "TOXO_PAIR",
+                "CMV_PAIR",
+                "COOMBS_INDIRECT",
+                "URINE_CULTURE"
               ]
             },
             { type: "string" },
@@ -490,6 +494,10 @@ I seguenti gruppi NON devono essere scomposti in risultati singoli:
 - PSA_REFLEX: PSA totale e libero, con rapporto solo se presente nel testo.
 - IGE_SPECIFICHE: allergeni e risultati delle IgE specifiche; non attribuire
   un valore agli allergeni per cui il risultato non è leggibile.
+- TOXO_PAIR e CMV_PAIR: conserva insieme le righe IgG e IgM, con i rispettivi
+  valori, unità e limiti. L'unità può essere stampata sulla riga precedente.
+- COOMBS_INDIRECT: conserva l'esito qualitativo del test indiretto.
+- URINE_CULTURE: conserva il campione urinario e l'esito colturale.
 
 Per un referto lungo usa UNA sola voce l per gruppo presente nel blocco.
 Il testo ricevuto è numerato [L1], [L2], ...; line_start/line_end devono indicare
@@ -500,6 +508,8 @@ RISULTATI SINGOLI:
 - soltanto risultato corrente numerico semplice;
 - raw_label deve copiare il nome esatto che compare nel testo sorgente;
 - il laboratorio puo scrivere nome-valore-unita oppure nome-unita-valore: non scambiare valore e unita;
+- nei referti tabellari l'unità può trovarsi sulla riga immediatamente precedente
+  al nome dell'esame: verifica il blocco prima di attribuirla;
 - non confondere risultato con range, data, età o valore storico;
 - ref_min/ref_max per intervallo bilaterale chiaro; per un unico limite <x o >x compila solo max o min, lasciando vuoto l altro estremo;
 - per fasce multiple o range condizionali lascia min/max vuoti;

@@ -22,7 +22,7 @@
       }
       for (const item of parsed.long_reports || []) {
         const kind = String(item.kind || "");
-        if (kind && reportReallyContainsLongReportKind(chunks[i],kind) &&
+        if (kind && reportReallyContainsLongReportKind(item.text || "",kind) &&
             String(item.text || "").trim() && chunks[i].includes(String(item.text).trim())) {
           long_reports.push(item);
         }
@@ -130,7 +130,9 @@
     // non ancora noti, senza chiedere a Qwen di scoprirli.
     for(const exam of availableExams){
       const kind=getLongReportKind(exam);
-      if(kind&&reportReallyContainsLongReportKind(reportText,kind)){
+      if(kind&&!(knownLayout === "EEC_LAB" &&
+          ["TOXO_PAIR","CMV_PAIR","COOMBS_INDIRECT","URINE_CULTURE"].includes(kind)) &&
+          reportReallyContainsLongReportKind(reportText,kind)){
         if(!rawLongReports.some(x=>(x.kind||getLongReportKind(x.exam||""))===kind)) rawLongReports.push({kind,exam});
         if(!longReportSourceChunks.has(kind))longReportSourceChunks.set(kind,[reportText]);
       }
@@ -230,7 +232,7 @@
       });
 
       const ai =
-        await (options.sourceFirstUnknownLayout && !knownLayout
+        await (options.sourceFirstUnknownLayout && (!knownLayout || knownLayout === "EEC_LAB")
           ? extractUnknownLayoutSourceFirst(
               aiSourceText,
               aiTargets,
@@ -442,7 +444,7 @@
         text = genericLongReportSlice(reportText, kind);
       }
 
-      if (!text && options.sourceFirstUnknownLayout && !knownLayout) {
+      if (!text && options.sourceFirstUnknownLayout && (!knownLayout || knownLayout === "EEC_LAB")) {
         text = mergeLongReportTexts(items);
       }
 

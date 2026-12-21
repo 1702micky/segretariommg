@@ -894,6 +894,21 @@
   function reportReallyContainsLongReportKind(reportText, kind) {
     const n = normalizeExamName(reportText);
 
+    if (kind === "TOXO_PAIR" || kind === "CMV_PAIR") {
+      const marker = kind === "TOXO_PAIR" ? /TOXOPLASMA/i : /CITOMEGALOVIRUS|\bCMV\b/i;
+      const rows = String(reportText || "").split(/\r?\n/).filter(line => marker.test(line));
+      return rows.some(line => /\bIgG\b/i.test(line) && /\d[.,]?\d*/.test(line)) &&
+        rows.some(line => /\bIgM\b/i.test(line) && /\d[.,]?\d*/.test(line));
+    }
+
+    if (kind === "COOMBS_INDIRECT") {
+      return /(?:TEST DI COOMBS INDIRETTO|COOMBS INDIRETTO)[^\n]*\b(?:NEGATIV[OA]|POSITIV[OA])\b/i.test(reportText);
+    }
+
+    if (kind === "URINE_CULTURE") {
+      return /(?:ESAME COLTURALE|COLTURA URINE)[^\n]*\b(?:NESSUNO SVILUPPO|NEGATIV[OA]|POSITIV[OA]|SVILUPPO|CRESCITA)\b/i.test(reportText);
+    }
+
     if (kind === "IGE_SPECIFICHE") {
       return (
         (n.includes("DOSAGGIO IGE SPECIFICHE ALLERGOLOGICHE") &&

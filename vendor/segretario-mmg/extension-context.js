@@ -407,6 +407,11 @@
   function getLongReportKind(text) {
     const n = normalizeExamName(text);
 
+    if (/TOXOPLASMA/.test(n) && /ANTICORPI/.test(n) && /\bIGG\b/.test(n) && /\bIGM\b/.test(n)) return "TOXO_PAIR";
+    if (/CITOMEGALOVIRUS|\bCMV\b/.test(n) && /ANTICORPI/.test(n) && /\bIGG\b/.test(n) && /\bIGM\b/.test(n)) return "CMV_PAIR";
+    if (/ANTICORPI ANTI ERITROCITI|TEST DI COOMBS INDIRETTO/.test(n)) return "COOMBS_INDIRECT";
+    if (/URINOCOLTURA|ESAME COLTURALE DELL? URINA/.test(n)) return "URINE_CULTURE";
+
     if (n.includes("IGE SPECIFICHE") && n.includes("ALLERGOLOGICHE")) return "IGE_SPECIFICHE";
 
     if (
@@ -497,6 +502,10 @@
 
   function longReportKindLabel(kind) {
     return {
+      TOXO_PAIR: "Anticorpi Toxoplasma IgG e IgM",
+      CMV_PAIR: "Anticorpi Citomegalovirus IgG e IgM",
+      COOMBS_INDIRECT: "Test di Coombs indiretto",
+      URINE_CULTURE: "Urinocoltura",
       EMOCROMO: "Emocromo",
       URINE: "Esame urine",
       PROTIDOGRAMMA: "Protidogramma",
