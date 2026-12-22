@@ -4,7 +4,7 @@ Estensione per Google Chrome che aiuta i medici a lavorare in **Eumed**. Legge r
 
 [Installazione](#installazione) · [Aggiungere l’estensione a Chrome](#aggiungere-lestensione-a-chrome) · [Primo avvio](#primo-avvio) · [Funzioni](#funzioni) · [Aggiornamenti](#gli-aggiornamenti) · [Domande frequenti](#domande-frequenti)
 
-> **Versione pilota 0.16.85.** **Solo aggiornamento** per PC già configurati. La [release 0.16.85](https://github.com/1702micky/segretariommg/releases/tag/v0.16.85) contiene il pacchetto di aggiornamento e il file di verifica, senza installer Windows.
+> **Versione pilota 0.16.86.** **Solo aggiornamento** per PC già configurati. La [release 0.16.86](https://github.com/1702micky/segretariommg/releases/tag/v0.16.86) contiene il pacchetto di aggiornamento e il file di verifica, senza installer Windows.
 
 ## Installazione
 
@@ -64,6 +64,10 @@ Confronta le voci riconosciute con l’elenco e fermati all’anteprima. Per que
 | **Consensi RM e mezzo di contrasto** | Verifica i dati proposti per i campi del modulo PDF. Le risposte da confermare richiedono una scelta esplicita. [Guida ai moduli RM](docs/CONSENSI-RM.md). |
 | **Revisione clinica** | Dalla dashboard del paziente fai una domanda sui dati visibili, per esempio sull’andamento di un valore nel tempo. Controlla le fonti che accompagnano la risposta. |
 
+### Se il modulo rimane vuoto
+
+In **Consensi RM e mezzo di contrasto**, carica il PDF e attendi la fine di **Leggi modulo e cartella**. Premi **Scarica diagnostica modulo (.txt)** anche se non compare nessuna proposta. Il report distingue testo e spazi riconosciuti per pagina, disponibilità dei campi in Eumed e motivi delle esclusioni. Controlla il file prima di condividerlo. Non allegare il modulo del paziente.
+
 ### Dal documento a Eumed
 
 - **Referti e liste.** Incolla il testo o carica un PDF, un JPEG o un PNG. Per i risultati controlla in particolare data, unità, valori e intervalli. Esami composti come emocromo e urine possono essere gestiti come referti estesi.
@@ -81,7 +85,7 @@ Confronta le voci riconosciute con l’elenco e fermati all’anteprima. Per que
 
 Se il controllo automatico è attivo, viene eseguito all’accesso a Windows e ogni ora. Con Chrome aperto l’installazione viene rimandata. Ollama, i modelli e il programma di aggiornamento si gestiscono separatamente.
 
-[Pacchetto ufficiale 0.16.85 per l’updater](https://github.com/1702micky/segretariommg/releases/download/v0.16.85/segretario-mmg-update.zip) · Per applicarlo usa **Aggiorna-Segretario**. Evita di estrarre lo ZIP sopra i file installati.
+[Pacchetto ufficiale 0.16.86 per l’updater](https://github.com/1702micky/segretariommg/releases/download/v0.16.86/segretario-mmg-update.zip) · Per applicarlo usa **Aggiorna-Segretario**. Evita di estrarre lo ZIP sopra i file installati.
 
 ## Domande frequenti
 

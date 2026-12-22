@@ -19,7 +19,7 @@ def main():
     tag = f"v{version}"
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     # New distributions require an explicit channel decision. Do not silently restore Setup.
-    if version != "0.16.85":
+    if version != "0.16.86":
         raise SystemExit(f"Nessun canale di distribuzione approvato per {tag}.")
     base = f"https://github.com/1702micky/segretariommg/releases/download/{tag}/"
     expected = {base + "segretario-mmg-update.zip"}

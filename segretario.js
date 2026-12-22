@@ -408,6 +408,7 @@ button:disabled {
       <button id="documentClear" class="clear-action" type="button">Pulisci</button>
       <div class="status">
         <div class="status-title">Stato</div>
+        <button id="consentDiagnostics" type="button" hidden>Scarica diagnostica modulo (.txt)</button>
         <div id="documentStatus" class="summary status-message" role="status" aria-live="polite"></div>
         <div id="documentResult"></div>
       </div>
@@ -1168,6 +1169,24 @@ button:disabled {
   const documentFileStatus = clinicalEl("documentFileStatus");
   const visitText = clinicalEl("visitText");
   const documentRun = clinicalEl("documentRun");
+  const consentDiagnostics = clinicalEl("consentDiagnostics");
+  function resetConsentReport() {
+    consentDiagnostics.hidden = true;
+    consentDiagnostics.onclick = null;
+  }
+
+  function showConsentReport(lines) {
+    const report = ["Segretario MMG " + chrome.runtime.getManifest().version + " · Diagnostica modulo", ...lines].join("\r\n");
+    consentDiagnostics.hidden = false;
+    consentDiagnostics.onclick = () => {
+      const url = URL.createObjectURL(new Blob([report], { type: "text/plain;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "SegretarioMMG-diagnostica-modulo.txt";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+  }
   const documentOcrFast = clinicalEl("documentOcrFast");
   const documentOcrSlow = clinicalEl("documentOcrSlow");
   const documentClear = clinicalEl("documentClear");
@@ -1190,6 +1209,7 @@ button:disabled {
   }
 
   function resetDocumentInput() {
+    resetConsentReport();
     if (documentSession) {
       documentSession.chartObserver?.disconnect();
       documentSession.chartObserver = null;
@@ -2080,6 +2100,18 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       const control = label.control;
       if (control?.getClientRects().length) add(consentLabel(label.textContent), String(control.value || "").trim());
     }
+    // Only read explicit, visible labels inside this patient's identity block.
+    // A title containing a full name cannot safely determine the two parts.
+    for (const label of snapshot.querySelectorAll("dt, th")) {
+      const cell = label.nextElementSibling;
+      if (!label.getClientRects().length || !cell?.getClientRects().length) continue;
+      if (label.matches("dt") ? !cell.matches("dd") : !cell.matches("td") || cell.nextElementSibling) continue;
+      add(consentLabel(label.textContent), cell.innerText.trim());
+    }
+    for (const control of snapshot.querySelectorAll("input[aria-label], input[placeholder]")) {
+      if (!control.getClientRects().length || !["text","date"].includes(control.type)) continue;
+      add(consentLabel(control.getAttribute("aria-label") || control.placeholder), control.value.trim());
+    }
     if (values.name && values.surname) {
       values.fullNameNameFirst = values.name + " " + values.surname;
       values.fullNameSurnameFirst = values.surname + " " + values.name;
@@ -2126,7 +2158,9 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     const values = consentIdentity(identity);
     const observations = Object.fromEntries(["weight", "creatinine"].map(kind => [kind,
       SegretarioConsentData.observation(consentMeasurementRows(kind), kind, maxAgeDays)]));
-    return { title, titleText:title.textContent.trim(), values, observations, maxAgeDays,
+    const structure = ["label", "dt, th", "input[aria-label], input[placeholder]"].map(selector =>
+      [...identity.querySelectorAll(selector)].filter(node => node.getClientRects().length).length);
+    return { title, titleText:title.textContent.trim(), values, observations, maxAgeDays, structure,
       key:JSON.stringify([chart.url, identity.innerText, values, observations, maxAgeDays]) };
   }
 
@@ -2506,20 +2540,56 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     const screen = [...view.convertToViewportPoint(left,bottom), ...view.convertToViewportPoint(right,top)];
     const x = Math.min(screen[0],screen[2]), y = Math.min(screen[1],screen[3]);
     const width = Math.abs(screen[2]-screen[0]), height = Math.abs(screen[3]-screen[1]);
-    ctx.font = 11 * view.scale + "px Arial";
+    const fontSize = candidate.inline ? Math.min(11, height / view.scale) : 11;
+    ctx.font = fontSize * view.scale + "px Arial";
     const textWidth = ctx.measureText(value).width;
     if (textWidth + 6 * view.scale > width || height < 7 * view.scale) return null;
-    const placement = consentPlacement(view, x + 2 * view.scale, y, textWidth, value);
-    return placement ? {...placement, key:candidate.key, page, suggestion:true} : null;
+    if (!candidate.inline) {
+      const original = consentPlacement(view, x + 2 * view.scale, y, textWidth, value);
+      return original ? {...original, key:candidate.key, page, suggestion:true} : null;
+    }
+    const topOffset = 1.5 * view.scale;
+    const placement = consentBox(view, x + 2 * view.scale, y - topOffset,
+      textWidth + 4 * view.scale, (fontSize + 2) * view.scale);
+    return placement ? {...placement, fontSize, value, key:candidate.key, page, suggestion:true} : null;
   }
 
-  async function prepareConsent(session, file) {
+  // Do not append patient values, source text, file names, field names or raw exceptions.
+  function consentSourceReport(patient) {
+    const lines = ["Eumed · disponibilità dei dati"];
+    if (patient.structure) lines.push("Anagrafica · etichette visibili=" + patient.structure[0] +
+      ", intestazioni=" + patient.structure[1] + ", controlli con etichetta=" + patient.structure[2]);
+    for (const key of ["name", "surname", "taxId", "birth", "birthPlace", "address"]) {
+      lines.push(key + " = " + (patient.values[key] ? "disponibile" :
+        Object.hasOwn(patient.values, key) ? "incoerente o non valido" : "non trovato"));
+    }
+    for (const key of ["weight", "creatinine"]) {
+      const entry = patient.observations[key];
+      const reason = entry.reason || "";
+      lines.push(key + " = " + (entry.date ? "disponibile" :
+        reason.startsWith("Nessun dato") ? "fonte strutturata assente" :
+        reason.startsWith("Data mancante") ? "data non valida" :
+        reason.startsWith("Il dato supera") ? "oltre il limite temporale" :
+        reason.startsWith("Misure discordanti") ? "misure discordanti" : "misura o unità non verificabile"));
+    }
+    return lines;
+  }
+
+  function consentMissingReason(definition, patient) {
+    const kind = definition.key.replace(/Date$/, "");
+    return patient.observations[kind]?.date ? "unità incompatibile" : "dato Eumed non disponibile";
+  }
+
+  async function prepareConsent(session, file, report) {
+    report.push("Verifica PDF e cartella");
     if (!file || !/\.pdf$/i.test(file.name)) throw new Error("Carica il modulo PDF.");
     const patient = readConsentPatient(SegretarioConsentData.daysLimit(session.consentMaxDays));
     if (!patient || !sameVisitChart(session.chart)) throw new Error("Apri la cartella del paziente in Eumed e rileggi il modulo.");
+    report.push(...consentSourceReport(patient), "Apertura PDF");
     session.consentFile = file;
     const form = await withLocalPdf(file, async pdf => {
       const { info } = await pdf.getMetadata();
+      report.push("Pagine=" + pdf.numPages + ", firme digitali=" + !!info.IsSignaturesPresent + ", XFA=" + !!info.IsXFAPresent);
       if (info.IsSignaturesPresent) throw new Error("Il modulo contiene firme digitali. Usa il modello originale da compilare.");
       const permissions = await pdf.getPermissions();
       const data = await consentPdfFields(pdf);
@@ -2529,6 +2599,8 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         !Array.isArray(field.value) && !/firm|signature/i.test(field.name)));
       const flat = data.size === 0;
       const allowStamp = consentModificationAllowed(permissions, true);
+      report.push("Gruppi AcroForm=" + data.size + ", testo modificabile=" + fields.length +
+        ", sovrapposizione consentita=" + allowStamp + ", modifica consentita=" + consentModificationAllowed(permissions, flat));
       if (!consentModificationAllowed(permissions, flat)) throw new Error("Il PDF protegge il modulo dalla modifica.");
       const native = new Map(), placements = [], warnings = [];
       const { OPS } = await getPdfJs();
@@ -2536,19 +2608,26 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       for (let number = 1; number <= Math.min(pdf.numPages,20); number++) {
         if (documentSession !== session || session.consentFile !== file || !sameVisitChart(session.chart)) break;
         try {
+          report.push("Pagina " + number);
           const page = await pdf.getPage(number);
           const layout = await SegretarioConsentLayout.readPage(page, OPS);
+          report.push(...layout.diagnostics);
           for (const [id, field] of layout.native) native.set(id, field);
           warnings.push(...layout.warnings.map(message => "Pagina " + number + ": " + message));
-          if (!allowStamp || !ctx) continue;
+          if (!allowStamp || !ctx) {
+            report.push("Proposte grafiche disabilitate per permessi o canvas assente");
+            continue;
+          }
           const view = page.getViewport({ scale: 1.4 });
           for (const candidate of layout.flat) {
             const value = consentValue(candidate, patient);
             const placement = consentSuggestedPlacement(view, ctx, candidate, value, number);
+            report.push("Spazio " + candidate.key + " = " + (placement ? "proposto" :
+              value ? "spazio o posizione non adatti" : consentMissingReason(candidate, patient)));
             if (placement) placements.push(placement);
             else warnings.push("Pagina " + number + " · " + candidate.label + ": dato o spazio da verificare.");
           }
-        } catch { warnings.push("Pagina " + number + ": posizione dei campi da verificare a mano."); }
+        } catch { report.push("Errore durante l’analisi della pagina"); warnings.push("Pagina " + number + ": posizione dei campi da verificare a mano."); }
       }
       if (pdf.numPages > 20) warnings.push("Dalla pagina 21 usa la compilazione manuale.");
       return { fields, questions: consentBinaryQuestions(data), flat, totalPages: pdf.numPages, allowStamp, native, placements, warnings };
@@ -2556,6 +2635,8 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     if (documentSession !== session || session.consentFile !== file || documentFile.files?.[0] !== file) return;
     if (!sameVisitChart(session.chart) || !currentConsentPatient(patient)) throw new Error("La cartella è cambiata. Rileggi il modulo.");
     const {fields, placements} = form;
+    report.push("Proposte grafiche=" + placements.length + ", coppie sì/no=" + form.questions.length +
+      ", pagine oltre il limite=" + Math.max(0, form.totalPages - 20));
     if (!form.flat && !fields.length && !form.questions.length && !form.allowStamp) {
       throw new Error("Il modulo contiene campi non compilabili da questa estensione.");
     }
@@ -2570,8 +2651,12 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       const expected = mapped && consentValue(mapped, patient);
       return !expected || !comparable(field.value) || comparable(field.value) !== comparable(expected);
     }));
+    if (hasConflict) report.push("Blocco per anagrafica preesistente non verificata");
     if (hasConflict) throw new Error("Il PDF contiene dati anagrafici preesistenti non verificati. Usa un modulo vuoto o controlla il paziente.");
     appendDocumentElement(documentResult, "p", "Cartella Eumed · " + patient.titleText);
+    if (!patient.values.name || !patient.values.surname) {
+      appendDocumentElement(documentResult, "p", "Eumed · nome o cognome non disponibili come dati separati. Verifica l’anagrafica e completa a mano i campi mancanti.").className = "row warning";
+    }
     consentMeasurementsPanel(session,patient);
     for (const warning of [...new Set(form.warnings)]) {
       const row = appendDocumentElement(documentResult, "p", warning);
@@ -2597,6 +2682,10 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       const existing = String(widgets[0].value ?? "");
       const suggestion = consentValue(semantic, patient);
       field.value = existing || (field.maxLength < 0 || suggestion.length <= field.maxLength ? suggestion : "");
+      report.push("AcroForm " + (index + 1) + " · " + (semantic?.key || "senza associazione") + " = " +
+        (existing ? "già compilato" : !semantic ? (mapping.some(Boolean) || widgets.some(w=>form.native.has(w.id)) ?
+          "associazioni discordanti" : "nome e posizione non riconosciuti") :
+          !suggestion ? consentMissingReason(semantic, patient) : field.value ? "proposto" : "limite caratteri"));
       if (existing) field.readOnly = true;
       if (!field.value) {
         row.className = "row warning";
@@ -2692,6 +2781,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     if (!session || session.busy) return;
     if (!sameVisitChart(session.chart)) {
       resetDocumentInput();
+      if (session.consent) showConsentReport(["Cartella Eumed assente o cambiata prima della lettura"]);
       setDocumentBusy(session, false);
       documentStatus.textContent = "Apri la cartella del paziente e ricarica il documento o reincolla il testo.";
       return;
@@ -2704,7 +2794,21 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     documentStatus.textContent = "Lettura locale…";
     documentStatus.classList.remove("error");
     try {
-      if (session.consent) await prepareConsent(session, file);
+      if (session.consent) {
+        resetConsentReport();
+        const lines = [];
+        try {
+          await prepareConsent(session, file, lines);
+          lines.push("Lettura completata");
+        } catch (error) {
+          lines.push("Lettura interrotta nella fase indicata sopra");
+          throw error;
+        } finally {
+          if (documentSession === session && session.chart === startingChart && documentFile.files?.[0] === file) {
+            showConsentReport(lines);
+          }
+        }
+      }
       else {
         if (file && (readFile || !visitText.value.trim())) {
           visitText.value = "";

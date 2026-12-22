@@ -63,3 +63,30 @@ test("uses line and closed rectangle from PDF.js 6.5 packed stroke, not fill",as
   }),OPS);
   assert.deepEqual(result.flat.map(f=>f.key),["name","surname"]);
 });
+
+test("consent diagnostics distinguish missing text, invalid geometry and unmatched labels without source content", async()=>{
+  const empty=await readPage(page(),OPS);
+  assert.match(empty.diagnostics.join(" "),/Nessun testo digitale/);
+  const invalid=await readPage(page({items:[t("PRIVATE",0,5,0)]}),OPS);
+  assert.match(invalid.diagnostics.join(" "),/coordinate non valide=1/);
+  const result=await readPage(page({items:[t("Cognome:",20,700,44),t("PRIVATE",10,650,40),
+    t("Nome:",20,600,30),t("_________",55,600,110)]}),OPS);
+  const report=result.diagnostics.join("\n");
+  assert.match(report,/surname etichette=1, senza posizione=1/);
+  assert.match(report,/Abbinamenti grafici=1/);
+  assert.doesNotMatch(report,/PRIVATE|Cognome|Nome/);
+});
+
+test("uses measured glyph advances for combined blanks and rejects uncertain geometry",async()=>{
+  const text="Cognome _________ Nome __________";
+  const ops={...OPS,showText:42};
+  const glyphs=Array.from(text,unicode=>({unicode,width:500}));
+  glyphs.splice(2,0,10);
+  const read=width=>readPage(page({items:[t(text,20,600,width)],ops:[[42,[glyphs]]]}),ops);
+  const result=await read(text.length*5-0.1);
+  assert.deepEqual(result.flat.map(f=>f.key),["surname","name"]);
+  assert.equal(result.flat[0].rect[0],59.9);
+  assert.equal(result.flat[1].inline,true);
+  assert.equal((await read(220)).flat.length,0);
+  assert.equal((await readPage(page({items:[t(text,20,600,165)]}),ops)).flat.length,0);
+});

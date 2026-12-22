@@ -607,3 +607,58 @@ test("RM save entry point skips a suggested No, verifies a confirmed response an
   assert.match(status.textContent,/cartella è cambiata/);
   assert.equal(launch,2);
 });
+
+test("consent report uses only availability flags and fixed reasons", () => {
+  const patient = { values:{name:"PRIVATE",taxId:"PRIVATE",birth:""}, observations:{
+    weight:{date:"PRIVATE",source:"PRIVATE",value:"PRIVATE"},
+    creatinine:{reason:"Data mancante PRIVATE"}
+  }};
+  const result=context.consentSourceReport(patient).join("\n");
+  assert.match(result,/name = disponibile/);
+  assert.match(result,/surname = non trovato/);
+  assert.match(result,/birth = incoerente/);
+  assert.match(result,/creatinine = data non valida/);
+  assert.doesNotMatch(result,/PRIVATE/);
+  assert.equal(context.consentMissingReason({key:"weight"},patient),"unità incompatibile");
+});
+
+test("consent diagnostics download survives PDF errors and clears with the session", async () => {
+  const elements = {};
+  let blob, clicked;
+  const sandbox=vm.createContext({
+    clinicalEl:id=>elements[id]??={classList:{add(){},remove(){}},replaceChildren(){}},
+    chrome:{runtime:{getManifest:()=>({version:"0.0.1"})}},
+    document:{createElement:()=>({click(){clicked=this.download;}})},
+    Blob, URL:{createObjectURL:b=>{blob=b;return "blob:test";}}, setTimeout(){},
+    SegretarioConsentData:context.SegretarioConsentData
+  });
+  vm.runInContext(source.slice(start,end),sandbox);
+  elements.documentFile.files=[{name:"PRIVATE.pdf"}];
+  vm.runInContext(`
+    documentSession={consent:true,chart:{}};
+    sameVisitChart=()=>true;
+    setDocumentBusy=()=>{};
+    readConsentPatient=()=>({values:{},observations:{weight:{},creatinine:{}}});
+    withLocalPdf=async()=>{throw Error("PRIVATE")};
+  `,sandbox);
+  await sandbox.runDocumentMode(true);
+  elements.consentDiagnostics.onclick();
+  assert.equal(clicked,"SegretarioMMG-diagnostica-modulo.txt");
+  const report=await blob.text();
+  assert.match(report,/Apertura PDF/);
+  assert.match(report,/Lettura interrotta/);
+  assert.doesNotMatch(report,/PRIVATE/);
+  sandbox.resetDocumentInput();
+  assert.equal(elements.consentDiagnostics.hidden,true);
+  assert.equal(elements.consentDiagnostics.onclick,null);
+});
+
+test("consent uses visible definition lists and explicitly named controls, not hidden alternatives",()=>{
+  const visible={getClientRects:()=>[{}]};
+  const values=context.consentIdentity({innerText:"",querySelectorAll:selector=>
+    selector==="dt, th" ? [{...visible,textContent:"Cognome",matches:s=>s==="dt",
+      nextElementSibling:{...visible,innerText:"De Esempio",matches:s=>s==="dd"}}] :
+    selector.startsWith("input") ? [{...visible,type:"text",getAttribute:()=>"Nome",value:"Ada Lia"},
+      {getClientRects:()=>[],type:"text",getAttribute:()=>"Nome",value:"Altro"}] : []});
+  assert.equal(values.fullNameSurnameFirst,"De Esempio Ada Lia");
+});
