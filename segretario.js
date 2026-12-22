@@ -2082,7 +2082,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     return SegretarioConsentLayout.classifyLabel(String(label).replace(/([a-z])([A-Z])/g, "$1 $2"));
   }
 
-  function consentIdentity(snapshot) {
+  function consentIdentity(snapshot, heading = null) {
     const values = {};
     const add = (definition, value) => {
       if (!definition || !value) return;
@@ -2101,7 +2101,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       if (control?.getClientRects().length) add(consentLabel(label.textContent), String(control.value || "").trim());
     }
     // Only read explicit, visible labels inside this patient's identity block.
-    // A title containing a full name cannot safely determine the two parts.
+    // Unlabelled names require the separate heading checks below.
     for (const label of snapshot.querySelectorAll("dt, th")) {
       const cell = label.nextElementSibling;
       if (!label.getClientRects().length || !cell?.getClientRects().length) continue;
@@ -2111,6 +2111,14 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     for (const control of snapshot.querySelectorAll("input[aria-label], input[placeholder]")) {
       if (!control.getClientRects().length || !["text","date"].includes(control.type)) continue;
       add(consentLabel(control.getAttribute("aria-label") || control.placeholder), control.value.trim());
+    }
+    if (heading?.state === "matched") {
+      const normalize = value => String(value).trim().replace(/\s+/g," ").toUpperCase();
+      const entries = Object.entries(heading.values);
+      const conflict = entries.some(([key,value]) => Object.hasOwn(values,key) &&
+        normalize(values[key]) !== normalize(value));
+      if (conflict) heading.state = "conflict";
+      else for (const [key,value] of entries) if (!Object.hasOwn(values,key)) values[key]=value;
     }
     if (values.name && values.surname) {
       values.fullNameNameFirst = values.name + " " + values.surname;
@@ -2156,12 +2164,13 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     if (!chart) return null;
     const title = chart.title;
     const identity = title.closest(".info-paziente") || title.parentElement || title;
-    const values = consentIdentity(identity);
+    const heading = SegretarioConsentData.patientHeading(title.innerText || title.textContent);
+    const values = consentIdentity(identity,heading);
     const observations = Object.fromEntries(["weight", "creatinine", "vfg"].map(kind => [kind,
       SegretarioConsentData.observation(consentMeasurementRows(kind), kind, maxAgeDays)]));
     const structure = ["label", "dt, th", "input[aria-label], input[placeholder]"].map(selector =>
       [...identity.querySelectorAll(selector)].filter(node => node.getClientRects().length).length);
-    return { title, titleText:title.textContent.trim(), values, observations, maxAgeDays, structure,
+    return { title, titleText:title.textContent.trim(), values, observations, maxAgeDays, structure, headingState:heading.state,
       key:JSON.stringify([chart.url, identity.innerText, values, observations, maxAgeDays]) };
   }
 
@@ -2629,6 +2638,10 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
   // Do not append patient values, source text, file names, field names or raw exceptions.
   function consentSourceReport(patient) {
     const lines = ["Eumed · disponibilità dei dati"];
+    if (patient.headingState) lines.push("Intestazione Eumed = " + ({
+      matched:"nominativo verificato", ambiguous:"più suddivisioni possibili",
+      conflict:"discordanza con i campi separati", inconsistent:"dati non coerenti"
+    }[patient.headingState] || "formato non riconosciuto"));
     if (patient.structure) lines.push("Anagrafica · etichette visibili=" + patient.structure[0] +
       ", intestazioni=" + patient.structure[1] + ", controlli con etichetta=" + patient.structure[2]);
     for (const key of ["name", "surname", "taxId", "birth", "birthPlace", "address"]) {
@@ -2728,8 +2741,13 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     if (hasConflict) report.push("Blocco per anagrafica preesistente non verificata");
     if (hasConflict) throw new Error("Il PDF contiene dati anagrafici preesistenti non verificati. Usa un modulo vuoto o controlla il paziente.");
     appendDocumentElement(documentResult, "p", "Cartella Eumed · " + patient.titleText);
-    if (!patient.values.name || !patient.values.surname) {
-      appendDocumentElement(documentResult, "p", "Eumed · nome o cognome non disponibili come dati separati. Verifica l’anagrafica e completa a mano i campi mancanti.").className = "row warning";
+    if (patient.headingState === "conflict") {
+      appendDocumentElement(documentResult, "p", "L’intestazione non coincide con i campi separati. Verifica il paziente prima di continuare.").className = "row warning";
+    } else if (!patient.values.name || !patient.values.surname) {
+      appendDocumentElement(documentResult, "p", "Nome o cognome non identificati con certezza. Verifica l’anagrafica e completa a mano i campi mancanti.").className = "row warning";
+    } else {
+      appendDocumentElement(documentResult, "p", "Verifica anagrafica · Cognome: " + patient.values.surname +
+        " · Nome: " + patient.values.name + (patient.values.birth ? " · Data di nascita: " + patient.values.birth : ""));
     }
     consentMeasurementsPanel(session,patient);
     if (placements.some(p=>p.key==="vfg")) appendDocumentElement(documentResult,"p",
@@ -2740,6 +2758,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     }
     if (form.flat) {
       appendDocumentElement(documentResult, "p", "Verifica le proposte sulla pagina. Le crocette richiedono un clic sul punto scelto; nessuna viene apposta automaticamente.");
+      documentStatus.textContent = "Lettura completata · Proposte da verificare: " + placements.length;
       await showConsentPageEditor(session, patient, file, form.totalPages, placements, null, false, form.boxes);
       return;
     }

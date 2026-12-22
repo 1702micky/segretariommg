@@ -1,3 +1,5 @@
-Segretario MMG 0.16.88
+Segretario MMG 0.16.89
 
-Ripristinata la distribuzione del Setup Windows, del pacchetto di aggiornamento e del pacchetto manuale. Nessuna modifica alle funzioni cliniche rispetto alla 0.16.87. Il workflow pubblica soltanto i file esatti che superano i test e la scansione Defender; il Setup resta pilota e non firmato. Se il sistema antivirus rileva una minaccia, fermarsi e segnalare il rilevamento.
+Consensi RM e mezzo di contrasto ora legge anche l’intestazione di Eumed quando mancano nome e cognome separati. Verifica la suddivisione del nominativo con il codice fiscale e mostra i dati da controllare in anteprima. Il report diagnostico registra soltanto l’esito di questo controllo. Corretto lo stato di fine lettura dei moduli senza campi interattivi.
+
+Per aggiornare chiudi Chrome e usa Aggiorna-Segretario. Il Setup Windows pilota non è firmato. In caso di rilevamento antivirus interrompi l’installazione.

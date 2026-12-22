@@ -699,3 +699,54 @@ test("clicking printed boxes toggles only the selected page and never writes a l
   assert.equal(placements.length,1);
   assert.equal(placements[0].page,2);
 });
+
+test("Eumed heading isolates the patient, checks surname and given name, restores the century",()=>{
+  const read=context.SegretarioConsentData.patientHeading;
+  const now=new Date(2026,6,6);
+  const title="Dott. Medico Inventato - ESEMPIO ALESSANDRO (M) - età 21 (08/02/05) - SMPLSN05B08Z000X";
+  const heading=read(title,now);
+  assert.equal(heading.state,"matched");
+  const values=context.consentIdentity({innerText:title,querySelectorAll:()=>[]},heading);
+  assert.equal(values.surname,"ESEMPIO");
+  assert.equal(values.name,"ALESSANDRO");
+  assert.equal(values.birth,"08/02/2005");
+  assert.equal(values.fullNameSurnameFirst,"ESEMPIO ALESSANDRO");
+  const report=context.consentSourceReport({values,headingState:heading.state,observations:{}}).join(" ");
+  assert.match(report,/nominativo verificato/);
+  assert.doesNotMatch(report,/ESEMPIO|ALESSANDRO|SMPLSN|Inventato|2005/i);
+  assert.equal(read(title.replace("21 (","45 ("),now).values.birth,undefined);
+  assert.equal(read(title.replace("08/02","09/02"),now).state,"inconsistent");
+  assert.equal(read(title.replace("SMPLSN","AAAAAA"),now).state,"inconsistent");
+  assert.equal(read("Dott. Medico Inventato - ESEMPIO ALESSANDRO",now).state,"unrecognized");
+});
+
+test("compound patient names require a unique split and do not override conflicting fields",()=>{
+  const read=context.SegretarioConsentData.patientHeading;
+  const title="Dott.ssa Alfa Beta – DE ESEMPIO ADA (F) – età 45 (11/12/80) – DSMDAA80T51Z000X";
+  const heading=read(title,new Date(2026,5,1));
+  assert.equal(heading.values.surname,"DE ESEMPIO");
+  assert.equal(heading.values.birth,"11/12/1980");
+  assert.equal(heading.values.name,"ADA");
+  const values=context.consentIdentity({innerText:"Nome: Altra",querySelectorAll:()=>[]},heading);
+  assert.equal(heading.state,"conflict");
+  assert.equal(values.name,"Altra");
+  assert.equal(values.surname,undefined);
+  const ambiguous=title.replace("DE ESEMPIO ADA","ESEMPIO IA ALESSANDRA").replace("DSMDAA","SMPLSN");
+  assert.equal(read(ambiguous).state,"ambiguous");
+});
+
+test("actual consent reader maps a synthetic chart title into separate PDF suggestions",()=>{
+  const title={innerText:"Dott. Uno Due - ESEMPIO ADA (F) - età 25 (08/02/2001) - SMPDAA01B48Z000X",
+    closest:()=>title,querySelectorAll:()=>[]};
+  title.textContent=title.innerText;
+  const saved=context.currentVisitChart, grid=context.clinicalGrid;
+  try {
+    context.currentVisitChart=()=>({title,url:"synthetic"});
+    context.clinicalGrid=()=>null;
+    const patient=context.readConsentPatient();
+    assert.equal(context.consentValue({key:"surname"},patient),"ESEMPIO");
+    assert.equal(context.consentValue({key:"name"},patient),"ADA");
+    assert.equal(context.consentValue({key:"weight"},patient),"");
+    assert.equal(context.consentValue({key:"vfg"},patient),"");
+  } finally { context.currentVisitChart=saved; context.clinicalGrid=grid; }
+});
