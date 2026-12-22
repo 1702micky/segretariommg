@@ -109,6 +109,10 @@
     } else if(knownLayout==="ULSS6_SCHIAVONIA"){
       rawResults.push(...extractSpecimenAnchoredResults(reportText));
       rawResults.push(...extractUlss6DirectResults(reportText));
+      const splitColumns = extractUlss6SplitColumnResults(reportText);
+      const repairedLabels = new Set(splitColumns.map(item => normalizeExamName(item.raw_label)));
+      rawResults = rawResults.filter(item => !repairedLabels.has(normalizeExamName(item.raw_label || item.exam)));
+      rawResults.push(...splitColumns);
       const acr=extractAcrResult(reportText,"ULSS6_SCHIAVONIA"); if(acr)rawResults.push(acr);
     } else {
       rawResults.push(...extractSpecimenAnchoredResults(reportText));

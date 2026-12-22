@@ -63,7 +63,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $version=(Get-Content manifest.json -Raw | ConvertFrom-Json).version
-          if ($version -cne '0.16.84') { throw 'No distribution channel configured for this version.' }
+          if ($version -cne '0.16.85') { throw 'No distribution channel configured for this version.' }
           $archive='outputs/segretario-mmg-update.zip'
           $report=Get-Content candidate-scan-report.json -Raw | ConvertFrom-Json
           $digest=(Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash

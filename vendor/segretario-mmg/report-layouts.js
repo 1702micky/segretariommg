@@ -277,6 +277,71 @@
     return out;
   }
 
+  function extractUlss6SplitColumnResults(reportText) {
+    const lines = cleanReportLines(reportText);
+    const out = [];
+    const analyte = /^\.?\s*([SP])\s*-\s*(GLUCOSIO|UREA|ACIDO URICO|CA\s*19\s*[-.]\s*9|CA\s*125)\b(.*)$/i;
+    const unit = '(mmol\\s*\\/\\s*l|mg\\s*\\/\\s*d?l|kU\\s*\\/\\s*l|umol\\s*\\/\\s*l|µmol\\s*\\/\\s*l)';
+    const number = '([<>≤≥]?\\s*[+-]?\\d+(?:[.,]\\d+)?)';
+    const valueUnit = new RegExp(`^${number}\\s*\\*?\\s*${unit}(?:\\s+(.*))?$`, 'i');
+    const unitFirst = new RegExp(`^[.*\\s]*${unit}(?:\\s+(.*))?$`, 'i');
+    const valueOnly = new RegExp(`^${number}(?:\\s+(.*))?$`, 'i');
+
+    for (let i = 0; i < lines.length; i++) {
+      const match = lines[i].match(analyte);
+      if (!match) continue;
+      const label = match[2].replace(/\s+/g, ' ').trim();
+      const rawLabel = `${match[1].toUpperCase()}-${label}`;
+      const concept = getExamConcept(rawLabel);
+      if (!concept) continue;
+
+      let end = Math.min(lines.length, i + 7);
+      for (let j = i + 1; j < end; j++) {
+        if (/^\.?\s*[SPUB]\s*-\s*\S|^=== PAGINA|^VALIDAZIONE\b/i.test(lines[j])) {
+          end = j;
+          break;
+        }
+      }
+
+      const candidates = [{ text: String(match[3] || '').trim(), index: i }];
+      for (let j = i + 1; j < end; j++) candidates.push({ text: lines[j], index: j });
+      let selected = null;
+
+      for (let j = 0; j < candidates.length; j++) {
+        const row = candidates[j];
+        const direct = row.text.match(valueUnit);
+        if (direct && unitCompatibleWithConcept(concept, direct[2], rawLabel)) {
+          selected = { value: direct[1], unit: direct[2], range: direct[3] || '', index: row.index };
+          break;
+        }
+
+        const before = row.text.match(unitFirst);
+        const next = candidates[j + 1]?.text.match(valueOnly);
+        if (!before || !next || !unitCompatibleWithConcept(concept, before[1], rawLabel)) continue;
+        const remainder = String(next[2] || '').replace(/[•·]/g, '-').trim();
+        if (remainder && !parseBilateralRangeFromTail(remainder)) continue;
+        selected = { value: next[1], unit: before[1], range: before[2] || remainder, index: candidates[j + 1].index };
+        break;
+      }
+
+      if (!selected) continue;
+      const range = parseBilateralRangeFromTail(String(selected.range).replace(/[•·]/g, '-'));
+      out.push({
+        exam: rawLabel,
+        raw_label: rawLabel,
+        value: selected.value.replace(/\s+/g, ''),
+        unit: selected.unit.replace(/\s+/g, ''),
+        ref_min: range?.min || '',
+        ref_max: range?.max || '',
+        ref_unit: range ? selected.unit.replace(/\s+/g, '') : '',
+        evidence: lines.slice(i, selected.index + 1).join('\n'),
+        _deterministic: true,
+        _layout: 'ULSS6_SCHIAVONIA'
+      });
+    }
+    return out;
+  }
+
   function knownLongReportKinds(layout, reportText) {
     const n=normalizeExamName(reportText), kinds=[];
     if (layout === "INLINE_CBC_CHEMISTRY" && reportContainsLongReportCluster(reportText, "EMOCROMO")) kinds.push("EMOCROMO");
@@ -971,6 +1036,8 @@
       FT3:["FT3","TRIIODOTIRONINA"],
       CREATININE:["CREATININA"],
       HBA1C:["HBA1C","GLICATA"],
+      CA_19_9:["CA 19-9","CA 19.9","CA 19 9"],
+      CA_125:["CA 125"],
       CALCIUM_TOTAL:["CALCIO"],
       CALCIUM_URINE:["CALCIO URINARIO","CALCIURIA","CALCIO"],
       CHOLESTEROL_TOTAL:["COLESTEROLO TOTALE","COLESTEROLO"],

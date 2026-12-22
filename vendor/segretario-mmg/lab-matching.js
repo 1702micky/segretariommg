@@ -97,6 +97,9 @@ const SegretarioLab = (() => {
   function getExamConcept(text) {
     const n = normalizeExamName(text);
 
+    if (/\bCA\s*19\s*9\b/.test(n) && !/\bCA 50\b|\bCA 72 4\b/.test(n)) return "CA_19_9";
+    if (/\bCA\s*125\b/.test(n)) return "CA_125";
+
     if (/\bPARVOVIRUS\b/.test(n) && /\bB19\b/.test(n) &&
         !/RICERCA|ACIDI NUCLEICI|DNA|LIQUOR|AMNIOTICO/.test(n)) {
       if (/\bIGG\b/.test(n) && !/\bIGM\b/.test(n)) return "PARVOVIRUS_B19_IGG";
@@ -233,6 +236,7 @@ const SegretarioLab = (() => {
 
     if (
       n.includes("HBA1C") ||
+      (n.includes("HBALC") && n.includes("IFCC")) ||
       (n.includes("EMOGLOBINA") && n.includes("GLICATA")) ||
       (n.includes("EMOGLOBINA") && n.includes("GLICOSILATA"))
     ) {
@@ -475,6 +479,8 @@ const SegretarioLab = (() => {
       HBA1C: [
         "%", "mmol/mol"
       ],
+      CA_19_9: ["ku/l", "u/ml"],
+      CA_125: ["ku/l", "u/ml"],
       TESTOSTERONE_FREE: [
         "ng/l", "pg/ml", "pmol/l", "nmol/l"
       ],

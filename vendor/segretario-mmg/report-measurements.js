@@ -1341,6 +1341,7 @@
     const n = normalizeExamName(text);
     return (
       n.includes("HBA1C") ||
+      (n.includes("HBALC") && n.includes("IFCC")) ||
       n.includes("EMOGLOBINA GLICATA") ||
       n.includes("EMOGLOBINA GLICOSILATA")
     );

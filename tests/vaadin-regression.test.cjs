@@ -2093,6 +2093,56 @@ test('paired serology requires both source rows before accepting an AI long repo
  assert.equal(c.reportReallyContainsLongReportKind('P-Test di Coombs indiretto Negativo','COOMBS_INDIRECT'),true);
  assert.equal(c.reportReallyContainsLongReportKind('Esame colturale Nessuno sviluppo','URINE_CULTURE'),true);
 });
+test('ULSS6 OCR columns bind split values to their own analyte',()=>{
+ const c=load(['cleanReportLines','parseBilateralRangeFromTail','extractUlss6SplitColumnResults'],{
+   getExamConcept:labMatching.getExamConcept,
+   unitCompatibleWithConcept:labMatching.unitCompatibleWithConcept
+ });
+ const source=[
+   'P-GLUCOSIO', '. mmol/L', '5.40\t3.50 • 5.80',
+   'P-UREA', '4.80\tmmoVL\t2.00 • 8.00', '28.6\tmg/dl\t14.0-46.0',
+   'P-ACIDO URICO', 'umoVL\t140-360', '299', 'mg/dL\t2.50-6.50', '4.25',
+   '.S-CA 19-9\t12.40\tkU/L\t0.00-36.00',
+   'S-CA 125\tkU/L\t0.00-34.00', '6.30'
+ ].join('\n');
+ const rows=Array.from(c.extractUlss6SplitColumnResults(source));
+ assert.deepEqual(rows.map(x=>[x.exam,x.value,x.unit]),[
+   ['P-GLUCOSIO','5.40','mmol/L'],
+   ['P-UREA','28.6','mg/dl'],
+   ['P-ACIDO URICO','4.25','mg/dL'],
+   ['S-CA 19-9','12.40','kU/L'],
+   ['S-CA 125','6.30','kU/L']
+ ]);
+ assert.deepEqual([rows[4].ref_min,rows[4].ref_max],['0.00','34.00']);
+ assert.equal(labMatching.getExamConcept(rows[3].exam),'CA_19_9');
+ assert.equal(labMatching.getExamConcept(rows[4].exam),'CA_125');
+ assert.equal(labMatching.getExamConcept('S-CA 15-3'),null);
+ assert.equal(labMatching.getExamConcept('S-CA50'),null);
+ assert.equal(labMatching.unitCompatibleWithConcept('CA_125',rows[4].unit),true);
+ assert.equal(c.extractUlss6SplitColumnResults('S-CA 125\tkU/L\t0.00-34.00\nValidazione clinica').length,0);
+});
+test('IFCC HbAlC OCR spelling resolves only with the IFCC marker',()=>{
+ const c=load(['isHbA1cLabel','extractHbA1cFallback'],{
+   normalizeExamName:labMatching.normalizeExamName,
+   normalizeUnit:labMatching.normalizeUnit,
+   normalizeValueString:x=>String(x).replace('.',',')
+ });
+ assert.equal(labMatching.getExamConcept('B-HbAlC (IFCC)'),'HBA1C');
+ assert.equal(labMatching.getExamConcept('HbAlC'),null);
+ assert.equal(c.isHbA1cLabel('B-HbAlC (IFCC)'),true);
+ assert.equal(c.extractHbA1cFallback('B-HbAlC (IFCC)\t41 * mmol/mol\t19-43')?.value,'41');
+});
+test('CA 19-9 and CA 125 resolve to distinct prescribed rows',()=>{
+ const targets=['ANTIGENE CARBOIDRATICO 19.9 (CA 19.9)','ANTIGENE CARBOIDRATICO 125 (CA 125)'];
+ const c=load(['resolveExamName'],{
+   normalizeExamName:labMatching.normalizeExamName,
+   getExamConcept:labMatching.getExamConcept,
+   specimenCompatible:labMatching.specimenCompatible,
+   getAvailableExams:()=>targets
+ });
+ assert.equal(c.resolveExamName('S-CA 19-9').exam,targets[0]);
+ assert.equal(c.resolveExamName('S-CA 125').exam,targets[1]);
+});
 test('source-first EEC reading rejects a partial serology pair',async()=>{
  const c=evidenceContext();
  load(['reportReallyContainsLongReportKind','splitReportText','extractUnknownLayoutSourceFirst'],{},c);

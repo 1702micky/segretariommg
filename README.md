@@ -15,7 +15,7 @@
 
 <p align="center">Windows 64 bit · Google Chrome · IA sul tuo computer</p>
 
-> **Versione pilota 0.16.84.** Prima dell’uso abituale, prova il programma e controlla i risultati in Eumed. **Solo aggiornamento** per le installazioni esistenti: nessun nuovo Setup.exe pubblicato.
+> **Versione pilota 0.16.85.** Prima dell’uso abituale, prova il programma e controlla i risultati in Eumed. **Solo aggiornamento** per le installazioni esistenti: nessun nuovo Setup.exe pubblicato.
 
 ## Cosa puoi fare
 
@@ -54,7 +54,7 @@ Sono riconosciuti anche i referti con **ES. EMOCROMOCITOMETRICO** in italiano e 
 
 ## Prima installazione
 
-La versione 0.16.84 non include un installer per PC nuovi. Il pacchetto di aggiornamento richiede un’installazione già configurata.
+La versione 0.16.85 non include un installer per PC nuovi. Il pacchetto di aggiornamento richiede un’installazione già configurata.
 
 ## Gli aggiornamenti
 
@@ -66,7 +66,7 @@ Alla riapertura Chrome carica la versione aggiornata. Se il collegamento dal pan
 
 La nuova finestra di aggiornamento mostra **versione attuale → nuova versione**, download in **MB**, barra percentuale, MB residui, velocità e tempo stimato. Seguono controllo dei file, backup e installazione. Alla fine resta aperta fino a INVIO, anche se non ci sono aggiornamenti o si verifica un errore.
 
-[Pacchetto ufficiale dell’aggiornamento 0.16.84](https://github.com/1702micky/segretariommg/releases/download/v0.16.84/segretario-mmg-update.zip). Usa preferibilmente l’updater già installato: verifica il digest e l’identità dell’estensione, esegue il backup e aggiorna le copie registrate.
+[Pacchetto ufficiale dell’aggiornamento 0.16.85](https://github.com/1702micky/segretariommg/releases/download/v0.16.85/segretario-mmg-update.zip). Usa preferibilmente l’updater già installato: verifica il digest e l’identità dell’estensione, esegue il backup e aggiorna le copie registrate.
 
 L’aggiornamento automatico riguarda l’estensione. Modelli IA, Ollama e programma di installazione hanno una gestione separata.
 
