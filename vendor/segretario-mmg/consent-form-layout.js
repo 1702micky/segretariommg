@@ -9,6 +9,7 @@
     ["codice fiscale", "taxId"], ["cf", "taxId"], ["c f", "taxId"], ["indirizzo", "address"],
     ["peso", "weight"], ["peso corporeo", "weight"], ["data del peso", "weightDate"],
     ["data misurazione peso", "weightDate"], ["creatinina sierica", "creatinine"], ["creatininemia", "creatinine"],
+    ["vfg", "vfg"], ["egfr", "vfg"], ["gfr", "vfg"],
     ["creatinina", "creatinine"], ["data creatinina", "creatinineDate"],
     ["data prelievo creatinina", "creatinineDate"], ["data creatininemia", "creatinineDate"]
   ]);
@@ -105,10 +106,50 @@
     return result;
   }
 
+  // Small form XObjects can contain marks or text already printed over the template.
+  function overlayRects(list, OPS) {
+    const rects=[];
+    for (let i=0;i<list.fnArray.length;i++) {
+      if (list.fnArray[i]!==OPS.paintFormXObjectBegin) continue;
+      const [m,b]=list.argsArray[i] || [];
+      if (!m || !b || m[1] || m[2] || m[0]<=0 || m[3]<=0) continue;
+      const r=[m[0]*b[0]+m[4],m[3]*b[1]+m[5],m[0]*b[2]+m[4],m[3]*b[3]+m[5]];
+      if (r.every(Number.isFinite) && r[2]-r[0]<160 && r[3]-r[1]<40) rects.push(r);
+    }
+    return rects;
+  }
+
+  function printedBoxes(text, occupied) {
+    const boxes=[];
+    for (const item of text) {
+      // Some symbol fonts map a hollow square to NUL. Require the known
+      // 778-unit glyph width on this page as well as a leading symbol.
+      if (!/^[□☐]/.test(item.text) && !(item.text.startsWith("\0") && item.nullBox)) continue;
+      const [x,y]=item.rect, h=item.h, w=h*(item.nullBox ? 0.778 : 0.604);
+      const rect=[x,y+h*0.13,x+w,y+h*0.13+w];
+      const next=text.filter(t=>t!==item && Math.abs(t.rect[1]-y)<1 &&
+        t.rect[0]>=rect[2]-1 && t.rect[0]<rect[2]+6);
+      const label=item.text.slice(1).trim() || (next.length===1 ? next[0].text.trim() : "");
+      const answer=/^s[iì]$/i.test(label) ? "yes" : /^no$/i.test(label) ? "no" :
+        /^[mf]$/i.test(label) ? label.toUpperCase() : "";
+      const locked=occupied.some(r=>overlap(rect,r)) || text.some(t=>t!==item && overlap(rect,t.rect));
+      boxes.push({rect,answer,locked});
+    }
+    for (const box of boxes) {
+      if (!box.answer) continue;
+      const row=boxes.filter(b=>b.answer && Math.abs(b.rect[1]-box.rect[1])<2 &&
+        Math.abs(b.rect[0]-box.rect[0])<65);
+      if (row.length!==2 || !["noyes","yesno","MF","FM"].includes(row.map(b=>b.answer).join(""))) continue;
+      box.group=Math.min(...row.map(b=>boxes.indexOf(b)));
+      if (row.some(b=>b.locked)) box.locked=true;
+    }
+    return boxes;
+  }
+
   // PDF.js can return several labels and blanks as one text item. Only split
   // when a unique glyph run reproduces its measured width, including kerning.
-  function inlineFields(items, list, OPS, diagnostics) {
-    if (!items.some(item=>/[a-z].*_{4}/i.test(item.text))) return items;
+  function inlineFields(items, list, OPS, diagnostics, renal) {
+    if (!items.some(item=>/[a-z].*_{4}/i.test(item.text) || item.text.startsWith("\0"))) return items;
     const runs=[];
     for (let i=0;i<list.fnArray.length;i++) {
       if (list.fnArray[i]!==OPS.showText) continue;
@@ -124,12 +165,42 @@
         advance+=g.width;
       }
       offsets.push(advance);
+      if (text.includes("\0")) {
+        const segments=text.split("\0").slice(1);
+        const symbols=glyphs.filter(g=>g?.unicode==="\0");
+        for (const item of items) {
+          if (!item.text.startsWith("\0")) continue;
+          const tail=item.text.slice(1).trim().replace(/\s+/g," ");
+          if (segments.some((part,i)=>symbols[i]?.width===778 && (tail ?
+              part.trim().replace(/\s+/g," ").startsWith(tail) :
+              Math.abs(item.rect[2]-item.rect[0]-0.778*item.scale)<0.2))) item.nullBox=true;
+        }
+      }
       if (text.includes("____")) runs.push({text,offsets});
     }
     let split=0, skipped=0;
     const result=items.flatMap(item=>{
       const {text,rect,h,scale}=item;
       if (!/[a-z].*_{4}/i.test(text)) return [item];
+      // A shared date links these two blanks. Never infer a value from a
+      // threshold, a prefilled line or a different unit.
+      const pair=/^[\0□☐]?\s*creatinin(?:a|emia)\s*:?\s*(_{3,})\s*\(?mg\/dl\)?\s+e\s+(?:e?gfr|vfg)\s*:?\s*(_{3,})\s*(?:eseguit[oa] il\s*[./…_ ]+)?$/i.exec(text);
+      if (pair) {
+        const aligned=runs.filter(run=>run.text.replace(/\s+/g," ").trim()===text.replace(/\s+/g," ").trim() &&
+          Math.abs(run.offsets.at(-1)*scale/1000-(rect[2]-rect[0]))<0.5);
+        if (aligned.length===1 && aligned[0].offsets.every((x,j,a)=>!j || x>a[j-1])) {
+          const run=aligned[0];
+          const blanks=[...run.text.matchAll(/_{3,}/g)];
+          const x=j=>rect[0]+run.offsets[j]*scale/1000;
+          const fields=["creatinine","vfg"].map((key,i)=>{
+            const m=blanks[i];
+            return {key, label:i ? "VFG" : "Creatininemia", unit:i ? "" : "mg/dL", inline:true, paired:true,
+              rect:[x(m.index),rect[1],x(m.index+m[0].length),rect[3]]};
+          });
+          if (fields.every(f=>f.rect[2]>f.rect[0]) && fields[0].rect[2]<fields[1].rect[0]) renal.push({item,fields});
+        }
+        return [item];
+      }
       const parts=[...text.matchAll(/_{4,}|[^_]+/g)];
       if (parts.map(m=>m[0]).join("")!==text || !parts.every((m,i)=>
           i%2 ? m[0].startsWith("_") : classifyLabel(m[0]) ||
@@ -154,7 +225,7 @@
 
   async function readPage(page, OPS) {
     const diagnostics=[];
-    const result={flat:[], native:new Map(), warnings:[], diagnostics};
+    const result={flat:[], boxes:[], native:new Map(), warnings:[], diagnostics};
     if ((page.rotate || 0) % 360 !== 0) {
       diagnostics.push("Pagina ruotata, analisi geometrica esclusa");
       result.warnings.push("Pagina ruotata: verificare i campi a mano.");
@@ -178,12 +249,14 @@
       result.warnings.push("Pagina troppo complessa per riconoscere campi con certezza.");
       return result;
     }
-    let paths=[];
+    const renal=[];
+    let paths=[], overlays=[];
     try {
       if (typeof page.getOperatorList==="function") {
         const list=await page.getOperatorList();
         paths=graphics(list,OPS);
-        text=inlineFields(text,list,OPS,diagnostics);
+        overlays=overlayRects(list,OPS);
+        text=inlineFields(text,list,OPS,diagnostics,renal);
       }
     } catch { diagnostics.push("Errore lettura grafica"); result.warnings.push("Linee e caselle grafiche non leggibili."); }
     const markers=text.filter(item => /^[_•.…\u00b7 ]{4,}$/.test(item.text));
@@ -191,9 +264,21 @@
     const labels=printable.map(item => ({...item,...classifyLabel(item.text), source:item})).filter(item => item.key);
     const markings=annotations.filter(a => a.rect?.length===4 &&
       a.rect.every(Number.isFinite) && a.rect[2]>a.rect[0] && a.rect[3]>a.rect[1]);
+    const occupied=[...overlays,...markings.map(m=>m.rect)];
+    result.boxes=printedBoxes(text,occupied);
+    diagnostics.push("Caselle stampate=" + result.boxes.length + ", bloccate o in coppia già segnata=" +
+      result.boxes.filter(b=>b.locked).length);
+    for (const {item,fields} of renal) {
+      const row=[fields[0].rect[0]-2,item.rect[1],item.rect[2],item.rect[3]+4];
+      const busy=renal.length!==1 || occupied.some(r=>overlap(row,r)) ||
+        text.some(t=>t!==item && overlap(row,t.rect));
+      diagnostics.push("Riga creatininemia e VFG riconosciuta, occupata o ambigua=" + busy);
+      if (busy) result.warnings.push("Creatininemia e VFG riconosciuti. Riga già compilata o ambigua, nessuna sovrascrittura.");
+      else result.flat.push(...fields);
+    }
     const native=markings.filter(a=>a.subtype==="Widget");
     const regions=markers.map(item=>item.rect).concat(paths)
-      .filter(rect=>!markings.some(a=>overlap(a.rect,rect)) && !printable.some(item=>overlap(item.rect,rect)));
+      .filter(rect=>!occupied.some(r=>overlap(r,rect)) && !printable.some(item=>overlap(item.rect,rect)));
     const candidates=[...native.filter(a=>a.fieldType==="Tx" && a.id).map(a=>({id:a.id, rect:a.rect})),
       ...regions.map(rect=>({rect}))];
     const assignments=candidates.map(field=>({field,

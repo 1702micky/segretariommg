@@ -90,3 +90,32 @@ test("uses measured glyph advances for combined blanks and rejects uncertain geo
   assert.equal((await read(220)).flat.length,0);
   assert.equal((await readPage(page({items:[t(text,20,600,165)]}),ops)).flat.length,0);
 });
+
+test("flat renal pair uses glyphs, rejects overlays and never maps a threshold",async()=>{
+  const text="Creatininemia ____ (mg/dl) e VFG _____ eseguito il ..../..../....";
+  const ops={...OPS,showText:42,paintFormXObjectBegin:43};
+  const glyphs=Array.from(text,unicode=>({unicode,width:500}));
+  const read=(extra=[],other=[])=>readPage(page({
+    items:[t(text,20,600,text.length*5),...other],ops:[[42,[glyphs]],...extra]
+  }),ops);
+  const blank=await read();
+  assert.deepEqual(blank.flat.map(f=>f.key),["creatinine","vfg"]);
+  assert.equal(blank.flat[0].unit,"mg/dL");
+  assert.ok(blank.flat[0].rect[2]<blank.flat[1].rect[0]);
+  const busy=await read([[43,[[1,0,0,1,100,604],[0,0,20,8]]]]);
+  assert.equal(busy.flat.length,0);
+  assert.match(busy.diagnostics.join(" "),/occupata o ambigua=true/);
+  const filled=await read([], [t("PRIVATE",100,606,30)]);
+  assert.equal(filled.flat.length,0);
+  assert.doesNotMatch(filled.diagnostics.join(" "),/PRIVATE/);
+  assert.equal(classifyLabel("VFG < 30 ml/min"),null);
+});
+
+test("printed boxes pair only adjacent choices and lock both when a mark overlaps",async()=>{
+  const items=[t("□ no",20,620,19),t("□ si",55,620,15),t("☐",20,590,6),t("M",29,590,7),t("□ F",55,590,16)];
+  const result=await readPage(page({items,annotations:[{rect:[20,619,26,626]}]}),OPS);
+  assert.deepEqual(result.boxes.map(b=>b.locked),[true,true,false,false]);
+  assert.equal(result.boxes[2].group,result.boxes[3].group);
+  assert.notEqual(result.boxes[0].group,result.boxes[2].group);
+  assert.equal(result.flat.length,0);
+});

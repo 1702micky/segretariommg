@@ -662,3 +662,40 @@ test("consent uses visible definition lists and explicitly named controls, not h
       {getClientRects:()=>[],type:"text",getAttribute:()=>"Nome",value:"Altro"}] : []});
   assert.equal(values.fullNameSurnameFirst,"De Esempio Ada Lia");
 });
+
+test("consent VFG uses an explicit unit and the date of the paired creatinine",()=>{
+  const rules=context.SegretarioConsentData;
+  assert.equal(rules.readNumber("85","mL/min/1.73m²","vfg").value,"85");
+  for (const raw of ["85",">90 mL/min","2 mg/dL"]) assert.equal(rules.readNumber(raw,"","vfg"),null);
+  const patient={observations:{creatinine:{date:"01/01/2026",unit:"mg/dL"},
+    vfg:{date:"01/01/2026",unit:"mL/min",value:"85"}}};
+  const field={key:"vfg",paired:true};
+  assert.equal(context.consentValue(field,patient),"85");
+  patient.observations.creatinine.unit="µmol/L";
+  assert.equal(context.consentValue(field,patient),"");
+  patient.observations.creatinine.unit="mg/dL";
+  patient.observations.vfg.date="02/01/2026";
+  assert.equal(context.consentValue(field,patient),"");
+  context.clinicalGrid=headers=>headers[1]==="Data prelievo" && headers[2]==="Valore" ? {rows:[
+    {cells:{Accertamento:"eGFR CKD-EPI","Data prelievo":"01/01/2026",Valore:"85 mL/min"}},
+    {cells:{Accertamento:"Clearance della creatinina","Data prelievo":"01/01/2026",Valore:"92 mL/min"}}
+  ]} : null;
+  assert.equal(context.consentMeasurementRows("vfg").length,1);
+});
+
+test("clicking printed boxes toggles only the selected page and never writes a locked answer",()=>{
+  const view={scale:1,width:600,height:800,rotation:0,convertToViewportPoint:(x,y)=>[x,800-y],convertToPdfPoint:(x,y)=>[x,800-y]};
+  const a={rect:[10,600,16,606],group:0}, b={rect:[30,600,36,606],group:0};
+  const placements=[];
+  const click=(box,page=1)=>context.consentToggleBox(placements,box,page,view);
+  click({...a,locked:true});
+  assert.equal(placements.length,0);
+  click(a); click(b);
+  assert.equal(placements.length,1);
+  assert.equal(placements[0].printedBox,b);
+  click(a,2);
+  assert.equal(placements.length,2);
+  click(b);
+  assert.equal(placements.length,1);
+  assert.equal(placements[0].page,2);
+});

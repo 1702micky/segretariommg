@@ -2123,7 +2123,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
   function consentMeasurementRows(kind) {
     const grids = [];
     const units = ["Unità", "U.M.", "Unità di misura"];
-    const kinds = kind === "creatinine" ?
+    const kinds = kind !== "weight" ?
       [["Accertamento", "Data prelievo"], ["Accertamento", "Data del prelievo"], ["Accertamento", "Data campione"]] :
       ["Parametro vitale", "Dato fisiologico", "Peso"].flatMap(label =>
         ["Data misurazione", "Data rilevazione", "Data della misura"].map(date => [label, date]));
@@ -2140,6 +2140,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       for (const {cells} of grid.rows) {
         const name = label === "Peso" ? "peso" : documentKey(cells[label]);
         const target = kind === "weight" ? /^(?:peso|peso corporeo|peso misurato|peso kg)$/.test(name) :
+          kind === "vfg" ? /^(?:vfg|egfr|gfr|egfr ckd epi|vfg ckd epi|filtrato glomerulare stimato|velocita di filtrazione glomerulare stimata)$/.test(name) :
           /^(?:creatinina sierica|creatininemia|creatinina s|creatinina p|s creatinina|p creatinina)$/.test(name);
         if (!target) continue;
         const origin = [cells.Fonte, cells.Origine, cells.Tipo].filter(Boolean).join(" · ");
@@ -2156,7 +2157,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     const title = chart.title;
     const identity = title.closest(".info-paziente") || title.parentElement || title;
     const values = consentIdentity(identity);
-    const observations = Object.fromEntries(["weight", "creatinine"].map(kind => [kind,
+    const observations = Object.fromEntries(["weight", "creatinine", "vfg"].map(kind => [kind,
       SegretarioConsentData.observation(consentMeasurementRows(kind), kind, maxAgeDays)]));
     const structure = ["label", "dt, th", "input[aria-label], input[placeholder]"].map(selector =>
       [...identity.querySelectorAll(selector)].filter(node => node.getClientRects().length).length);
@@ -2175,11 +2176,15 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
   function consentValue(definition, patient) {
     if (!definition) return "";
     const {key,unit} = definition;
-    const kind = /^(weight|creatinine)(Date)?$/.exec(key)?.[1];
+    const kind = /^(weight|creatinine|vfg)(Date)?$/.exec(key)?.[1];
     if (!kind) return patient.values[key] || "";
     const entry = patient.observations?.[kind];
     if (!entry?.date || (unit && unit !== entry.unit)) return "";
     if (key.endsWith("Date")) return entry.date;
+    if (definition.paired && kind === "vfg") {
+      const cr = patient.observations.creatinine;
+      return cr?.date === entry.date && cr.unit === "mg/dL" ? entry.value : "";
+    }
     return unit ? entry.value : entry.value + " " + entry.unit;
   }
 
@@ -2352,14 +2357,30 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     }
   }
 
-  async function showConsentPageEditor(session, patient, file, totalPages, placements, signatureButton = null, mixed = false) {
+  function consentToggleBox(placements, box, page, view) {
+    if (box.locked) return;
+    const existing = placements.findIndex(p=>p.page===page && p.printedBox===box);
+    if (existing>=0) { placements.splice(existing,1); return; }
+    const [left,bottom,right,top] = box.rect;
+    const [x,y] = view.convertToViewportPoint(left,top);
+    const size = (right-left)*view.scale;
+    const area = consentBox(view,x,y,size+view.scale,(top-bottom+2)*view.scale);
+    if (!area) return;
+    if (box.group!=null) {
+      const previous = placements.findIndex(p=>p.page===page && p.printedBox?.group===box.group);
+      if (previous>=0) placements.splice(previous,1);
+    }
+    placements.push({...area, key:"mark", value:"X", page, printedBox:box, fontSize:right-left});
+  }
+
+  async function showConsentPageEditor(session, patient, file, totalPages, placements, signatureButton = null, mixed = false, boxes = new Map()) {
     const section = appendDocumentElement(documentResult, "section", "");
     if (signatureButton) signatureButton.after(section);
     if (!signatureButton) appendDocumentElement(section, "p", "Usa un modulo vuoto. Ogni clic aggiunge il dato o la X nel punto scelto. Per correggere una posizione, rimuovila dall’elenco.");
     const fields = signatureButton && !mixed ? {} : {
       fullName: "Nominativo", fullNameNameFirst: "Nome e cognome", fullNameSurnameFirst: "Cognome e nome", name: "Nome", surname: "Cognome", birth: "Data di nascita",
       birthPlace: "Luogo di nascita", taxId: "Codice fiscale", address: "Indirizzo",
-      weight: "Peso", weightDate: "Data peso", creatinine: "Creatinina (con unità)", creatinineDate: "Data creatinina",
+      weight: "Peso", weightDate: "Data peso", creatinine: "Creatinina (con unità)", creatinineDate: "Data creatinina", vfg: "VFG (con unità)",
       manual: "Testo libero", mark: "Segna una casella (X)"
     };
     fields.signature = "Firma del medico richiedente (MMG)";
@@ -2401,7 +2422,22 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     const previous = appendDocumentElement(navigation, "button", "Precedente");
     const pageLabel = appendDocumentElement(navigation, "span", "");
     const next = appendDocumentElement(navigation, "button", "Successiva");
-    const surface = appendDocumentElement(section, "div", "");
+    const boxHint = appendDocumentElement(section, "p", "");
+    if ([...boxes.values()].some(list=>list.length)) {
+      const toggle = appendDocumentElement(navigation, "button", "Seleziona caselle (X)");
+      toggle.type = "button";
+      toggle.onclick = () => { if (!session.busy) { field.value="mark"; field.onchange(); renderPlacements(); } };
+    }
+    const zoom = appendDocumentElement(navigation, "button", "Ingrandisci 2×");
+    const scroll = appendDocumentElement(section, "div", "");
+    Object.assign(scroll.style, {maxWidth:"100%", overflow:"auto"});
+    const surface = appendDocumentElement(scroll, "div", "");
+    zoom.onclick = () => {
+      const enlarged = surface.style.width === "200%";
+      surface.style.width = enlarged ? "100%" : "200%";
+      zoom.textContent = enlarged ? "Ingrandisci 2×" : "Dimensione normale";
+      renderPlacements();
+    };
     Object.assign(surface.style, { position: "relative", width: "100%", lineHeight: "0" });
     const canvas = appendDocumentElement(surface, "canvas", "");
     canvas.setAttribute("aria-label", "Anteprima del modulo PDF");
@@ -2413,9 +2449,37 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     let pageNumber = 1;
     let viewport;
 
+    field.addEventListener("change", renderPlacements);
     function renderPlacements() {
       list.replaceChildren();
       overlay.replaceChildren();
+      const targets = boxes.get(pageNumber) || [];
+      boxHint.textContent = targets.length ? targets.length + " caselle rilevate. " +
+        (field.value==="mark" ? "Clicca una casella azzurra per aggiungere o togliere la X. Le grigie sono bloccate. Controlla ogni risposta." :
+          "Usa Seleziona caselle (X) per evidenziarle.") : "";
+      if (viewport && field.value==="mark") for (const [index,box] of targets.entries()) {
+        const [left,,right,top] = box.rect;
+        const [x,y] = viewport.convertToViewportPoint(left,top);
+        const size=(right-left)*viewport.scale;
+        const button=appendDocumentElement(overlay,"button","");
+        button.type="button";
+        button.className="";
+        button.disabled=box.locked;
+        button.setAttribute("aria-label","Casella " + (index+1) + " " +
+          (box.answer==="yes" ? "Sì" : box.answer==="no" ? "No" : box.answer));
+        button.setAttribute("aria-pressed",String(placements.some(p=>p.printedBox===box)));
+        Object.assign(button.style,{position:"absolute",pointerEvents:"auto",padding:"0",margin:"0",
+          minWidth:"0",minHeight:"0",border:"0",borderRadius:"0",cursor:box.locked?"default":"pointer",
+          background:box.locked?"#7774":"#00afff40",outline:box.locked?"1px solid grey":"1px solid #0074b0",
+          left:(x-size*0.25)/viewport.width*100+"%",top:(y-size*0.25)/viewport.height*100+"%",
+          width:size*1.5/viewport.width*100+"%",height:size*1.5/viewport.height*100+"%"});
+        button.onclick=()=>{
+          if (!viewport || session.busy || documentSession!==session || !sameVisitChart(session.chart) ||
+              !currentConsentPatient(patient) || box.locked) return;
+          consentToggleBox(placements,box,pageNumber,viewport);
+          renderPlacements();
+        };
+      }
       for (const placement of placements) {
         const row = appendDocumentElement(list, "div", fields[placement.key] + " · pagina " + placement.page + " · " + placement.value + (placement.suggestion ? " · proposta " : " "));
         const remove = appendDocumentElement(row, "button", "Rimuovi");
@@ -2483,6 +2547,10 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         documentStatus.textContent = "La cartella è cambiata. Rileggi il modulo.";
         return;
       }
+      if (field.value==="mark" && boxes.get(pageNumber)?.length) {
+        documentStatus.textContent="Clicca direttamente una casella azzurra.";
+        return;
+      }
       const value = input.value.trim();
       const signing = field.value === "signature";
       if (signing ? !signature : !value) {
@@ -2515,13 +2583,13 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
   }
 
   function consentMeasurementsPanel(session, patient) {
-    for (const [kind,label] of [["weight","Peso"],["creatinine","Creatininemia"]]) {
+    for (const [kind,label] of [["weight","Peso"],["creatinine","Creatininemia"],["vfg","VFG"]]) {
       const reading = patient.observations[kind];
       appendDocumentElement(documentResult, "p", reading.date
         ? label + ": " + reading.value + " " + reading.unit + " · " + reading.date + " · " + reading.source
         : label + ": non precompilato. " + reading.reason + ".");
     }
-    const label = appendDocumentElement(documentResult, "label", "Giorni massimi per peso e creatininemia (tetto 120) ");
+    const label = appendDocumentElement(documentResult, "label", "Giorni massimi per peso, creatininemia e VFG (tetto 120) ");
     const input = appendDocumentElement(label, "input", "");
     input.type = "number"; input.min = "0"; input.max = "120"; input.step = "1";
     input.value = String(patient.maxAgeDays);
@@ -2540,13 +2608,17 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     const screen = [...view.convertToViewportPoint(left,bottom), ...view.convertToViewportPoint(right,top)];
     const x = Math.min(screen[0],screen[2]), y = Math.min(screen[1],screen[3]);
     const width = Math.abs(screen[2]-screen[0]), height = Math.abs(screen[3]-screen[1]);
-    const fontSize = candidate.inline ? Math.min(11, height / view.scale) : 11;
+    const fontSize = candidate.paired ? 7 : candidate.inline ? Math.min(11, height / view.scale) : 11;
     ctx.font = fontSize * view.scale + "px Arial";
     const textWidth = ctx.measureText(value).width;
-    if (textWidth + 6 * view.scale > width || height < 7 * view.scale) return null;
+    if (textWidth + (candidate.paired ? 2 : 6) * view.scale > width || height < 7 * view.scale) return null;
     if (!candidate.inline) {
       const original = consentPlacement(view, x + 2 * view.scale, y, textWidth, value);
       return original ? {...original, key:candidate.key, page, suggestion:true} : null;
+    }
+    if (candidate.paired) {
+      const box = consentBox(view, x + view.scale, y, width - view.scale, 9 * view.scale);
+      return box ? {...box, fontSize, value, key:candidate.key, page, suggestion:true} : null;
     }
     const topOffset = 1.5 * view.scale;
     const placement = consentBox(view, x + 2 * view.scale, y - topOffset,
@@ -2563,8 +2635,8 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       lines.push(key + " = " + (patient.values[key] ? "disponibile" :
         Object.hasOwn(patient.values, key) ? "incoerente o non valido" : "non trovato"));
     }
-    for (const key of ["weight", "creatinine"]) {
-      const entry = patient.observations[key];
+    for (const key of ["weight", "creatinine", "vfg"]) {
+      const entry = patient.observations[key] || {};
       const reason = entry.reason || "";
       lines.push(key + " = " + (entry.date ? "disponibile" :
         reason.startsWith("Nessun dato") ? "fonte strutturata assente" :
@@ -2577,6 +2649,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
 
   function consentMissingReason(definition, patient) {
     const kind = definition.key.replace(/Date$/, "");
+    if (kind === "vfg" && patient.observations.vfg?.date) return "data o unità della creatinina non compatibile";
     return patient.observations[kind]?.date ? "unità incompatibile" : "dato Eumed non disponibile";
   }
 
@@ -2602,7 +2675,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       report.push("Gruppi AcroForm=" + data.size + ", testo modificabile=" + fields.length +
         ", sovrapposizione consentita=" + allowStamp + ", modifica consentita=" + consentModificationAllowed(permissions, flat));
       if (!consentModificationAllowed(permissions, flat)) throw new Error("Il PDF protegge il modulo dalla modifica.");
-      const native = new Map(), placements = [], warnings = [];
+      const native = new Map(), placements = [], warnings = [], boxes = new Map();
       const { OPS } = await getPdfJs();
       const ctx = document.createElement("canvas").getContext("2d");
       for (let number = 1; number <= Math.min(pdf.numPages,20); number++) {
@@ -2612,6 +2685,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
           const page = await pdf.getPage(number);
           const layout = await SegretarioConsentLayout.readPage(page, OPS);
           report.push(...layout.diagnostics);
+          boxes.set(number, layout.boxes);
           for (const [id, field] of layout.native) native.set(id, field);
           warnings.push(...layout.warnings.map(message => "Pagina " + number + ": " + message));
           if (!allowStamp || !ctx) {
@@ -2630,7 +2704,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         } catch { report.push("Errore durante l’analisi della pagina"); warnings.push("Pagina " + number + ": posizione dei campi da verificare a mano."); }
       }
       if (pdf.numPages > 20) warnings.push("Dalla pagina 21 usa la compilazione manuale.");
-      return { fields, questions: consentBinaryQuestions(data), flat, totalPages: pdf.numPages, allowStamp, native, placements, warnings };
+      return { fields, questions: consentBinaryQuestions(data), flat, totalPages: pdf.numPages, allowStamp, native, placements, warnings, boxes };
     });
     if (documentSession !== session || session.consentFile !== file || documentFile.files?.[0] !== file) return;
     if (!sameVisitChart(session.chart) || !currentConsentPatient(patient)) throw new Error("La cartella è cambiata. Rileggi il modulo.");
@@ -2658,13 +2732,15 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       appendDocumentElement(documentResult, "p", "Eumed · nome o cognome non disponibili come dati separati. Verifica l’anagrafica e completa a mano i campi mancanti.").className = "row warning";
     }
     consentMeasurementsPanel(session,patient);
+    if (placements.some(p=>p.key==="vfg")) appendDocumentElement(documentResult,"p",
+      "VFG proposto come numero. Controlla sul referto unità e data del prelievo prima di esportare. La data condivisa resta manuale.");
     for (const warning of [...new Set(form.warnings)]) {
       const row = appendDocumentElement(documentResult, "p", warning);
       row.className = "row warning";
     }
     if (form.flat) {
       appendDocumentElement(documentResult, "p", "Verifica le proposte sulla pagina. Le crocette richiedono un clic sul punto scelto; nessuna viene apposta automaticamente.");
-      await showConsentPageEditor(session, patient, file, form.totalPages, placements);
+      await showConsentPageEditor(session, patient, file, form.totalPages, placements, null, false, form.boxes);
       return;
     }
     const answers = consentAnswerControls(documentResult, form.questions);
@@ -2698,7 +2774,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       edit.onclick = async () => {
         if (!sameVisitChart(session.chart) || !currentConsentPatient(patient)) return;
         edit.hidden = true;
-        await showConsentPageEditor(session, patient, file, form.totalPages, placements, edit, true);
+        await showConsentPageEditor(session, patient, file, form.totalPages, placements, edit, true, form.boxes);
       };
       if (placements.length) await edit.onclick();
     }

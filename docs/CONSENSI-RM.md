@@ -6,4 +6,10 @@
 4. Nelle coppie Sì/No riconosciute, **«No · da confermare» è solo la proposta visualizzata**: senza il pulsante di conferma della singola voce, la risposta non verrà scritta. Si può scegliere Sì o lasciare vuota la risposta. Nei PDF piatti la crocetta è solo manuale, e si può rimuovere.
 5. Il PDF esportato è una copia riaperta e verificata prima del download; l'originale non cambia. Cambiare scheda o file invalida la bozza. I dati non vengono inviati fuori dal browser.
 
+## Caselle stampate e dati renali
+
+Usa preferibilmente un modello vuoto. **Seleziona caselle (X)** evidenzia i simboli riconosciuti nel testo digitale. Il medico sceglie ogni risposta. Per le coppie riconosciute Sì/No e M/F la seconda scelta sostituisce la prima. Un segno sovrapposto riconosciuto blocca la coppia. Controlla sempre il PDF originale perché i segni grafici non sono tutti rilevabili.
+
+La riga combinata con creatininemia in mg/dL e VFG viene riconosciuta anche nello stesso blocco di testo. In presenza di sovrapposizioni riconosciute sulla riga, la compilazione automatica si ferma. Per proporre il VFG numerico accanto alla creatininemia occorrono un risultato esplicito, unità riconosciute e la stessa data di prelievo. Controlla l’unità mostrata in anteprima e completa la data manualmente. Il programma non calcola il VFG e non converte le unità.
+
 Restano in modalità manuale i PDF scansionati o con geometria non interpretabile, i campi ambigui e la firma. I PDF protetti, già firmati digitalmente o in formato XFA non sono scritti. Il riconoscimento geometrico esamina al massimo le prime 20 pagine; le altre restano disponibili nell'editor. Alcune schede Eumed possono non mostrare nome e cognome separati o le colonne di data misura/prelievo: in questi casi verificare e compilare a mano, senza usare la data generica della riga come sostituto.

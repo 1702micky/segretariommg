@@ -26,6 +26,10 @@
     const unit = text => {
       const normalized = String(text ?? "").trim().replace(/\s/g, "").toLowerCase();
       if (kind === "weight") return normalized === "kg" ? "kg" : "";
+      if (kind === "vfg") {
+        if (normalized==="ml/min") return "mL/min";
+        return /^ml\/min\/1[.,]73m(?:2|²|\^2)$/.test(normalized) ? "mL/min/1,73m²" : "";
+      }
       if (normalized === "mg/dl") return "mg/dL";
       return /^(?:[µμu]mol\/l)$/.test(normalized) ? "µmol/L" : "";
     };
