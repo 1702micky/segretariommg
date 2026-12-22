@@ -124,22 +124,29 @@
     for (const item of text) {
       // Some symbol fonts map a hollow square to NUL. Require the known
       // 778-unit glyph width on this page as well as a leading symbol.
-      if (!/^[□☐]/.test(item.text) && !(item.text.startsWith("\0") && item.nullBox)) continue;
-      const [x,y]=item.rect, h=item.h, w=h*(item.nullBox ? 0.778 : 0.604);
-      const rect=[x,y+h*0.13,x+w,y+h*0.13+w];
+      const bracket=/^\[\s+\]/.exec(item.text);
+      if (!bracket && !/^[□☐]/.test(item.text) && !(item.text.startsWith("\0") && item.nullBox)) continue;
+      const [x,y]=item.rect, h=item.h;
+      const span=item.bracketWidth;
+      if (bracket && !(span>=h*0.65 && span<=h*2.5)) continue;
+      const w=bracket ? Math.min(h*0.72,span*0.67) : h*(item.nullBox ? 0.778 : 0.604);
+      const left=bracket ? x+span/2-w*0.36 : x;
+      const rect=[left,y+h*0.13,left+w,y+h*0.13+w];
+      const end=bracket ? x+span : rect[2];
       const next=text.filter(t=>t!==item && Math.abs(t.rect[1]-y)<1 &&
-        t.rect[0]>=rect[2]-1 && t.rect[0]<rect[2]+6);
-      const label=item.text.slice(1).trim() || (next.length===1 ? next[0].text.trim() : "");
+        t.rect[0]>=end-1 && t.rect[0]<=end+8);
+      const label=item.text.slice(bracket ? bracket[0].length : 1).trim() || (next.length===1 ? next[0].text.trim() : "");
       const answer=/^s[iì]$/i.test(label) ? "yes" : /^no$/i.test(label) ? "no" :
+        /^negativa$/i.test(label) ? "negativa" : /^positiva$/i.test(label) ? "positiva" :
         /^[mf]$/i.test(label) ? label.toUpperCase() : "";
       const locked=occupied.some(r=>overlap(rect,r)) || text.some(t=>t!==item && overlap(rect,t.rect));
-      boxes.push({rect,answer,locked});
+      boxes.push({rect,answer,locked,bracket:!!bracket});
     }
     for (const box of boxes) {
       if (!box.answer) continue;
       const row=boxes.filter(b=>b.answer && Math.abs(b.rect[1]-box.rect[1])<2 &&
-        Math.abs(b.rect[0]-box.rect[0])<65);
-      if (row.length!==2 || !["noyes","yesno","MF","FM"].includes(row.map(b=>b.answer).join(""))) continue;
+        Math.abs(b.rect[0]-box.rect[0])<(/^(positiva|negativa)$/.test(box.answer) ? 300 : 65));
+      if (row.length!==2 || !["noyes","yesno","MF","FM","negativapositiva","positivanegativa"].includes(row.map(b=>b.answer).join(""))) continue;
       box.group=Math.min(...row.map(b=>boxes.indexOf(b)));
       if (row.some(b=>b.locked)) box.locked=true;
     }
@@ -148,8 +155,8 @@
 
   // PDF.js can return several labels and blanks as one text item. Only split
   // when a unique glyph run reproduces its measured width, including kerning.
-  function inlineFields(items, list, OPS, diagnostics, renal) {
-    if (!items.some(item=>/[a-z].*_{4}/i.test(item.text) || item.text.startsWith("\0"))) return items;
+  function inlineFields(items, list, OPS, diagnostics, renal, printed) {
+    if (!items.some(item=>/^\[\s+\]|[a-z].*_{3}/i.test(item.text) || item.text.startsWith("\0"))) return items;
     const runs=[];
     for (let i=0;i<list.fnArray.length;i++) {
       if (list.fnArray[i]!==OPS.showText) continue;
@@ -176,11 +183,41 @@
               Math.abs(item.rect[2]-item.rect[0]-0.778*item.scale)<0.2))) item.nullBox=true;
         }
       }
-      if (text.includes("____")) runs.push({text,offsets});
+      if (text.includes("___") || /^\[\s+\]/.test(text)) runs.push({text,offsets});
     }
     let split=0, skipped=0;
     const result=items.flatMap(item=>{
       const {text,rect,h,scale}=item;
+      const bracket=/^\[\s+\]/.exec(text);
+      if (bracket || /sig\.\/ra|creatininemia|^Data __/i.test(text)) {
+        const aligned=runs.filter(run=>(bracket ? run.text.trimEnd() : run.text)===text &&
+          Math.abs(run.offsets[text.length]*scale/1000-(rect[2]-rect[0]))<0.5);
+        const point=j=>rect[0]+aligned[0].offsets[j]*scale/1000;
+        if (bracket) {
+          const widths=new Set(aligned.map(run=>run.offsets[bracket[0].length]*scale/1000));
+          if (widths.size===1) item.bracketWidth=[...widths][0];
+          return [item];
+        }
+        if (aligned.length===1 && aligned[0].offsets.every((x,j,a)=>!j || x>a[j-1])) {
+          const box=(i,j)=>[point(i),rect[1],point(j),rect[3]];
+          if (/^(?:la )?valutazione clinico-anamnestica per il\/la sig\.\/ra\s+_{6,}$/i.test(text)) {
+            printed.push({item,key:"fullNameSurnameFirst",label:"Cognome e nome",rect:box(text.indexOf("_"),text.length)});
+            return [item];
+          }
+          const cr=/^la creatininemia è di\s+(_{3,})\s+mg\/(ml|dl)\b/i.exec(text);
+          if (cr) {
+            const start=text.indexOf("_");
+            printed.push({item,key:"creatinine",label:"Creatininemia",unit:cr[2].toLowerCase()==="ml" ? "mg/mL" : "mg/dL",
+              rect:box(start,start+cr[1].length)});
+            return [item];
+          }
+          if (/^Data __\/__\/____$/i.test(text) && items.some(t=>/^timbro e firma del medico richiedente/i.test(t.text) &&
+              Math.abs(t.rect[0]-rect[0])<3 && rect[1]>t.rect[1] && rect[1]-t.rect[1]<16)) {
+            printed.push({item,key:"doctorDate",rect:box(5,15),parts:[box(5,7),box(8,10),box(11,15)]});
+            return [item];
+          }
+        }
+      }
       if (!/[a-z].*_{4}/i.test(text)) return [item];
       // A shared date links these two blanks. Never infer a value from a
       // threshold, a prefilled line or a different unit.
@@ -249,14 +286,14 @@
       result.warnings.push("Pagina troppo complessa per riconoscere campi con certezza.");
       return result;
     }
-    const renal=[];
+    const renal=[], printed=[];
     let paths=[], overlays=[];
     try {
       if (typeof page.getOperatorList==="function") {
         const list=await page.getOperatorList();
         paths=graphics(list,OPS);
         overlays=overlayRects(list,OPS);
-        text=inlineFields(text,list,OPS,diagnostics,renal);
+        text=inlineFields(text,list,OPS,diagnostics,renal,printed);
       }
     } catch { diagnostics.push("Errore lettura grafica"); result.warnings.push("Linee e caselle grafiche non leggibili."); }
     const markers=text.filter(item => /^[_•.…\u00b7 ]{4,}$/.test(item.text));
@@ -266,6 +303,25 @@
       a.rect.every(Number.isFinite) && a.rect[2]>a.rect[0] && a.rect[3]>a.rect[1]);
     const occupied=[...overlays,...markings.map(m=>m.rect)];
     result.boxes=printedBoxes(text,occupied);
+    const dateLabels=text.filter(t=>/^Data$/i.test(t.text) && text.some(other=>
+      /^medico curante \(timbro e firma\)$/i.test(other.text) && other.rect[0]>t.rect[2] &&
+      Math.abs(other.rect[1]-t.rect[1])<2));
+    for (const date of dateLabels) {
+      const lines=markers.filter(t=>Math.abs(t.rect[0]-date.rect[0])<2 &&
+        date.rect[1]-t.rect[1]>12 && date.rect[1]-t.rect[1]<26 && t.rect[2]-t.rect[0]>=70);
+      if (lines.length===1) printed.push({item:lines[0],key:"doctorDate",rect:lines[0].rect});
+    }
+    for (const {item,...field} of printed) {
+      const busy=printed.filter(f=>f.key===field.key).length!==1 ||
+        occupied.some(r=>overlap(field.rect,r)) || text.some(t=>t!==item && overlap(field.rect,t.rect));
+      diagnostics.push("Campo stampato " + field.key + (busy ? " occupato o ambiguo" : " riconosciuto"));
+      if (busy) { result.warnings.push("Spazio già occupato o ambiguo, verifica il modulo originale."); continue; }
+      if (field.key==="doctorDate") result.doctorDate=field;
+      else if (field.unit==="mg/mL") {
+        result.warnings.push("Creatininemia: il modulo indica mg/mL. Verifica l’unità con la struttura. Nessuna conversione o compilazione automatica.");
+        diagnostics.push("Creatininemia non proposta: unità stampata mg/mL");
+      } else result.flat.push({...field,inline:true,printed:true});
+    }
     diagnostics.push("Caselle stampate=" + result.boxes.length + ", bloccate o in coppia già segnata=" +
       result.boxes.filter(b=>b.locked).length);
     for (const {item,fields} of renal) {

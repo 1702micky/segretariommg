@@ -2433,7 +2433,21 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     placements.push({...area, key:"mark", value:"X", page, printedBox:box, fontSize:right-left});
   }
 
-  async function showConsentPageEditor(session, patient, file, totalPages, placements, signatureButton = null, mixed = false, boxes = new Map()) {
+  function consentDoctorDate(view,field,page,now=new Date()) {
+    const digits=[String(now.getDate()).padStart(2,"0"),String(now.getMonth()+1).padStart(2,"0"),String(now.getFullYear())];
+    const parts=field.parts || [field.rect];
+    const results=[];
+    for (const [i,rect] of parts.entries()) {
+      const [x,y]=view.convertToViewportPoint(rect[0],rect[3]);
+      const size=field.parts ? 8 : 10;
+      const area=consentBox(view,x+view.scale,y-view.scale,(rect[2]-rect[0]-1)*view.scale,(size+2)*view.scale);
+      if (!area) return [];
+      results.push({...area,key:"doctorDate",value:field.parts ? digits[i] : digits.join("/"),page,fontSize:size});
+    }
+    return results;
+  }
+
+  async function showConsentPageEditor(session, patient, file, totalPages, placements, signatureButton = null, mixed = false, boxes = new Map(), doctorDates = new Map()) {
     const section = appendDocumentElement(documentResult, "section", "");
     if (signatureButton) signatureButton.after(section);
     if (!signatureButton) appendDocumentElement(section, "p", "Usa un modulo vuoto. Ogni clic aggiunge il dato o la X nel punto scelto. Per correggere una posizione, rimuovila dall’elenco.");
@@ -2483,6 +2497,17 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     const pageLabel = appendDocumentElement(navigation, "span", "");
     const next = appendDocumentElement(navigation, "button", "Successiva");
     const boxHint = appendDocumentElement(section, "p", "");
+    const dateButton = appendDocumentElement(navigation,"button","Inserisci data di oggi (medico)");
+    dateButton.hidden=true;
+    dateButton.onclick=()=>{
+      if (!viewport || session.busy || documentSession!==session || !sameVisitChart(session.chart) ||
+          !currentConsentPatient(patient) || !doctorDates.has(pageNumber)) return;
+      const isDate=p=>p.key==="doctorDate" && p.page===pageNumber;
+      if (placements.some(isDate)) {
+        for (let i=placements.length-1;i>=0;i--) if (isDate(placements[i])) placements.splice(i,1);
+      } else placements.push(...consentDoctorDate(viewport,doctorDates.get(pageNumber),pageNumber));
+      renderPlacements();
+    };
     if ([...boxes.values()].some(list=>list.length)) {
       const toggle = appendDocumentElement(navigation, "button", "Seleziona caselle (X)");
       toggle.type = "button";
@@ -2513,6 +2538,9 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     function renderPlacements() {
       list.replaceChildren();
       overlay.replaceChildren();
+      dateButton.hidden=!doctorDates.has(pageNumber);
+      dateButton.textContent=placements.some(p=>p.page===pageNumber && p.key==="doctorDate") ?
+        "Rimuovi data del medico" : "Inserisci data di oggi (medico)";
       const targets = boxes.get(pageNumber) || [];
       boxHint.textContent = targets.length ? targets.length + " caselle rilevate. " +
         (field.value==="mark" ? "Clicca una casella azzurra per aggiungere o togliere la X. Le grigie sono bloccate. Controlla ogni risposta." :
@@ -2541,13 +2569,15 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         };
       }
       for (const placement of placements) {
-        const row = appendDocumentElement(list, "div", fields[placement.key] + " · pagina " + placement.page + " · " + placement.value + (placement.suggestion ? " · proposta " : " "));
-        const remove = appendDocumentElement(row, "button", "Rimuovi");
-        remove.onclick = () => {
-          if (session.busy) return;
-          placements.splice(placements.indexOf(placement), 1);
-          renderPlacements();
-        };
+        if (placement.key!=="doctorDate") {
+          const row = appendDocumentElement(list, "div", fields[placement.key] + " · pagina " + placement.page + " · " + placement.value + (placement.suggestion ? " · proposta " : " "));
+          const remove = appendDocumentElement(row, "button", "Rimuovi");
+          remove.onclick = () => {
+            if (session.busy) return;
+            placements.splice(placements.indexOf(placement), 1);
+            renderPlacements();
+          };
+        }
         if (!viewport || placement.page !== pageNumber) continue;
         if (placement.signature) {
           const preview = appendDocumentElement(overlay, "canvas", "");
@@ -2633,7 +2663,10 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       documentStatus.textContent = "Controlla la posizione dei dati in anteprima prima di scaricare.";
     };
     if (save) save.onclick = () => downloadConsent(session, patient, file, [], save, placements);
-    await renderPage(1);
+    const firstBracket=[...boxes].find(([,targets])=>targets.some(b=>b.bracket))?.[0];
+    const initial=firstBracket && !placements.length ? firstBracket : 1;
+    if (firstBracket===initial) { field.value="mark"; field.onchange(); }
+    await renderPage(initial);
   }
 
   function consentModificationAllowed(permissions, flat) {
@@ -2714,15 +2747,22 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     const screen = [...view.convertToViewportPoint(left,bottom), ...view.convertToViewportPoint(right,top)];
     const x = Math.min(screen[0],screen[2]), y = Math.min(screen[1],screen[3]);
     const width = Math.abs(screen[2]-screen[0]), height = Math.abs(screen[3]-screen[1]);
-    const fontSize = candidate.paired ? 7 : candidate.inline ? Math.min(11, height / view.scale) : 11;
+    let fontSize = candidate.paired || (candidate.printed && candidate.key==="creatinine") ? 7 :
+      candidate.inline ? Math.min(11, height / view.scale) : 11;
+    if (candidate.printed && candidate.key==="fullNameSurnameFirst") {
+      ctx.font = fontSize * view.scale + "px Arial";
+      const needed=ctx.measureText(value).width;
+      if (needed>0) fontSize=Math.max(7,Math.min(fontSize,fontSize*(width-7*view.scale)/needed));
+    }
     ctx.font = fontSize * view.scale + "px Arial";
     const textWidth = ctx.measureText(value).width;
-    if (textWidth + (candidate.paired ? 2 : 6) * view.scale > width || height < 7 * view.scale) return null;
+    const compact = candidate.paired || (candidate.printed && candidate.key==="creatinine");
+    if (textWidth + (compact ? 2 : 6) * view.scale > width || height < 7 * view.scale) return null;
     if (!candidate.inline) {
       const original = consentPlacement(view, x + 2 * view.scale, y, textWidth, value);
       return original ? {...original, key:candidate.key, page, suggestion:true} : null;
     }
-    if (candidate.paired) {
+    if (compact) {
       const box = consentBox(view, x + view.scale, y, width - view.scale, 9 * view.scale);
       return box ? {...box, fontSize, value, key:candidate.key, page, suggestion:true} : null;
     }
@@ -2789,7 +2829,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       report.push("Gruppi AcroForm=" + data.size + ", testo modificabile=" + fields.length +
         ", sovrapposizione consentita=" + allowStamp + ", modifica consentita=" + consentModificationAllowed(permissions, flat));
       if (!consentModificationAllowed(permissions, flat)) throw new Error("Il PDF protegge il modulo dalla modifica.");
-      const native = new Map(), placements = [], warnings = [], boxes = new Map();
+      const native = new Map(), placements = [], warnings = [], boxes = new Map(), doctorDates = new Map();
       const { OPS } = await getPdfJs();
       const ctx = document.createElement("canvas").getContext("2d");
       for (let number = 1; number <= Math.min(pdf.numPages,20); number++) {
@@ -2800,6 +2840,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
           const layout = await SegretarioConsentLayout.readPage(page, OPS);
           report.push(...layout.diagnostics);
           boxes.set(number, layout.boxes);
+          if (layout.doctorDate && allowStamp) doctorDates.set(number,layout.doctorDate);
           for (const [id, field] of layout.native) native.set(id, field);
           warnings.push(...layout.warnings.map(message => "Pagina " + number + ": " + message));
           if (!allowStamp || !ctx) {
@@ -2818,7 +2859,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         } catch { report.push("Errore durante l’analisi della pagina"); warnings.push("Pagina " + number + ": posizione dei campi da verificare a mano."); }
       }
       if (pdf.numPages > 20) warnings.push("Dalla pagina 21 usa la compilazione manuale.");
-      return { fields, questions: consentBinaryQuestions(data), flat, totalPages: pdf.numPages, allowStamp, native, placements, warnings, boxes };
+      return { fields, questions: consentBinaryQuestions(data), flat, totalPages: pdf.numPages, allowStamp, native, placements, warnings, boxes, doctorDates };
     });
     if (documentSession !== session || session.consentFile !== file || documentFile.files?.[0] !== file) return;
     if (!sameVisitChart(session.chart) || !currentConsentPatient(patient)) throw new Error("La cartella è cambiata. Rileggi il modulo.");
@@ -2859,8 +2900,10 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     }
     if (form.flat) {
       appendDocumentElement(documentResult, "p", "Verifica le proposte sulla pagina. Le crocette richiedono un clic sul punto scelto; nessuna viene apposta automaticamente.");
-      documentStatus.textContent = "Lettura completata · Proposte da verificare: " + placements.length;
-      await showConsentPageEditor(session, patient, file, form.totalPages, placements, null, false, form.boxes);
+      const count=[...form.boxes.values()].reduce((total,targets)=>total+targets.length,0);
+      documentStatus.textContent = "Lettura completata · Proposte da verificare: " + placements.length +
+        " · Caselle rilevate: " + count;
+      await showConsentPageEditor(session, patient, file, form.totalPages, placements, null, false, form.boxes, form.doctorDates);
       return;
     }
     const answers = consentAnswerControls(documentResult, form.questions);
@@ -2894,7 +2937,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       edit.onclick = async () => {
         if (!sameVisitChart(session.chart) || !currentConsentPatient(patient)) return;
         edit.hidden = true;
-        await showConsentPageEditor(session, patient, file, form.totalPages, placements, edit, true, form.boxes);
+        await showConsentPageEditor(session, patient, file, form.totalPages, placements, edit, true, form.boxes, form.doctorDates);
       };
       if (placements.length) await edit.onclick();
     }

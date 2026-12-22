@@ -119,3 +119,42 @@ test("printed boxes pair only adjacent choices and lock both when a mark overlap
   assert.notEqual(result.boxes[0].group,result.boxes[2].group);
   assert.equal(result.flat.length,0);
 });
+
+test("bracket choices pair across columns without preselecting or marking occupied controls",async()=>{
+  const texts=["[ ] SI","[ ] NO","[ ]","[ ]"];
+  const ops={...OPS,showText:42};
+  const items=[t(texts[0],50,650,24),t(texts[1],100,650,24),t(texts[2],50,610,18),
+    t("NEGATIVA",74,610,48),t(texts[3],275,610,18),t("POSITIVA",299,610,48),t("[X] SI",50,550,24)];
+  const result=await readPage(page({items,annotations:[{rect:[53,650,60,657]}],
+    ops:texts.map((text,i)=>[42,[Array.from(text,unicode=>({unicode,width:i<2?400:600}))]])}),ops);
+  assert.equal(result.boxes.length,4);
+  assert.deepEqual(result.boxes.map(b=>b.locked),[true,true,false,false]);
+  assert.equal(result.boxes[2].group,result.boxes[3].group);
+  assert.notEqual(result.boxes[0].group,result.boxes[2].group);
+  assert.equal(result.flat.length,0);
+});
+
+test("inline patient line excludes unrelated blanks and refuses mg/ml as mg/dL",async()=>{
+  const lines=["La valutazione clinico-anamnestica per il/la Sig./ra __________________",
+    "La creatininemia è di ___ mg/ml (dato obbligatorio)", "FIRMA DELL’UTENTE ________________"];
+  const read=(extra=[])=>readPage(page({items:[...lines.map((s,i)=>t(s,20,700-i*35,s.length*6)),...extra],
+    ops:lines.map(text=>[42,[Array.from(text,unicode=>({unicode,width:600}))]])}),{...OPS,showText:42});
+  const result=await read();
+  assert.deepEqual(result.flat.map(f=>f.key),["fullNameSurnameFirst"]);
+  assert.equal(result.flat[0].rect[0],20+lines[0].indexOf("_")*6);
+  assert.match(result.warnings.join(" "),/mg\/mL/);
+  const filled=await read([t("PRIVATE",result.flat[0].rect[0]+5,700,25)]);
+  assert.equal(filled.flat.length,0);
+  assert.doesNotMatch(filled.diagnostics.join(" "),/PRIVATE/);
+});
+
+test("date is available only next to the requesting physician's signature, never an automatic field",async()=>{
+  const date="Data __/__/____";
+  const read=role=>readPage(page({items:[t(date,50,300,90),t(role,50,289,200),t(date,50,200,90)],
+    ops:[[42,[Array.from(date,unicode=>({unicode,width:600}))]]]}),{...OPS,showText:42});
+  const doctor=await read("TIMBRO e FIRMA DEL MEDICO RICHIEDENTE______");
+  assert.equal(doctor.doctorDate.parts.length,3);
+  assert.equal(doctor.flat.length,0);
+  assert.equal((await read("FIRMA DEL MEDICO RADIOLOGO")).doctorDate,undefined);
+  assert.equal((await read("FIRMA DELL’UTENTE")).doctorDate,undefined);
+});
