@@ -750,3 +750,68 @@ test("actual consent reader maps a synthetic chart title into separate PDF sugge
     assert.equal(context.consentValue({key:"vfg"},patient),"");
   } finally { context.currentVisitChart=saved; context.clinicalGrid=grid; }
 });
+
+test("dashboard weight is read only from explicit measurements, not targets or urine",()=>{
+  const rules=context.SegretarioConsentData;
+  const rows=rules.weightPanel("Peso: 70,5 kg · misurato il 11/05/2026\nPeso ideale 65 kg\nPeso specifico: 1,021\nPeso (kg): 72\nPeso riferito: 85 kg");
+  assert.equal(rows.length,2);
+  assert.equal(rows[0].measuredOn,"11/05/2026");
+  assert.equal(rows[0].raw,"70,5");
+  assert.equal(rows[1].unit,"kg");
+  assert.equal(rows[1].measuredOn,"");
+  assert.equal(rules.reviewable(rows[1],"weight").value,"72");
+});
+
+test("serum catalog row keeps explicit eGFR separate and does not infer a result from the exam name",()=>{
+  const rules=context.SegretarioConsentData;
+  const exam={Accertamento:"CREATININA [S] con eventuale eGFR","Data prelievo":"01/04/2026"};
+  const read=cells=>rules.resultRows({...exam,...cells},"Accertamento");
+  assert.deepEqual(read({}),[]);
+  const rows=read({Esito:"0,91 mg/dL eGFR: 88 mL/min/1,73m²"});
+  assert.deepEqual(rows.map(r=>r.kind),["creatinine","vfg"]);
+  assert.equal(rules.readNumber(rows[1].raw,rows[1].unit,"vfg").value,"88");
+  assert.equal(read({Valore:"0,91",UM:"mg/dL"}).length,1);
+  assert.equal(read({Valore:"0,91 mg/dL",Risultato:"eGFR >90 mL/min"}).length,1);
+  for (const Accertamento of ["U-CREATININA","CREATININA [U] 24H","Clearance della creatinina","Albumina/creatinina"]) {
+    assert.equal(read({Accertamento,Valore:"45 mg/dL"}).length,0);
+  }
+});
+
+test("consent reads dashboard panel and reordered visible Eumed result columns together",()=>{
+  const visible={getClientRects:()=>[1]};
+  const body={...visible,innerText:"Peso 74 kg",matches:()=>false,querySelector:()=>null};
+  const heading={...visible,textContent:"Dati fisiologici",childElementCount:0,nextElementSibling:body,closest:()=>null};
+  const headers=["Data presc.","ESITO","Accertamento","Data"];
+  const cells=arr=>arr.map(innerText=>({innerText,textContent:innerText}));
+  const row={...visible,classList:{contains:()=>false},cells:cells(["10/10/2025","0,84 mg/dL; VFG 91 mL/min","CREATININA [S] con eventuale eGFR","11/10/2025"])};
+  const table={...visible,tHead:{rows:[{cells:cells(headers)}],querySelectorAll:()=>[]},
+    tBodies:[{rows:[row,{...row,getClientRects:()=>[]}]}]};
+  const scope=vm.createContext({clinicalEl:()=>({}),SegretarioConsentData:context.SegretarioConsentData,
+    document:{querySelectorAll:s=>s==="table"?[table]:[heading]}});
+  vm.runInContext(source.slice(source.indexOf("  function clinicalGrid("),source.indexOf("  function readClinicalDashboard("))+source.slice(start,end),scope);
+  const sources=scope.consentSources();
+  const result=scope.consentReadings(sources,120);
+  assert.equal(result.pending.weight[0].value,"74");
+  assert.equal(result.pending.creatinine[0].value,"0,84");
+  assert.equal(result.pending.vfg[0].value,"91");
+  assert.equal(result.pending.vfg[0].displayDate,"11/10/2025");
+  for (const kind of ["weight","creatinine","vfg"]) assert.equal(result.observations[kind].date,undefined);
+  const report=scope.consentSourceReport({...result,counts:sources.counts,values:{}}).join(" ");
+  assert.match(report,/Pannelli fisiologici=1/);
+  assert.match(report,/righe accertamenti=1/);
+  assert.doesNotMatch(report,/0,84|2025|74 kg|91 mL/);
+});
+
+test("confirmation belongs only to the same candidate and still respects the age limit",()=>{
+  const today=new Date();
+  const date=[today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),String(today.getDate()).padStart(2,"0")].join("-");
+  const rows={weight:context.SegretarioConsentData.weightPanel("Peso 71 kg"),creatinine:[],vfg:[]};
+  const candidate=context.consentReadings({rows},120).pending.weight[0];
+  const choice={weight:{id:JSON.stringify(candidate),row:{measuredOn:date,raw:"71",unit:"kg",source:"synthetic"}}};
+  assert.equal(context.consentReadings({rows},120,choice).observations.weight.value,"71");
+  choice.weight.row.measuredOn="01/01/2000";
+  assert.equal(context.consentReadings({rows},120,choice).observations.weight.value,undefined);
+  choice.weight.row.measuredOn=date;
+  rows.weight[0].raw="73";
+  assert.equal(context.consentReadings({rows},120,choice).observations.weight.value,undefined);
+});

@@ -6,6 +6,14 @@
 4. Nelle coppie Sì/No riconosciute, **«No · da confermare» è solo la proposta visualizzata**: senza il pulsante di conferma della singola voce, la risposta non verrà scritta. Si può scegliere Sì o lasciare vuota la risposta. Nei PDF piatti la crocetta è solo manuale, e si può rimuovere.
 5. Il PDF esportato è una copia riaperta e verificata prima del download; l'originale non cambia. Cambiare scheda o file invalida la bozza. I dati non vengono inviati fuori dal browser.
 
+## Peso e accertamenti in Eumed
+
+Prima di caricare il PDF rendi visibili **Dati fisiologici** e **Accertamenti** della stessa cartella. Se le sezioni sono state caricate dopo il modulo, premi **Leggi modulo e cartella**. Il lettore opera sulle righe visibili, senza aprire referti, scorrere lo storico o conservare dati di un’altra scheda.
+
+Il peso può provenire dal riquadro della dashboard o da una tabella. Negli accertamenti il lettore cerca la creatinina sierica e il VFG, anche nella voce combinata del catalogo. Il nome dell’esame da solo non fornisce il risultato del VFG.
+
+Se mancano data o unità, controlla il dato alla fonte e completa solo le informazioni verificate. La data generica o di esito è mostrata come riferimento. **Conferma e ricalcola** ricostruisce l’anteprima, quindi esegui le conferme prima di aggiungere testo, crocette o firma. Puoi annullare una conferma. Una nuova cartella o un nuovo modulo azzerano le conferme. Il report diagnostico indica i conteggi delle righe lette e delle misure da verificare senza includerne i valori.
+
 ## Caselle stampate e dati renali
 
 Usa preferibilmente un modello vuoto. **Seleziona caselle (X)** evidenzia i simboli riconosciuti nel testo digitale. Il medico sceglie ogni risposta. Per le coppie riconosciute Sì/No e M/F la seconda scelta sostituisce la prima. Un segno sovrapposto riconosciuto blocca la coppia. Controlla sempre il PDF originale perché i segni grafici non sono tutti rilevabili.

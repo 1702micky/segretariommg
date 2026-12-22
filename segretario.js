@@ -780,17 +780,22 @@ button:disabled {
   const clinicalEl = id => shadow.getElementById(id);
   let clinicalSession = null;
 
-  function clinicalGrid(headers, optional = []) {
+  function clinicalGrid(headers, optional = [], measurement = false) {
+    const normalize = value => value.trim().replace(/\s+/g," ").toLowerCase();
+    const canonical = new Map([...headers,...optional].map(name=>[normalize(name),name]));
+    const header = cell => measurement ? canonical.get(normalize(cell.textContent)) || "" : cell.textContent.trim();
     const matches = [];
     for (const table of document.querySelectorAll("table")) {
       if (!table.getClientRects().length) continue;
-      const row = Array.from(table.tHead?.rows || []).find(r => headers.every(h =>
-        Array.from(r.cells).some(c => c.textContent.trim() === h)));
+      const head = table.tHead || (measurement && table.closest(".v-grid")?.querySelector(".v-grid-header"));
+      const row = Array.from(head?.rows || []).find(r => headers.every(h =>
+        Array.from(r.cells).some(c => header(c) === h)));
       if (!row) continue;
-      const names = Array.from(row.cells, c => c.textContent.trim());
+      const names = Array.from(row.cells, header);
       if (headers.some(h => names.indexOf(h) !== names.lastIndexOf(h))) continue;
       const visible = Array.from(table.tBodies).flatMap(body => Array.from(body.rows))
         .filter(r => r.getClientRects().length);
+      if (measurement && (!visible.length || visible.some(r=>r.cells.length!==names.length && r.innerText.trim()))) continue;
       const columns = [...headers, ...optional.filter(h => names.includes(h) && names.indexOf(h) === names.lastIndexOf(h))];
       const lastColumn = Math.max(...columns.map(h => names.indexOf(h)));
       if (visible.some(r => r.cells.length <= lastColumn && r.innerText.trim())) return null;
@@ -1215,6 +1220,7 @@ button:disabled {
       documentSession.chartObserver = null;
       documentSession.chart = null;
       documentSession.consentFile = null;
+      documentSession.measurementReview = null;
       documentSession.consentMaxDays = undefined;
     }
     documentFile.value = "";
@@ -2128,50 +2134,95 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     return values;
   }
 
-  function consentMeasurementRows(kind) {
-    const grids = [];
-    const units = ["Unità", "U.M.", "Unità di misura"];
-    const kinds = kind !== "weight" ?
-      [["Accertamento", "Data prelievo"], ["Accertamento", "Data del prelievo"], ["Accertamento", "Data campione"]] :
-      ["Parametro vitale", "Dato fisiologico", "Peso"].flatMap(label =>
-        ["Data misurazione", "Data rilevazione", "Data della misura"].map(date => [label, date]));
-    for (const [label, date] of kinds) {
-      const valueHeaders = label === "Peso" ? [null] : ["Valore", "Risultato"];
-      for (const value of valueHeaders) {
-        const grid = clinicalGrid([label, date, ...(value ? [value] : [])], [...units, "Origine", "Fonte", "Tipo"]);
-        if (grid) grids.push({grid, label, date, value});
+  function consentSources() {
+    const data=SegretarioConsentData;
+    const rows={weight:[],creatinine:[],vfg:[]};
+    const counts={panels:0,physiology:0,exams:0};
+    if (typeof clinicalSections==="function") {
+      for (const section of clinicalSections()) {
+        const panel=/^(?:dati fisiologici|parametri (?:vitali|fisiologici)|rilevazioni fisiologiche) · ([\s\S]+)$/i.exec(section);
+        if (!panel) continue;
+        counts.panels++;
+        rows.weight.push(...data.weightPanel(panel[1]));
       }
     }
-    const rows = [];
-    const unitsIn = cells => [...new Set(units.map(h => cells[h]).filter(Boolean))].join(" | ");
-    for (const {grid, label, date, value} of grids) {
-      for (const {cells} of grid.rows) {
-        const name = label === "Peso" ? "peso" : documentKey(cells[label]);
-        const target = kind === "weight" ? /^(?:peso|peso corporeo|peso misurato|peso kg)$/.test(name) :
-          kind === "vfg" ? /^(?:vfg|egfr|gfr|egfr ckd epi|vfg ckd epi|filtrato glomerulare stimato|velocita di filtrazione glomerulare stimata)$/.test(name) :
-          /^(?:creatinina sierica|creatininemia|creatinina s|creatinina p|s creatinina|p creatinina)$/.test(name);
-        if (!target) continue;
-        const origin = [cells.Fonte, cells.Origine, cells.Tipo].filter(Boolean).join(" · ");
-        rows.push({measuredOn:cells[date], raw:cells[value || label], unit:unitsIn(cells),
-          estimated: /stimat|riferit|autodichiar/i.test(origin), source: label + " · " + date + (origin ? " · " + origin : "")});
+    const labels=["Accertamento","Parametro vitale","Dato fisiologico","Peso","Peso (kg)"];
+    const optional=["Data","Data esito","Data referto","Data esecuzione","Data prelievo","Data del prelievo",
+      "Data campione","Data di prelievo","Data misurazione","Data rilevazione","Data della misura","Data misura",
+      "Data di misurazione","Valore","Risultato","Esito","Referto","Unità","U.M.","UM","U.M","Unità di misura",
+      "Origine","Fonte","Tipo","eGFR","VFG","GFR"];
+    for (const label of labels) {
+      // Prefer the full row. If several grids share a label, only accept a
+      // uniquely identifiable grid with a specific measurement date column.
+      const grid=clinicalGrid([label],optional,true);
+      const grids=new Set();
+      if (grid) grids.add(grid);
+      else {
+        const dates=label==="Accertamento" ? ["Data prelievo","Data del prelievo","Data campione"] :
+          ["Data misurazione","Data rilevazione","Data della misura"];
+        for (const date of dates) for (const result of label.startsWith("Peso") ? [null] : ["Valore","Risultato"]) {
+          const required=[label,date,...(result ? [result] : [])];
+          const specific=clinicalGrid(required,optional.filter(h=>!required.includes(h)),true);
+          if (specific) grids.add(specific);
+        }
+      }
+      for (const {rows:entries} of grids) {
+        counts[label==="Accertamento" ? "exams" : "physiology"]+=entries.length;
+        for (const {cells} of entries) {
+          for (const row of data.resultRows(cells,label)) rows[row.kind].push(row);
+        }
       }
     }
-    return rows;
+    for (const kind of Object.keys(rows)) {
+      rows[kind]=[...new Map(rows[kind].map(row=>[JSON.stringify(row),row])).values()];
+    }
+    return {rows,counts};
   }
 
-  function readConsentPatient(maxAgeDays = SegretarioConsentData.maxDays) {
+  function consentMeasurementRows(kind, sources=consentSources()) {
+    return sources.rows[kind];
+  }
+
+  function consentReadings(sources,maxAgeDays,confirmed) {
+    const data=SegretarioConsentData;
+    const observations={}, pending={};
+    for (const kind of ["weight","creatinine","vfg"]) {
+      const rows=consentMeasurementRows(kind,sources);
+      const usable=[];
+      pending[kind]=[];
+      for (const row of rows) {
+        const review=data.reviewable(row,kind);
+        if (review) pending[kind].push(review);
+        else if (row.measuredOn) usable.push(row);
+      }
+      const choice=confirmed?.[kind];
+      if (choice && pending[kind].some(row=>JSON.stringify(row)===choice.id)) {
+        usable.push(choice.row);
+      }
+      observations[kind]=data.observation(usable,kind,maxAgeDays);
+      if (!usable.length && pending[kind].length) observations[kind]={reason:"Misura da verificare qui sotto"};
+      else if (!usable.length && rows.length) observations[kind]={reason:"Misura non verificabile"};
+    }
+    return {observations,pending};
+  }
+
+  function readConsentPatient(maxAgeDays = SegretarioConsentData.maxDays, session = documentSession) {
     const chart = currentVisitChart();
     if (!chart) return null;
     const title = chart.title;
     const identity = title.closest(".info-paziente") || title.parentElement || title;
     const heading = SegretarioConsentData.patientHeading(title.innerText || title.textContent);
     const values = consentIdentity(identity,heading);
-    const observations = Object.fromEntries(["weight", "creatinine", "vfg"].map(kind => [kind,
-      SegretarioConsentData.observation(consentMeasurementRows(kind), kind, maxAgeDays)]));
+    const sources=consentSources();
+    const sourceKey=JSON.stringify([chart.url,identity.innerText,values,sources.rows]);
+    const choices=session?.measurementReview;
+    const confirmed=choices?.title===title && choices.sourceKey===sourceKey ? choices.confirmed : null;
+    const {observations,pending}=consentReadings(sources,maxAgeDays,confirmed);
     const structure = ["label", "dt, th", "input[aria-label], input[placeholder]"].map(selector =>
       [...identity.querySelectorAll(selector)].filter(node => node.getClientRects().length).length);
     return { title, titleText:title.textContent.trim(), values, observations, maxAgeDays, structure, headingState:heading.state,
-      key:JSON.stringify([chart.url, identity.innerText, values, observations, maxAgeDays]) };
+      sourceKey, pending, counts:sources.counts, confirmed,
+      key:JSON.stringify([sourceKey, observations, maxAgeDays]) };
   }
 
   function consentFieldDefinition(field, layout) {
@@ -2591,12 +2642,58 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     return allowed.has(0x20) || (!flat && allowed.has(0x100));
   }
 
+  function consentReviewControl(session,patient,kind,label,row) {
+    const line=appendDocumentElement(documentResult,"div","");
+    line.className="row warning";
+    const id=JSON.stringify(row);
+    const chosen=patient.confirmed?.[kind]?.id===id;
+    const dateLabel=kind==="weight" ? "Data misurazione" : "Data prelievo";
+    appendDocumentElement(line,"p",row.source + " · " + label + " " + row.value + " " + row.unit +
+      (row.measuredOn ? " · " + dateLabel + " " + row.measuredOn :
+        row.displayDate ? " · Data visualizzata " + row.displayDate + " (da verificare)" : ""));
+    const unit=appendDocumentElement(line,"select","");
+    unit.setAttribute("aria-label","Unità " + label);
+    unit.hidden=!!row.unit || chosen;
+    const units={weight:["kg"],creatinine:["mg/dL","µmol/L"],vfg:["mL/min","mL/min/1,73m²"]};
+    for (const option of ["",...units[kind]]) appendDocumentElement(unit,"option",option || "Seleziona unità").value=option;
+    const date=appendDocumentElement(line,"label",dateLabel+" ");
+    date.hidden=!!row.measuredOn || chosen;
+    const input=appendDocumentElement(date,"input","");
+    input.type="date";
+    const button=appendDocumentElement(line,"button",chosen ? "Annulla conferma" : "Conferma e ricalcola");
+    button.onclick=()=>{
+      if (session.busy || documentSession!==session) return;
+      if (!sameVisitChart(session.chart) || !currentConsentPatient(patient)) {
+        documentStatus.textContent="Dati cambiati. Rileggi il modulo e la cartella.";
+        return;
+      }
+      const confirmed={...patient.confirmed};
+      if (chosen) delete confirmed[kind];
+      else {
+        const candidate={raw:row.value,unit:row.unit||unit.value,measuredOn:row.measuredOn||input.value,
+          source:row.source+" · conferma manuale"};
+        const result=SegretarioConsentData.observation([candidate],kind,patient.maxAgeDays);
+        if (!result.date) { documentStatus.textContent=result.reason; return; }
+        confirmed[kind]={id,row:candidate};
+      }
+      session.measurementReview={sourceKey:patient.sourceKey,title:patient.title,confirmed};
+      runDocumentMode(false);
+    };
+  }
+
   function consentMeasurementsPanel(session, patient) {
+    if (!patient.counts.exams || (!patient.counts.panels && !patient.counts.physiology)) {
+      appendDocumentElement(documentResult,"p","Sono leggibili solo le sezioni caricate nella cartella. Mostra Dati fisiologici e Accertamenti, poi premi Leggi modulo e cartella.");
+    }
+    if (Object.values(patient.pending).some(rows=>rows.length)) {
+      appendDocumentElement(documentResult,"p","Verifica data e unità alla fonte. La conferma ricalcola il modulo e cancella le modifiche manuali in anteprima.");
+    }
     for (const [kind,label] of [["weight","Peso"],["creatinine","Creatininemia"],["vfg","VFG"]]) {
       const reading = patient.observations[kind];
       appendDocumentElement(documentResult, "p", reading.date
         ? label + ": " + reading.value + " " + reading.unit + " · " + reading.date + " · " + reading.source
         : label + ": non precompilato. " + reading.reason + ".");
+      for (const row of patient.pending[kind]) consentReviewControl(session,patient,kind,label,row);
     }
     const label = appendDocumentElement(documentResult, "label", "Giorni massimi per peso, creatininemia e VFG (tetto 120) ");
     const input = appendDocumentElement(label, "input", "");
@@ -2638,6 +2735,8 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
   // Do not append patient values, source text, file names, field names or raw exceptions.
   function consentSourceReport(patient) {
     const lines = ["Eumed · disponibilità dei dati"];
+    if (patient.counts) lines.push("Pannelli fisiologici=" + patient.counts.panels +
+      ", righe fisiologiche=" + patient.counts.physiology + ", righe accertamenti=" + patient.counts.exams);
     if (patient.headingState) lines.push("Intestazione Eumed = " + ({
       matched:"nominativo verificato", ambiguous:"più suddivisioni possibili",
       conflict:"discordanza con i campi separati", inconsistent:"dati non coerenti"
@@ -2649,9 +2748,11 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         Object.hasOwn(patient.values, key) ? "incoerente o non valido" : "non trovato"));
     }
     for (const key of ["weight", "creatinine", "vfg"]) {
+      if (patient.pending?.[key]) lines.push(key + " da verificare=" + patient.pending[key].length);
       const entry = patient.observations[key] || {};
       const reason = entry.reason || "";
       lines.push(key + " = " + (entry.date ? "disponibile" :
+        reason.startsWith("Misura da verificare") ? "conferma necessaria" :
         reason.startsWith("Nessun dato") ? "fonte strutturata assente" :
         reason.startsWith("Data mancante") ? "data non valida" :
         reason.startsWith("Il dato supera") ? "oltre il limite temporale" :
@@ -2932,7 +3033,10 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
   documentFileButton.onclick = () => { if (!documentSession?.busy) documentFile.click(); };
   documentFile.onchange = () => {
     if (!documentSession || documentSession.busy || !documentFile.files?.length) return;
-    if (documentSession.consentFile !== documentFile.files[0]) documentSession.consentMaxDays = undefined;
+    if (documentSession.consentFile !== documentFile.files[0]) {
+      documentSession.consentMaxDays = undefined;
+      documentSession.measurementReview = null;
+    }
     bindDocumentChart(documentSession);
     runDocumentMode(true);
   };

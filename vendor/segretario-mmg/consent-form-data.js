@@ -66,7 +66,7 @@
       if (kind === "weight") return normalized === "kg" ? "kg" : "";
       if (kind === "vfg") {
         if (normalized==="ml/min") return "mL/min";
-        return /^ml\/min\/1[.,]73m(?:2|²|\^2)$/.test(normalized) ? "mL/min/1,73m²" : "";
+        return /^ml\/min\/1[.,]73m(?:2|²|\^2|q)$/.test(normalized) ? "mL/min/1,73m²" : "";
       }
       if (normalized === "mg/dl") return "mg/dL";
       return /^(?:[µμu]mol\/l)$/.test(normalized) ? "µmol/L" : "";
@@ -76,6 +76,74 @@
         (inline && separate && inline !== separate)) return null;
     return { value:m[1], unit:inline || separate };
   }
+  function weightPanel(text) {
+    const rows=[];
+    const day="(?:\\d{2}/\\d{2}/\\d{4}|\\d{4}-\\d{2}-\\d{2})";
+    const line=new RegExp("^peso(?: corporeo| misurato)?\\s*(?:\\(kg\\)|\\[kg\\])?\\s*[:=]?\\s*(\\d+(?:[.,]\\d+)?)\\s*(kg)?(?:\\s*[-·,;(]?\\s*(?:(misurato il|rilevato il|data (?:misurazione|rilevazione|della misura))\\s*:?\\s*)?("+day+")\\)?)?$","i");
+    const normalized=String(text).replace(/^(peso(?: corporeo)?\s*:?)\r?\n[ \t]*(?=\d+(?:[.,]\d+)?\s*kg\b)/gim,"$1 ");
+    for (const part of normalized.split(/\r?\n|[|;]/)) {
+      const cleaned=part.trim().replace(/^(peso(?: corporeo)?)\s*:?\s*kg\s*:?\s*(?=\d)/i,"$1 (kg) ");
+      const match=line.exec(cleaned);
+      if (!match) continue;
+      const [,raw,unit,label,date]=match;
+      rows.push({raw,unit:unit || (/(?:\(kg\)|\[kg\])/i.test(cleaned) ? "kg" : ""),
+        measuredOn:label ? date : "",displayDate:label ? "" : date || "",source:"Dashboard · Dati fisiologici"});
+    }
+    return rows;
+  }
+
+  function resultRows(cells, label) {
+    const key=s=>String(s||"").normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+    const name=key(label==="Peso" || label==="Peso (kg)" ? label : cells[label]);
+    const weight=/^peso(?: corporeo| misurato| kg)?$/.test(name);
+    const combined=/^creatinina(?: s| p| sierica| plasmatica)? con (?:eventuale )?(?:egfr|vfg)$/.test(name);
+    const serum=combined || /^(?:creatinina sierica|creatinina plasmatica|creatininemia|creatinina s|creatinina p|s creatinina|p creatinina)$/.test(name);
+    const filtration=/^(?:(?:vfg|egfr|gfr)(?: ckd epi| mdrd)?|filtrato glomerulare stimato|velocita di filtrazione glomerulare stimata)$/.test(name);
+    if (label==="Accertamento" ? !serum && !filtration : !weight) return [];
+    const unique=headers=>[...new Set(headers.map(h=>cells[h]?.trim()).filter(Boolean))];
+    const dates=unique(weight ? ["Data misurazione","Data rilevazione","Data della misura","Data misura","Data di misurazione"] :
+      ["Data prelievo","Data del prelievo","Data campione","Data di prelievo"]);
+    const display=unique(["Data","Data esito","Data referto","Data esecuzione"]).find(d=>parseDay(d));
+    const units=unique(["Unità","U.M.","UM","U.M","Unità di misura"]);
+    if (name==="peso kg") units.push("kg");
+    const origin=unique(["Fonte","Origine","Tipo"]).join(" ");
+    const base={measuredOn:dates.join("|"),displayDate:display||"",source:weight ? "Dati fisiologici" : "Accertamenti",
+      estimated:/riferit|autodichiar|stimat/i.test(origin)};
+    const rows=[];
+    const add=(kind,raw,unit)=>{
+      if (!/^\d/.test(raw)) return;
+      rows.push({...base,kind,raw,unit});
+    };
+    const values=unique(label==="Peso" || label==="Peso (kg)" ? [label] : ["Valore","Risultato","Esito","Referto"]);
+    for (const value of values) {
+      for (const part of value.split(/[\n;|]|\s+(?=(?:eGFR|VFG|GFR)\b)/i)) {
+        const raw=part.trim();
+        const gfr=/^(?:e?gfr|vfg)\s*(?:\(?CKD[- ]EPI\)?)?\s*[:=]?\s*(\d+(?:[.,]\d+)?(?:\s*ml\/min(?:\/1[.,]73m(?:²|2|\^2))?)?)$/i.exec(raw);
+        if (gfr && (filtration || serum)) add("vfg",gfr[1],filtration ? units.join("|") : "");
+        else if (filtration) add("vfg",raw,units.join("|"));
+        else if (weight) add("weight",raw,[...new Set(units)].join("|"));
+        else {
+          const cr=raw.replace(/^(?:creatininemia|creatinina(?:\s*\[S\])?)\s*[:=]\s*/i,"");
+          if (combined && /^(\d+(?:[.,]\d+)?)\s*ml\/min/i.test(cr)) continue;
+          add("creatinine",cr,units.join("|"));
+        }
+      }
+    }
+    if (serum) for (const value of unique(["eGFR","VFG","GFR"])) add("vfg",value,"");
+    return rows;
+  }
+
+  // Undated values and bare numbers are visible to the clinician but cannot
+  // be used until the missing information is supplied for this specific row.
+  function reviewable(row,kind) {
+    if (row.estimated || !row.source || (row.measuredOn && !parseDay(row.measuredOn))) return null;
+    const parsed=readNumber(row.raw,row.unit,kind);
+    if (parsed && !row.measuredOn) return {...row,...parsed};
+    if (!row.unit && /^\d+(?:[.,]\d+)?$/.test(row.raw) && Number(row.raw.replace(",","."))>0)
+      return {...row,value:row.raw};
+    return null;
+  }
+
   function observation(candidates, kind, requestedDays, now = new Date()) {
     const limit = daysLimit(requestedDays);
     const today = localDay(now);
@@ -97,7 +165,7 @@
     return answers.filter(({tentative, confirmed}) => (confirmed === "yes" || confirmed === "no") && tentative.value === confirmed)
       .map(({question, confirmed}) => question[confirmed]).filter(Boolean);
   }
-  const api = Object.freeze({ maxDays, parseDay, patientHeading, daysLimit, readNumber, observation, confirmedMarks });
+  const api = Object.freeze({ maxDays, parseDay, patientHeading, daysLimit, readNumber, weightPanel, resultRows, reviewable, observation, confirmedMarks });
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.SegretarioConsentData = api;
 })(globalThis);
