@@ -18,15 +18,15 @@ def main():
     version = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))["version"]
     tag = f"v{version}"
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    # New distributions require an explicit channel decision. Do not silently restore Setup.
-    if version != "0.16.87":
-        raise SystemExit(f"Nessun canale di distribuzione approvato per {tag}.")
+    # Full installer distribution authorized starting with 0.16.88.
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) or tuple(map(int, version.split("."))) < (0, 16, 88):
+        raise SystemExit(f"Canale installer non approvato per {tag}.")
     base = f"https://github.com/1702micky/segretariommg/releases/download/{tag}/"
-    expected = {base + "segretario-mmg-update.zip"}
+    expected = {base + "segretario-mmg-update.zip", base + f"SegretarioMMG-Setup-{version}.exe"}
     links = set(re.findall(r'https://github\.com/1702micky/segretariommg/releases/download/[^\s")<>]+', readme))
     if (links != expected or f"**Versione pilota {version}.**" not in readme
-            or "**Solo aggiornamento**" not in readme):
-        raise SystemExit(f"Allineare link e canale di aggiornamento a {tag}. Nessun setup pubblico.")
+            or "**Installer e aggiornamento**" not in readme):
+        raise SystemExit(f"Allineare link installer e aggiornamento a {tag}.")
     tags = subprocess.check_output(["git", "tag", "--list", tag], cwd=ROOT, text=True)
     if tags.strip():
         changed = subprocess.check_output(

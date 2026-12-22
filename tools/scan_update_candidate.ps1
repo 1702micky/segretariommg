@@ -9,6 +9,7 @@ $state=[ordered]@{
   sourceCommit=$env:GITHUB_SHA
   defender=$null
   files=@()
+  installerPackageSha256=$null
   targetScans=@()
   detections=@()
   error=$null
@@ -23,8 +24,9 @@ try {
       AMProductVersion,AMEngineVersion,AntivirusSignatureVersion,AntivirusSignatureLastUpdated,AntivirusSignatureAge
     if (-not $defender.AMServiceEnabled -or -not $defender.AntivirusEnabled -or
         $defender.AMRunningMode -ne 'Normal' -or
-        -not $defender.AntivirusSignatureVersion) {
-        throw 'Microsoft Defender is not in active normal mode with a known signature version.'
+        -not $defender.AntivirusSignatureVersion -or
+        $null -eq $defender.AntivirusSignatureAge -or $defender.AntivirusSignatureAge -gt 2) {
+        throw 'Microsoft Defender is not in active normal mode with a known, current signature version.'
     }
     $platform=Join-Path $env:ProgramData 'Microsoft\Windows Defender\Platform'
     $mpExe=Get-ChildItem -LiteralPath $platform -Directory -ErrorAction SilentlyContinue |
@@ -37,7 +39,14 @@ try {
     $out=Join-Path $root 'outputs'
     $assets=@(Get-ChildItem -LiteralPath $out -File -ErrorAction SilentlyContinue |
       Where-Object { $_.Extension -in '.exe','.zip' })
-    if ($assets.Count -ne 1 -or $assets[0].Name -cne 'segretario-mmg-update.zip') { throw 'The sole official update ZIP is missing or other executable candidate assets are also present.' }
+    $version=(Get-Content -LiteralPath (Join-Path $root 'manifest.json') -Raw | ConvertFrom-Json).version
+    $expected=@("SegretarioMMG-Setup-$version.exe",'segretario-mmg-update.zip',"SegretarioMMG-Aggiorna-$version.zip")
+    if ($assets.Count -ne $expected.Count -or @(Compare-Object -ReferenceObject $expected -DifferenceObject @($assets.Name) -CaseSensitive).Count -ne 0) {
+      throw 'Expected Setup, update ZIP and manual update ZIP; unexpected or missing assets.'
+    }
+    $package=Join-Path $root 'work\installer-package.zip'
+    if (-not (Test-Path -LiteralPath $package -PathType Leaf)) { throw 'Installer package missing.' }
+    $state.installerPackageSha256=(Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash
     $state.files=@($assets | ForEach-Object {
       [ordered]@{ name=$_.Name; bytes=$_.Length; sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash;
         authenticode=if ($_.Extension -eq '.exe') { (Get-AuthenticodeSignature -LiteralPath $_.FullName).Status.ToString() } else { $null } }
@@ -48,8 +57,10 @@ try {
         $dest=Join-Path $temp $asset.BaseName
         [System.IO.Compression.ZipFile]::ExtractToDirectory($asset.FullName,$dest)
     }
+    [System.IO.Compression.ZipFile]::ExtractToDirectory($package,(Join-Path $temp 'embedded-installer-package'))
     $scanTargets=@($assets | ForEach-Object { @{name=$_.Name;path=$_.FullName} })
-    $scanTargets+=@{name='Extracted official update ZIP';path=$temp}
+    $scanTargets+=@{name='Installer package';path=$package}
+    $scanTargets+=@{name='Extracted distribution packages';path=$temp}
     foreach($target in $scanTargets) {
         # No remediation override: Defender keeps its existing policies.
         & $mpExe -Scan -ScanType 3 -File $target.path
@@ -63,6 +74,9 @@ try {
             (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -cne $file.sha256) {
           throw ('Candidate archive changed or disappeared during scanning: '+$file.name)
         }
+    }
+    if ((Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash -cne $state.installerPackageSha256) {
+      throw 'Installer package changed during scanning.'
     }
     $state.status='scan_returned_without_error'
 } catch {

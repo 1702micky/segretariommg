@@ -2,21 +2,23 @@ name: Build and publish release
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: release
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   tests:
     uses: ./.github/workflows/tests.yml
-  release:
-    if: github.ref == 'refs/heads/main'
+  build:
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
     needs: tests
     runs-on: windows-latest
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,9 +45,9 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & .\VERIFICA_PADDLEOCR_BROWSER.ps1
           exit $LASTEXITCODE
-      - name: Build only the official update ZIP
-        run: python tools/build_installer.py --update-only
-      - name: Scan the exact update ZIP and its extracted contents before publish
+      - name: Build official Windows installer and update packages
+        run: python tools/build_installer.py
+      - name: Scan the exact Setup, ZIPs and extracted contents before publish
         if: always() && env.MMG_CANDIDATE_START != ''
         shell: powershell
         run: .\tools\scan_update_candidate.ps1
@@ -53,25 +55,63 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: update-scan-report
+          name: release-scan-report
           path: candidate-scan-report.json
           if-no-files-found: warn
           retention-days: 7
-      - name: Publish only the validated update ZIP and checksum
+      - name: Prepare release notes and installer guide
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: Copy-Item installer/LEGGIMI-INSTALLER.md outputs/LEGGIMI-INSTALLER.md
+      - name: Transfer validated release candidates
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: validated-release
+          path: |
+            outputs/*
+            candidate-scan-report.json
+          if-no-files-found: error
+          retention-days: 1
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: validated-release
+          path: release-candidate
+      - name: Publish only the identical scanned assets
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $version=(Get-Content manifest.json -Raw | ConvertFrom-Json).version
-          if ($version -cne '0.16.87') { throw 'No distribution channel configured for this version.' }
-          $archive='outputs/segretario-mmg-update.zip'
-          $report=Get-Content candidate-scan-report.json -Raw | ConvertFrom-Json
-          $digest=(Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+          $out='release-candidate/outputs'
+          $report=Get-Content release-candidate/candidate-scan-report.json -Raw | ConvertFrom-Json
+          $expected=@("SegretarioMMG-Setup-$version.exe",'segretario-mmg-update.zip',"SegretarioMMG-Aggiorna-$version.zip")
           if ($report.status -ne 'no_detection_observed' -or $report.sourceCommit -cne $env:GITHUB_SHA -or
-              $report.files.Count -ne 1 -or $digest -cne $report.files[0].sha256) { throw 'Update ZIP was not scanned successfully.' }
-          $published=Get-Content -LiteralPath "$archive.sha256" -Raw
-          if (($published -split '\s+')[0] -ine $digest) { throw 'Public checksum does not match the ZIP.' }
+              $report.files.Count -ne $expected.Count -or $report.targetScans.Count -ne 5 -or
+              @($report.targetScans | Where-Object exitCode -ne 0).Count -ne 0 -or $report.detections.Count -ne 0 -or
+              @(Compare-Object -ReferenceObject $expected -DifferenceObject @($report.files.name) -CaseSensitive).Count -ne 0) {
+            throw 'Release assets were not scanned successfully.'
+          }
+          $publish=@()
+          foreach ($name in $expected) {
+            $asset=Join-Path $out $name
+            $scanned=@($report.files | Where-Object name -CEQ $name)
+            $digest=(Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash
+            if ($scanned.Count -ne 1 -or $digest -cne $scanned[0].sha256) { throw "Scan digest mismatch: $name" }
+            $checksum=Get-Content -LiteralPath "$asset.sha256" -Raw
+            if (($checksum -split '\s+')[0] -ine $digest) { throw "Public checksum mismatch: $name" }
+            $publish+=@($asset,"$asset.sha256")
+          }
+          $publish+=(Join-Path $out 'LEGGIMI-INSTALLER.md')
           gh release view "v$version" --repo "$env:GITHUB_REPOSITORY" 2>$null
           if ($LASTEXITCODE -eq 0) { Write-Host 'Release already exists; no asset overwritten'; exit 0 }
-          gh release create "v$version" $archive "$archive.sha256" --target "$env:GITHUB_SHA" --latest --title "Segretario MMG $version" --notes-file installer/RELEASE-NOTES.md --repo "$env:GITHUB_REPOSITORY"
+          gh release create "v$version" @publish --target "$env:GITHUB_SHA" --latest --title "Segretario MMG $version" --notes-file installer/RELEASE-NOTES.md --repo "$env:GITHUB_REPOSITORY"
           exit $LASTEXITCODE
