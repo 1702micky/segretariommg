@@ -1,7 +1,3 @@
-Segretario MMG 0.16.87
+Segretario MMG 0.16.88
 
-- Moduli PDF senza campi interattivi. Seleziona caselle (X) evidenzia le caselle stampate riconosciute. Zoom 2× e selezione manuale delle risposte.
-- Riconoscimento della riga con creatininemia e VFG. Controlli su unità, data e sovrapposizioni. Nessun calcolo del VFG.
-- Diagnostica locale delle caselle e dei campi riconosciuti, senza valori del paziente.
-
-Solo aggiornamento. Chiudere Chrome e avviare Aggiorna-Segretario.
+Ripristinata la distribuzione del Setup Windows, del pacchetto di aggiornamento e del pacchetto manuale. Nessuna modifica alle funzioni cliniche rispetto alla 0.16.87. Il workflow pubblica soltanto i file esatti che superano i test e la scansione Defender; il Setup resta pilota e non firmato. Se il sistema antivirus rileva una minaccia, fermarsi e segnalare il rilevamento.

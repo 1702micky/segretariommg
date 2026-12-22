@@ -4,13 +4,13 @@ Estensione per Google Chrome che aiuta i medici a lavorare in **Eumed**. Legge r
 
 [Installazione](#installazione) · [Aggiungere l’estensione a Chrome](#aggiungere-lestensione-a-chrome) · [Primo avvio](#primo-avvio) · [Funzioni](#funzioni) · [Aggiornamenti](#gli-aggiornamenti) · [Domande frequenti](#domande-frequenti)
 
-> **Versione pilota 0.16.87.** **Solo aggiornamento** per PC già configurati. La [release 0.16.87](https://github.com/1702micky/segretariommg/releases/tag/v0.16.87) contiene il pacchetto di aggiornamento e il file di verifica, senza installer Windows.
+> **Versione pilota 0.16.88.** **Installer e aggiornamento**. La [release 0.16.88](https://github.com/1702micky/segretariommg/releases/tag/v0.16.88) contiene il Setup Windows, il pacchetto di aggiornamento e i rispettivi checksum.
 
 ## Installazione
 
 | Situazione | Come procedere |
 | --- | --- |
-| PC nuovo, senza Segretario MMG | La prima installazione completa è sospesa. Consulta [le indicazioni per un PC nuovo](#pc-nuovo). |
+| PC nuovo, senza Segretario MMG | [Scarica il Setup Windows](#pc-nuovo). |
 | I file sono già installati in Windows, ma Segretario MMG manca in Chrome | [Aggiungi l’estensione al profilo Chrome che usi per Eumed](#aggiungere-lestensione-a-chrome). |
 | Segretario MMG è già presente in Chrome | [Aggiorna la copia installata](#gli-aggiornamenti). Non serve aggiungerla di nuovo. |
 
@@ -18,7 +18,7 @@ Estensione per Google Chrome che aiuta i medici a lavorare in **Eumed**. Legge r
 
 La configurazione prevista comprende Windows a 64 bit, Google Chrome, i file dell’estensione, il programma di aggiornamento e, per l’IA, Ollama con un modello locale. Lo ZIP di aggiornamento e gli archivi **Source code** di GitHub non installano questi componenti.
 
-Per un PC nuovo attendi una [release con un nuovo installer](https://github.com/1702micky/segretariommg/releases). Una segnalazione antivirus sul vecchio setup 0.16.83 è ancora da chiarire. **Non eseguire il vecchio installer e non disattivare le protezioni di Windows.** [Dettagli sulla distribuzione Windows](docs/verifica-installer-windows.md).
+[Scarica SegretarioMMG-Setup-0.16.88.exe](https://github.com/1702micky/segretariommg/releases/download/v0.16.88/SegretarioMMG-Setup-0.16.88.exe). È un installer pilota non firmato, sottoposto a scansione antivirus prima della pubblicazione. Prima prova su Windows di test, senza dati clinici; se Defender rileva una minaccia, interrompi e segnala il nome esatto. Non disattivare le protezioni di Windows. [Dettagli sulla distribuzione Windows](docs/verifica-installer-windows.md).
 
 ### Aggiungere l’estensione a Chrome
 
@@ -89,7 +89,7 @@ In **Consensi RM e mezzo di contrasto**, carica il PDF e attendi la fine di **Le
 
 Se il controllo automatico è attivo, viene eseguito all’accesso a Windows e ogni ora. Con Chrome aperto l’installazione viene rimandata. Ollama, i modelli e il programma di aggiornamento si gestiscono separatamente.
 
-[Pacchetto ufficiale 0.16.87 per l’updater](https://github.com/1702micky/segretariommg/releases/download/v0.16.87/segretario-mmg-update.zip) · Per applicarlo usa **Aggiorna-Segretario**. Evita di estrarre lo ZIP sopra i file installati.
+[Pacchetto ufficiale 0.16.88 per l’updater](https://github.com/1702micky/segretariommg/releases/download/v0.16.88/segretario-mmg-update.zip) · Per applicarlo usa **Aggiorna-Segretario**. Evita di estrarre lo ZIP sopra i file installati.
 
 ## Domande frequenti
 

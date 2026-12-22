@@ -1,6 +1,6 @@
-# Segretario MMG - setup pilota 0.16.75
+# Segretario MMG - setup pilota 0.16.88
 
-Il file SegretarioMMG-Setup-0.16.75.exe e un installer unico Windows x64 che richiede elevazione UAC. E una build pilota compilata e controllata, NON ancora collaudata con installazione completa su un Windows pulito. Non e firmata digitalmente.
+Il file SegretarioMMG-Setup-0.16.88.exe e un installer unico Windows x64 che richiede elevazione UAC. E una build pilota compilata e controllata, NON ancora collaudata con installazione completa su un Windows pulito. Non e firmata digitalmente.
 
 ## Cosa fa
 
@@ -34,12 +34,12 @@ La RAM e un suggerimento, non una garanzia di prestazioni. Il setup non installa
 
 ## Aggiornamenti
 
-Repository configurato: https://github.com/1702micky/segretariommg (pubblico, verificato accessibile; nessuna pubblicazione eseguita).
+Repository configurato: https://github.com/1702micky/segretariommg (pubblico).
 
 Per ogni futura versione stabile:
 1. Incrementare manifest.version; mantenere manifest.key.
 2. Eseguire python tools/build_installer.py.
-3. Pubblicare una release GitHub vX.Y.Z e allegare esattamente segretario-mmg-update.zip generato per quella versione. Il solo ZIP automatico del repository non basta.
+3. La pipeline GitHub compila Setup e ZIP, verifica SHA256 e scansiona tutti i pacchetti con Defender prima della pubblicazione. Il solo ZIP automatico del repository non basta. Non distribuire file rilevati o non verificati.
 4. L'updater confronta la versione, richiede il digest SHA256 dell'asset restituito da GitHub, verifica tutti gli hash interni e l'ID. Non installa prerelease.
 5. Applica soltanto a Chrome completamente chiuso, con backup e rollback sui file toccati se una copia fallisce. Se Chrome e aperto, rinvia: riprovare dal collegamento Aggiorna-Segretario o al controllo orario/login successivo.
 6. Le preferenze di installazione e il modello scaricato non sono sovrascritti. Gli update non eseguono script scaricati: aggiornano solo la lista ammessa di file estensione e vendor. Per aggiornare installer/updater/Ollama occorre un nuovo setup o il percorso ufficiale Ollama.
@@ -83,6 +83,6 @@ Verificati compilazione e resa grafica della finestra senza avviare l'installazi
 
 Il collegamento Aggiorna-Segretario mostra versione installata e disponibile, fasi numerate, download in MB decimali (1 MB = 1.000.000 byte), barra, residuo, velocita media e tempo stimato. Le stime dipendono dalla connessione. Se il server non comunica il totale, mostra MB ricevuti e velocita senza inventare una percentuale. Errori e percorso log restano leggibili fino a INVIO; gli avvii automatici non attendono input. Chrome non viene chiuso automaticamente.
 
-Per ricevere il nuovo updater automatico e il collegamento manuale sui PC gia installati, eseguire questo setup una volta. Il vecchio updater aggiorna soltanto l'estensione. In alternativa, per il solo aggiornamento manuale scaricare SegretarioMMG-Aggiorna-0.16.75.zip dalla release, estrarlo completamente e avviare Aggiorna-Segretario.bat. Il pacchetto contiene solo gli script di update e non installa Ollama o modelli; non sostituisce l'updater automatico gia installato. Non eseguire il BAT direttamente dentro l'archivio ZIP.
+Per ricevere il nuovo updater automatico e il collegamento manuale sui PC gia installati, eseguire questo setup una volta. Il vecchio updater aggiorna soltanto l'estensione. In alternativa, per il solo aggiornamento manuale scaricare SegretarioMMG-Aggiorna-0.16.88.zip dalla release, estrarlo completamente e avviare Aggiorna-Segretario.bat. Il pacchetto contiene solo gli script di update e non installa Ollama o modelli; non sostituisce l'updater automatico gia installato. Non eseguire il BAT direttamente dentro l'archivio ZIP.
 
 Solo se Chrome conserva due ID diversi per la stessa cartella, il pacchetto manuale include Repair.ChromeRegistration.ps1. Con Chrome chiuso e dopo l'aggiornamento della release, esegui il comando con `-Apply` per preparare una cartella separata; senza il parametro fa solo una verifica. La selezione della nuova cartella in Chrome rimane manuale. L'updater copiato dal comando mantiene sincronizzata la cartella separata nelle release successive. Le installazioni senza conflitto non cambiano percorso.
