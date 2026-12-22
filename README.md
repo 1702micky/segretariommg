@@ -1,136 +1,119 @@
-<p align="center">
-  <img src="docs/images/segretario-mmg.svg" alt="Segretario MMG — Referti e prescrizioni, con meno passaggi" width="100%">
-</p>
+# Segretario MMG
 
-<p align="center">
-  Un assistente per i medici che usano <strong>Eumed</strong>.<br>
-  Legge referti e liste di esami e ti aiuta a compilare il gestionale, sotto il tuo controllo.
-</p>
+Estensione per Google Chrome che aiuta i medici a lavorare in **Eumed**. Legge referti, liste di esami e documenti specialistici, prepara proposte da controllare e usa Ollama sul computer per le funzioni di intelligenza artificiale.
 
-<p align="center">
-  <a href="#gli-aggiornamenti">Aggiorna Segretario MMG</a>
-  &nbsp; · &nbsp;
-  <a href="#domande-frequenti">Domande frequenti</a>
-</p>
+[Installazione](#installazione) · [Aggiungere l’estensione a Chrome](#aggiungere-lestensione-a-chrome) · [Primo avvio](#primo-avvio) · [Funzioni](#funzioni) · [Aggiornamenti](#gli-aggiornamenti) · [Domande frequenti](#domande-frequenti)
 
-<p align="center">Windows 64 bit · Google Chrome · IA sul tuo computer</p>
+> **Versione pilota 0.16.85.** **Solo aggiornamento** per PC già configurati. La [release 0.16.85](https://github.com/1702micky/segretariommg/releases/tag/v0.16.85) contiene il pacchetto di aggiornamento e il file di verifica, senza installer Windows.
 
-> **Versione pilota 0.16.85.** Prima dell’uso abituale, prova il programma e controlla i risultati in Eumed. **Solo aggiornamento** per le installazioni esistenti: nessun nuovo Setup.exe pubblicato.
+## Installazione
 
-## Cosa puoi fare
+| Situazione | Come procedere |
+| --- | --- |
+| PC nuovo, senza Segretario MMG | La prima installazione completa è sospesa. Consulta [le indicazioni per un PC nuovo](#pc-nuovo). |
+| I file sono già installati in Windows, ma Segretario MMG manca in Chrome | [Aggiungi l’estensione al profilo Chrome che usi per Eumed](#aggiungere-lestensione-a-chrome). |
+| Segretario MMG è già presente in Chrome | [Aggiorna la copia installata](#gli-aggiornamenti). Non serve aggiungerla di nuovo. |
 
-Apri la dashboard del paziente e scegli **Revisione clinica**. Scrivi la domanda in linguaggio naturale. Il modello locale riceve le prescrizioni, i problemi, i dati fisiologici e gli accertamenti riconosciuti nelle sezioni visibili. Puoi chiedere di confrontare valori nel tempo o di rivalutare un farmaco indicando il nome. Nel riepilogo puoi verificare quante voci di Patologia/Intervento e quali dati fisiologici sono stati riconosciuti. Per i quesiti puntuali il pannello seleziona le evidenze pertinenti. Se più farmaci sono visibili e chiedi di «questo farmaco», ti chiede il nome. Le risposte rimandano alle evidenze utilizzate. Quando cambia la cartella o uno dei dati letti, il pannello richiede una nuova lettura.
+### PC nuovo
 
-| Se vuoi… | Scegli questa modalità |
-|---|---|
-| Inserire i risultati di esami già presenti nel gestionale | **Referto già prescritto** — compila le righe esistenti. |
-| Registrare un referto senza una prescrizione pregressa | **Referto non prescritto** — crea le righe per gli esami riconosciuti. |
-| Preparare una prescrizione da un elenco | **Prescrivi esami da lista** — legge testo, PDF e foto, anche con X e spunte. |
+La configurazione prevista comprende Windows a 64 bit, Google Chrome, i file dell’estensione, il programma di aggiornamento e, per l’IA, Ollama con un modello locale. Lo ZIP di aggiornamento e gli archivi **Source code** di GitHub non installano questi componenti.
 
-Puoi incollare il testo o caricare un **PDF, un JPEG o un PNG**. Gli esami vengono confrontati con il catalogo di laboratorio; le voci non associate con certezza vengono segnalate per la verifica.
+Per un PC nuovo attendi una [release con un nuovo installer](https://github.com/1702micky/segretariommg/releases). Una segnalazione antivirus sul vecchio setup 0.16.83 è ancora da chiarire. **Non eseguire il vecchio installer e non disattivare le protezioni di Windows.** [Dettagli sulla distribuzione Windows](docs/verifica-installer-windows.md).
 
-### Documenti specialistici e consensi
+### Aggiungere l’estensione a Chrome
 
-- **Documento specialistico** analizza PDF, foto, lettere e testo del diario con un solo comando. Mostra nello stesso risultato la nota per il diario, le indicazioni, i problemi con le proposte ICD-9 e gli esami richiesti, collegati alla fonte. Per trasferire gli esami con corrispondenza nel catalogo apri prima *Accertamenti* nella cartella corretta. Verifica condizioni e scadenze e seleziona le voci da portare in anteprima in *Prescrivi esami da lista*. Gli esami senza corrispondenza restano visibili per la verifica. Per rileggere una scansione usa **Lettura rapida** o **Lettura con IA**.
-- **Consensi RM e mezzo di contrasto** riconosce campi AcroForm e spazi univoci nei moduli digitali, proponendo i dati separati della cartella in anteprima. Peso e creatininemia richiedono valore, unità e data di misura/prelievo, da non più di 120 giorni (il servizio può richiedere meno). «No · da confermare» non scrive la risposta finché il medico non conferma quella singola voce. Campi ambigui e scansioni restano manuali. [Guida ai consensi RM](docs/CONSENSI-RM.md).
+**Questo passaggio è manuale.** Seguilo se il programma è già installato in Windows. Nella cartella di installazione standard trovi `manifest.json` e la guida `COME-INIZIARE.txt`.
 
-## Uno sguardo al programma
+1. Apri **Google Chrome** con il profilo che usi per accedere a Eumed.
+2. Copia `chrome://extensions` nella barra degli indirizzi e premi **Invio**.
+3. Attiva **Modalità sviluppatore** in alto a destra e lasciala attiva.
+4. Cerca **Segretario MMG**. Se c’è già, verifica che sia attivo e passa al [primo avvio](#primo-avvio). Mantieni una sola copia attiva.
+5. Se manca, fai clic su **Carica estensione non pacchettizzata** in alto a sinistra.
+6. Nella finestra di Windows seleziona la cartella **`C:\AI\segretario-mmg-extension`** e premi **Seleziona cartella**. Scegli la cartella che contiene `manifest.json`, senza aprire il file.
+7. Controlla che la scheda **Segretario MMG** sia visibile e attiva. L’ID previsto è `nmhikenlhbfgbohbfbjamjmhcfmeclfa`.
 
-![Anteprima illustrativa della schermata iniziale: scelta del modello IA e delle tre modalità](docs/images/schermata-iniziale.svg)
+Chrome legge i file da quella cartella. **Non spostarla e non eliminarla.** Se hai già eseguito la procedura di riparazione per un conflitto di ID, usa la cartella separata indicata dalla procedura (`Chrome-Extension`).
 
-*Anteprima illustrativa ricostruita dai testi dell’interfaccia attuale. Non contiene dati di pazienti e non è uno screenshot della pagina Eumed.*
+[Guida di Chrome al caricamento di un’estensione locale](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world?hl=it)
 
-### Dal documento al gestionale
+## Primo avvio
 
-**1. Scegli l’attività** → **2. Carica o incolla il documento** → **3. Analizza e verifica** → **4. Inserisci in Eumed**
+1. Apri [Eumed](https://medici.eumedweb.com/) o ricarica la scheda se era già aperta, dopo aver salvato eventuali lavori in corso.
+2. Premi **MMG** nella pagina. Puoi anche aprire il pannello dall’icona di **Segretario MMG** nel menu Estensioni di Chrome.
+3. Controlla la versione nella schermata iniziale. Se è disponibile un [aggiornamento](#gli-aggiornamenti), completalo prima di iniziare.
+4. Con Ollama in esecuzione, premi **Aggiorna elenco** e scegli un modello locale. Il profilo Chrome ricorda la scelta. Per le funzioni IA che leggono immagini scegli un modello con supporto visivo.
 
-Gli esami semplici possono essere inseriti come valori numerici; quelli composti, come emocromo e urine, vengono gestiti come referti estesi. Per i documenti difficili puoi usare la lettura con IA.
+**Prova senza inserire dati.** Scegli **Prescrivi esami da lista**, incolla l’elenco di esempio e avvia l’analisi.
 
-Per **Referto non prescritto**, un testo composto solo da righe come `glicemia 91 mg/dL`, `creatinina sierica 0,82 mg/dL` o `FT4 15 pmol/L` può essere letto direttamente, senza IA. Sono gestiti diversi esami del sangue comuni, inclusi transaminasi, lipidi, elettroliti e ormoni, con nome univoco e unità compatibile. Se una riga non è interpretabile con certezza, resta il normale percorso di analisi. Urine, raccolte delle 24 ore e referti composti mantengono la loro gestione specifica. Date e intervalli mancanti non vengono inventati.
+```text
+Glicemia
+Creatinina
+Emocromo
+```
 
-Sono riconosciuti anche i referti con **ES. EMOCROMOCITOMETRICO** in italiano e **CHIMICA CLINICA**, con risultati sulla stessa riga del nome. L'emocromo viene mantenuto completo; “P-COLESTEROLO” viene distinto da HDL, LDL e non-HDL. L'IA usa campi espliciti e le proposte vengono confrontate con il testo sorgente: non deve aggiungere sezioni assenti né interpretare note generali come condizioni del paziente. La diagnostica indica quanti elementi sono stati accettati o scartati, senza riportarne il contenuto.
+Confronta le voci riconosciute con l’elenco e fermati all’anteprima. Per questa prova non occorre trasferire dati in Eumed né inviare una prescrizione.
 
-**Controlla sempre l’anteprima, le voci segnalate e il risultato finale.** Durante l’inserimento tieni Eumed in primo piano e non lavorare contemporaneamente sugli stessi campi.
+## Funzioni
 
-## Prima installazione
+| Attività | Quando usarla |
+| --- | --- |
+| **Referto già prescritto** | Gli esami sono già presenti in Eumed. Confronta i risultati letti con le righe da compilare. |
+| **Referto non prescritto** | Mancano le righe degli esami. Verifica le associazioni con il catalogo prima di crearle. |
+| **Prescrivi esami da lista** | Parti da testo, PDF o foto di una lista, anche con croci e spunte. Controlla quali esami sono stati selezionati. |
+| **Documento specialistico** | Da una lettera, un referto o un testo del diario ottieni una proposta di nota, indicazioni, problemi con possibili codici ICD-9 ed esami richiesti. |
+| **Consensi RM e mezzo di contrasto** | Verifica i dati proposti per i campi del modulo PDF. Le risposte da confermare richiedono una scelta esplicita. [Guida ai moduli RM](docs/CONSENSI-RM.md). |
+| **Revisione clinica** | Dalla dashboard del paziente fai una domanda sui dati visibili, per esempio sull’andamento di un valore nel tempo. Controlla le fonti che accompagnano la risposta. |
 
-La versione 0.16.85 non include un installer per PC nuovi. Il pacchetto di aggiornamento richiede un’installazione già configurata.
+### Dal documento a Eumed
+
+- **Referti e liste.** Incolla il testo o carica un PDF, un JPEG o un PNG. Per i risultati controlla in particolare data, unità, valori e intervalli. Esami composti come emocromo e urine possono essere gestiti come referti estesi.
+- **Esami da una lettera specialistica.** Apri *Accertamenti* nella cartella corretta. Verifica condizioni e scadenze, seleziona le voci associate al catalogo e premi **Porta i selezionati a Prescrivi esami da lista**. Controlla anche gli esami rimasti senza corrispondenza.
+- **Revisione clinica.** Verifica quali sezioni sono state lette. Se chiedi informazioni su un farmaco, specificane il nome. Ripeti la lettura quando cambia la cartella o vengono modificati i dati.
+
+**Prima di inserire**, verifica paziente, documento originale e anteprima. Durante l’inserimento tieni Eumed in primo piano e lascia liberi i campi interessati. Alla fine controlla il risultato nel gestionale. Se l’operazione si interrompe, verifica le righe già compilate prima di riprovare.
 
 ## Gli aggiornamenti
 
-Nella schermata iniziale, vicino alla scelta del modello IA, trovi la **versione installata**, lo stato rispetto all'ultima release GitHub e la data dell'ultima verifica. **Verifica aggiornamenti** esegue subito un nuovo controllo. **Apri Aggiorna-Segretario** apre l’updater già installato. Salva i lavori, chiudi completamente Chrome e premi Invio nella finestra dell’updater. Questa release non propone il download di un setup.
+1. Nella schermata iniziale premi **Verifica aggiornamenti**. Controlla la versione installata e quella disponibile su GitHub.
+2. Salva il lavoro in corso e scegli **Apri Aggiorna-Segretario**. Se la finestra non compare, usa il collegamento **Aggiorna-Segretario** sul desktop.
+3. **Chiudi completamente Chrome**, comprese le finestre degli altri profili. Premi **Invio** nella finestra di aggiornamento quando richiesto.
+4. Attendi il messaggio finale. Il programma verifica il pacchetto, crea un backup e aggiorna i file. Riapri Chrome e controlla la versione nel pannello MMG.
 
-Se lasci attiva l’opzione del setup, il programma cerca nuove versioni all’accesso Windows e ogni ora. Gli aggiornamenti dell’estensione vengono applicati **soltanto quando Chrome è completamente chiuso**; altrimenti vengono rimandati.
+Se il controllo automatico è attivo, viene eseguito all’accesso a Windows e ogni ora. Con Chrome aperto l’installazione viene rimandata. Ollama, i modelli e il programma di aggiornamento si gestiscono separatamente.
 
-Alla riapertura Chrome carica la versione aggiornata. Se il collegamento dal pannello non si apre, usa **Aggiorna-Segretario** sul desktop dopo aver chiuso Chrome.
-
-La nuova finestra di aggiornamento mostra **versione attuale → nuova versione**, download in **MB**, barra percentuale, MB residui, velocità e tempo stimato. Seguono controllo dei file, backup e installazione. Alla fine resta aperta fino a INVIO, anche se non ci sono aggiornamenti o si verifica un errore.
-
-[Pacchetto ufficiale dell’aggiornamento 0.16.85](https://github.com/1702micky/segretariommg/releases/download/v0.16.85/segretario-mmg-update.zip). Usa preferibilmente l’updater già installato: verifica il digest e l’identità dell’estensione, esegue il backup e aggiorna le copie registrate.
-
-L’aggiornamento automatico riguarda l’estensione. Modelli IA, Ollama e programma di installazione hanno una gestione separata.
-
-## Come si disinstalla
-
-1. Apri `chrome://extensions` e premi **Rimuovi** sulla scheda di Segretario MMG. Poi chiudi completamente Chrome.
-2. Vai in **Impostazioni di Windows → App → App installate**, cerca **Segretario MMG** e scegli **Disinstalla**. Puoi anche cercare **Disinstalla Segretario MMG** nel menu Start.
-3. Conferma la richiesta di Windows e quella del programma.
-
-La disinstallazione rimuove i file installati, l'avvio automatico, il controllo aggiornamenti e il collegamento Aggiorna-Segretario. Rimuove dalle impostazioni Ollama l'autorizzazione riservata a questa estensione e ripristina l'indirizzo precedente del servizio, se non lo hai cambiato nel frattempo. Riavvia Ollama o Windows per applicare queste impostazioni.
-
-**Ollama e i modelli IA restano installati**, così puoi usarli con altri programmi. I dati in Eumed non vengono modificati. Log, backup e file aggiunti manualmente sono conservati; il messaggio finale indica dove trovarli.
-
-L’aggiornamento dell’estensione non aggiunge la voce di disinstallazione a installazioni precedenti che non la prevedevano.
+[Pacchetto ufficiale 0.16.85 per l’updater](https://github.com/1702micky/segretariommg/releases/download/v0.16.85/segretario-mmg-update.zip) · Per applicarlo usa **Aggiorna-Segretario**. Evita di estrarre lo ZIP sopra i file installati.
 
 ## Domande frequenti
 
-<details>
-<summary><strong>I referti vengono inviati a un servizio IA online?</strong></summary>
+### Il pulsante MMG non compare in Eumed
 
-L’analisi IA usa Ollama e i modelli locali sul computer. L’estensione esclude i riferimenti ai modelli cloud. Il download dei componenti e il controllo degli aggiornamenti richiedono Internet; Eumed mantiene il proprio normale funzionamento online.
+Verifica di essere su `medici.eumedweb.com` nel profilo Chrome corretto. Apri `chrome://extensions`, controlla che **Segretario MMG** sia attivo e ricarica la pagina di Eumed quando non ci sono operazioni in corso. Se la scheda dell’estensione manca, [aggiungila a Chrome](#aggiungere-lestensione-a-chrome).
 
-</details>
+### Chrome segnala che manca il manifest
 
-<details>
-<summary><strong>Devo pagare o avere un account sviluppatore Chrome?</strong></summary>
+Controlla in Esplora file che la cartella scelta contenga direttamente `manifest.json`. Se mancano i file dell’installazione, consulta [PC nuovo](#pc-nuovo).
 
-Il pacchetto qui distribuito non richiede un account sviluppatore Chrome. L’estensione viene aggiunta manualmente dalla cartella locale, con la modalità sviluppatore attiva.
+### Ollama non risponde o la lista dei modelli è vuota
 
-</details>
+Avvia Ollama sul PC e premi **Aggiorna elenco**. Se Ollama risponde ma l’elenco resta vuoto, verifica di aver installato almeno un modello locale. I modelli cloud sono esclusi dal selettore.
 
-<details>
-<summary><strong>Posso usare un’altra IA?</strong></summary>
+### Dove vengono elaborati i documenti?
 
-Sì. Il selettore mostra i modelli locali presenti in Ollama e ricorda la scelta nel profilo Chrome. Per leggere foto e liste con spunte serve un modello che supporti anche le immagini. I modelli alternativi vanno provati: possono dare risultati e tempi diversi. Il ragionamento esteso è disattivato di default.
+L’analisi IA usa Ollama sul PC. Eumed opera online. Il controllo delle versioni contatta GitHub e i download di aggiornamenti e modelli richiedono Internet.
 
-</details>
+### Come segnalo un problema?
 
-<details>
-<summary><strong>Il pannello dice che Ollama non risponde.</strong></summary>
+Apri una [segnalazione pubblica su GitHub](https://github.com/1702micky/segretariommg/issues/new/choose) con versione, funzione usata, passaggi, risultato atteso e risultato ottenuto. Riproduci il problema con **dati inventati**. Se disponibile, usa **Scarica report diagnostico (.txt)** e controllane il contenuto prima di condividerlo.
 
-Avvia Ollama sul computer, poi premi **Aggiorna elenco** nella schermata iniziale. Se il problema continua, consulta il log del setup in `%LOCALAPPDATA%\SegretarioMMG`.
+Non pubblicare referti, schermate di cartelle cliniche, log clinici o dati personali. I log locali di installazione e aggiornamento si trovano in `%LOCALAPPDATA%\SegretarioMMG`.
 
-</details>
+## Come si disinstalla
 
-<details>
-<summary><strong>Un esame è segnalato come “da verificare”.</strong></summary>
+1. In `chrome://extensions` premi **Rimuovi** sulla scheda di Segretario MMG. Chiudi completamente Chrome.
+2. In **Impostazioni di Windows → App → App installate** cerca **Segretario MMG** e scegli **Disinstalla**. Puoi anche usare **Disinstalla Segretario MMG** dal menu Start.
+3. Conferma con l’account usato per l’installazione e riavvia Ollama o Windows per applicare le modifiche.
 
-Non è stato associato o interpretato con sufficiente certezza. Controlla il documento originale e la voce del catalogo. Se l’inserimento si interrompe, controlla anche le righe già presenti prima di riprovare: non rilanciare automaticamente l’intero documento.
-
-</details>
-
-<details>
-<summary><strong>Come segnalo un problema?</strong></summary>
-
-Apri una [segnalazione su GitHub](https://github.com/1702micky/segretariommg/issues), indicando versione, modalità e passaggi per riprodurre il problema.
-
-1. Nel pannello premi **Scarica report diagnostico (.txt)** e allega il file. È disponibile in tutte e tre le modalità dopo l’elaborazione e contiene tempi, conteggi e stato delle operazioni, senza copiare il testo del referto.
-2. **Copia e incolla i dati anonimizzati del referto** utili a riprodurre l’errore: nome dell’esame, valore, unità e intervallo di riferimento, mantenendo le righe vicine quando servono a capire la struttura. Spiega cosa ti aspettavi e cosa è stato inserito.
-3. Elimina prima nomi, codice fiscale, data di nascita, indirizzi, numeri di pratica e ogni altro elemento identificativo. Se non puoi anonimizzare con certezza, usa un esempio sintetico.
-
-**Non allegare il PDF originale o schermate con dati personali.** Le segnalazioni di questo repository sono pubbliche. Controlla sempre anche il file diagnostico prima di condividerlo; non viene inviato automaticamente.
-
-</details>
+La disinstallazione conserva Ollama, i modelli, i backup, i log e i file aggiunti manualmente. I dati in Eumed restano invariati.
 
 ---
 
