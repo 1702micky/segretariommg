@@ -745,7 +745,7 @@ ${numberedReportText}
     if (!line || !Number.isInteger(Number(item.line_start))) return String(item.raw_label || '');
     const escapedUnit = String(item.unit || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     if (!escapedUnit) return String(item.raw_label || '');
-    const match = line.match(new RegExp('^(.+?)\\s+(?:[↑↓]\\s*)?([<>≤≥]?\\s*[+-]?\\d+(?:[.,]\\d+)?)\\s*\\*?\\s*' + escapedUnit + '(?:\\s|$)', 'i'));
+    const match = line.match(new RegExp('^(.+?)\\s+(?:[↑↓*]\\s*)?([<>≤≥]?\\s*[+-]?\\d+(?:[.,]\\d+)?)\\s*\\*?\\s*' + escapedUnit + '(?:\\s|$)', 'i'));
     const canonical = value => String(value || '').replace(/\s/g,'').replace(',','.');
     return match && canonical(match[2]) === canonical(item.value) ? match[1].trim() : String(item.raw_label || '');
   }
@@ -753,6 +753,19 @@ ${numberedReportText}
   function validateAiMeasurementEvidence(item, sourceText) {
     // Stage 1: reconstruct immutable evidence independently of the proposed target.
     const lines = String(sourceText || '').replace(/\r/g, '').split('\n');
+    // Qwen può citare la sola riga del risultato. Risali al nome solo
+    // se il metodo è isolato e il valore non porta un'altra etichetta.
+    const valueIndex = Number(item.line_start) - 1;
+    const isolatedMethod = /^\s*\(Metodo\s*:\s*[^()\d\t]{1,60}\)\s*$/i;
+    const startsWithMeasure = /^\s*[*↑↓]?\s*[<>≤≥]?\s*[+-]?\d+(?:[.,]\d+)?\s+[a-zµμ%]/i;
+    if (item._qwenUnprescribed && valueIndex >= 2 && item.line_start === item.line_end &&
+        startsWithMeasure.test(lines[valueIndex]) && isolatedMethod.test(lines[valueIndex - 1])) {
+      const original = lines[valueIndex - 2].trim();
+      if (/^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ -]{2,60}$/.test(original) &&
+          [item.exam, item.raw_label].some(name => normalizeExamName(name) === normalizeExamName(original))) {
+        item = {...item, raw_label:original, line_start:valueIndex - 1};
+      }
+    }
     const label = sourceLabelForAiRow(item, sourceText).trim();
     const key = normalizeExamName(label);
     if (!key) return null;
@@ -763,6 +776,11 @@ ${numberedReportText}
       if (urineSections.some(section => start >= section.start && start <= section.end)) continue;
       if (item.line_start != null && Number(item.line_start) !== start + 1) continue;
       let end = start;
+      // Accetta solo una riga di metodo isolata tra nome esatto e misura citata.
+      const methodBridge = item._qwenUnprescribed && Number(item.line_end) === start + 3 &&
+        lines[start].trim() === label && isolatedMethod.test(lines[start+1]) &&
+        startsWithMeasure.test(lines[start+2]);
+      if (methodBridge) end = start + 2;
       // Continuations may contain units/numbers, never another named examination.
       while (end + 1 < lines.length && end < start + 3 && /^\s*(?:[<>≤≥+\-\d.,*\s]+|(?:mg|g|ng|pg|ug|µg|μg|mmol|umol|µmol|pmol|nmol|U|UI|mUI|mIU)\s*\/\s*(?:L|dL|mL)(?:\s+[\d.,<>≤≥*\s-]+)?)\s*$/i.test(lines[end + 1])) end++;
       if (item.line_end != null && (Number(item.line_end) < start + 1 || Number(item.line_end) > end + 1)) continue;
@@ -771,10 +789,14 @@ ${numberedReportText}
       if (item.quote != null && String(item.quote).trim() !== quote.trim()) continue;
       const position = lines[start].toLocaleLowerCase().indexOf(label.toLocaleLowerCase());
       if (position < 0) continue;
-      const tail = quote.slice(position + label.length).replace(/^\s*[:=]?\s*/, '');
-      const valueFirst = tail.match(/^\s*(?:[↑↓]\s*)?([<>≤≥]?\s*[+-]?\d+(?:[.,]\d+)?)\s*\*?\s*([^\s]+)\s*([\s\S]*)$/);
+      const tail = (methodBridge ? lines[end] : quote.slice(position + label.length)).replace(/^\s*[:=]?\s*/, '');
+      const valueFirst = tail.match(/^\s*(?:[↑↓*]\s*)?([<>≤≥]?\s*[+-]?\d+(?:[.,]\d+)?)\s*\*?\s*([^\s]+)\s*([\s\S]*)$/);
       const unitFirst = tail.match(/^\s*([A-Za-zµμ%][^\s]*)\s+([<>≤≥]?\s*[+-]?\d+(?:[.,]\d+)?)\s*([\s\S]*)$/);
-      const measurement = valueFirst || (unitFirst && [unitFirst[0], unitFirst[2], unitFirst[1], unitFirst[3]]);
+      // Un rapporto adimensionale deve avere nome e intervallo espliciti.
+      const ratio = !item.unit && /\b(?:RATIO|INR|RAPPORTO)\b/i.test(label)
+        && lines[start].trimStart().startsWith(label)
+        && tail.match(/^\*?\s*(\d+(?:[.,]\d+)?)\s*\*?\s+(\d+(?:[.,]\d+)?\s*[-–]\s*\d+(?:[.,]\d+)?)\s*$/);
+      const measurement = ratio ? [ratio[0], ratio[1], '', ratio[2]] : valueFirst || (unitFirst && [unitFirst[0], unitFirst[2], unitFirst[1], unitFirst[3]]);
       if (!measurement) continue;
       const canonical = value => String(value || '').replace(/\s/g, '').replace(',', '.').replace('≤','<=').replace('≥','>=');
       if (canonical(measurement[1]) !== canonical(item.value) || normalizeUnit(measurement[2]) !== normalizeUnit(item.unit)) continue;

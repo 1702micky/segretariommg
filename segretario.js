@@ -4299,6 +4299,8 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
           resultsBox.innerHTML = `<div class="summary">Lettura automatica · ${info.layout ? escapeHtml(getKnownLayoutDisplayName(info.layout)) : "riconoscimento del formato"}…</div>`;
         } else if (info.phase === "unprescribed_qwen_residual") {
           resultsBox.innerHTML = `<div class="summary">IA · verifica dei dati ancora da riconoscere · ${info.evidence || 0} righe da verificare (${info.chars || 0} caratteri)…</div>`;
+        } else if (info.phase === "unprescribed_qwen_date") {
+          resultsBox.innerHTML = '<div class="summary">IA · verifica della data sulle righe del referto…</div>';
         } else if (info.phase === "unprescribed_qwen_start") {
           const label = info.mode === "residual" ? "verifica dei dati rimanenti" : "lettura del referto";
           resultsBox.innerHTML = `<div class="summary">IA · ${label} blocco ${info.current}/${info.total}…</div>`;

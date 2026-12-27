@@ -2469,3 +2469,51 @@ test('guarded Eumed action is revalidated even after synchronous DOM events and 
   assert.deepEqual(target.events,['first']);
   c.endWorkflowWrite(guard);
 });
+
+test('IA locale seleziona la riga originale della firma, senza ricopiare la data', async()=>{
+  let answer={riga:1,ruolo:'firma'}, calls=0;
+  const c=load(['normalizeDateValue','isValidCalendarDateParts','recoverUnprescribedAiDate'],{
+    extractJSONObject:JSON.parse,isExtensionContextInvalidatedError:()=>false,
+    ollamaChat:async(messages,cb,n,schema)=>{
+      calls++;
+      assert.equal(schema.properties.riga.maximum,1);
+      assert.ok(!messages[1].content.includes('1980'));
+      return JSON.stringify(answer);
+    }
+  });
+  const sign='Documento firmato digitalmente il 23/04/2025 alle 15:10';
+  assert.equal(await c.recoverUnprescribedAiDate(['Nascita 10/03/1980',sign,sign].join('\n')),'2025-04-23');
+  for(const text of ['Stampa referto 23/04/2025','Referto precedente 01/01/2025','Accettazione referto 01/01/2025',
+    'Data firma 31/02/2025',sign+'\nFirma 24/04/2025',sign+' - 02/03/2024','Glucosio 95 mg/dL']){
+    assert.equal(await c.recoverUnprescribedAiDate(text),'');
+  }
+  assert.equal(calls,1);
+  for(answer of [{riga:2,ruolo:'firma'},{riga:1,ruolo:'incerta'},{riga:1,ruolo:'validazione'}]){
+    assert.equal(await c.recoverUnprescribedAiDate(sign),'');
+  }
+  c.ollamaChat=async()=>{throw Error('timeout')};
+  assert.equal(await c.recoverUnprescribedAiDate(sign),'');
+});
+
+test('IA verifica asterischi e rapporti adimensionali senza accettare gli estremi al posto del valore',()=>{
+  const c=evidenceContext();
+  for(const [label,value,unit,tail] of [['ANALITA','13','mg/L','* 13 mg/L 20 - 40'],['PT INR','1.2','','1.2 0.9 - 1.3']]){
+    const row={line_start:1,line_end:1,raw_label:label,value,unit};
+    const text=label+' '+tail;
+    assert.ok(c.validateAiMeasurementEvidence(row,text));
+    assert.equal(c.validateAiMeasurementEvidence({...row,value:unit?'20':'0.9'},text),null);
+    assert.equal(c.validateAiMeasurementEvidence({...row,unit:'ng/L'},text),null);
+  }
+});
+
+test('IA conserva la citazione completa oltre una riga di metodo isolata',()=>{
+  const c=evidenceContext();
+  const row={line_start:1,line_end:3,_qwenUnprescribed:true,raw_label:'Analita',value:'12',unit:'mg/L'};
+  const text='Analita\n(Metodo: CLIA)\n12 mg/L Mattino: 10 - 20';
+  assert.equal(c.validateAiMeasurementEvidence(row,text).evidence,text);
+  assert.equal(c.validateAiMeasurementEvidence({...row,line_start:3,raw_label:'analita'},text).evidence,text);
+  assert.equal(c.validateAiMeasurementEvidence({...row,line_start:3,raw_label:'Altro'},text),null);
+  for(const other of ['Altro analita','(Metodo: 10 mg/L)','Storico']){
+    assert.equal(c.validateAiMeasurementEvidence(row,text.replace('(Metodo: CLIA)',other)),null);
+  }
+});
