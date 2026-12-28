@@ -1,5 +1,5 @@
-Segretario MMG 0.16.95
+Segretario MMG 0.16.96
 
-Il prospetto farmaci A4 e A5 riporta su ogni pagina il nome e il cognome letti dalla dashboard e la data di stampa. Controlla il nominativo in anteprima. Se non è identificabile con certezza, resta uno spazio da compilare a mano.
+Il prospetto farmaci adatta le righe e i caratteri per stampare su una sola facciata, sia a metà A4 verticale sia su A5 orizzontale. Con elenchi lunghi o note estese controlla la leggibilità del PDF prima della stampa.
 
 Per aggiornare chiudi Chrome e usa Aggiorna-Segretario. Il Setup Windows pilota non è firmato. In caso di rilevamento antivirus interrompi l’installazione.

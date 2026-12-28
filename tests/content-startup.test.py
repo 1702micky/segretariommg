@@ -84,6 +84,16 @@ setTimeout(async () => {
         if (printed.filter(value => value === text).length !== 2) return;
       if (/DSMDAA|Alfa Beta|11.12.80/.test(printed.join())) return;
       if (downloads.join() !== "prospetto-farmaci-A4.pdf,prospetto-farmaci-A5.pdf") return;
+      const many = Array.from({length:36}, (_,i) =>
+        ["SINTETICO " + i, "1/2", "", "", "", "", "1/3", i % 3 ? "" : "Riga uno" + String.fromCharCode(10) + "Riga due"]);
+      for (const a4 of [true,false]) {
+        printed.length = 0;
+        const {blob,smallText} = render(many, a4, "ADA DE ESEMPIO");
+        const pdf = await blob.text();
+        if (!smallText || !pdf.includes("/Count 1 /Kids [3 0 R]") || pdf.split("/Type /Page ").length !== 2) return;
+        if (printed.filter(t => t === "Farmaco").length !== 1 || printed.filter(t => t === "1/3").length !== 36 ||
+            printed.filter(t => t === "Riga due").length !== 12 || !many.every(r => printed.includes(r[0]))) return;
+      }
       document.querySelector(".info-paziente-title").textContent = "Cartella sintetica C";
       await new Promise(resolve => setTimeout(resolve, 0));
       if (body.rows.length || el("medicineSheet").open || el("sheetPatient").textContent) return;

@@ -1022,7 +1022,7 @@ button:disabled {
     function refresh() {
       undo.disabled = !removed.length;
       a4.disabled = a5.disabled = !body.rows.length;
-      status.textContent = body.rows.length ? "PDF su metà A4 verticale o A5 orizzontale." : "Nessun farmaco da stampare.";
+      status.textContent = body.rows.length ? "Una facciata su metà A4 verticale o A5 orizzontale. Il testo si adatta alla lista." : "Nessun farmaco da stampare.";
     }
     const head = clinicalEl("sheetHead");
     head.replaceChildren();
@@ -1071,13 +1071,16 @@ button:disabled {
       const rows = Array.from(body.rows, row => [row.cells[0].firstChild.data,
         ...Array.from(row.querySelectorAll("input,textarea"), field => field.value.trim())]);
       try {
-        const url = URL.createObjectURL(create(rows, isA4, session.patientName));
+        const {blob, smallText} = create(rows, isA4, session.patientName);
+        const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = url;
         link.download = "prospetto-farmaci-" + (isA4 ? "A4" : "A5") + ".pdf";
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 30000);
-        status.textContent = "PDF pronto. Aprilo e stampa in dimensioni effettive.";
+        status.textContent = smallText
+          ? "PDF su una facciata con caratteri piccoli. Controlla la leggibilità prima della stampa."
+          : "PDF pronto. Aprilo e stampa in dimensioni effettive.";
       } catch (error) {
         status.textContent = error.message;
       }
