@@ -325,8 +325,37 @@ button:disabled {
   cursor: pointer;
   box-shadow: 0 5px 18px rgba(0,0,0,.28);
 }
+#medicineSheet { width:min(1020px,96vw); max-height:92vh; padding:20px; border:0; border-radius:12px; color:#183042; background:white; font-size:14px; }
+#medicineSheet::backdrop { background:#10223380; }
+#medicineSheet h2 { margin:0; font-size:20px; }
+#medicineSheet .sheet-scroll { max-height:55vh; overflow:auto; }
+#medicineSheet table { width:100%; min-width:820px; table-layout:fixed; border-spacing:0; font-size:13px; }
+#medicineSheet th, #medicineSheet td { padding:6px 3px; border-bottom:1px solid #d5dee4; overflow-wrap:anywhere; }
+#medicineSheet thead th { position:sticky; top:0; background:#e8eff4; }
+#medicineSheet th:first-child { width:26%; text-align:left; }
+#medicineSheet th:nth-child(8) { width:23%; }
+#medicineSheet th:last-child { width:70px; }
+#medicineSheet small { display:block; font-weight:400; color:#536574; }
+#medicineSheet input, #medicineSheet textarea { width:100%; border:1px solid #9cadb8; padding:7px 2px; border-radius:4px; font-size:14px; }
+#medicineSheet input { text-align:center; }
+#medicineSheet textarea { resize:vertical; vertical-align:middle; }
+#medicineSheet td button { color:#972c24; background:#fff1ef; }
+#medicineSheet footer { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:14px; }
+#sheetStatus { flex:1; }
 </style>
 
+<dialog id="medicineSheet" aria-labelledby="sheetTitle">
+  <div class="mode-bar"><h2 id="sheetTitle">Prospetto farmaci</h2><button class="action" id="sheetClose" type="button">Chiudi</button></div>
+  <p>Verifica i farmaci, comprese le altre prescrizioni. Inserisci le compresse per orario (es. 1/2, 1/3). Elimina solo dal prospetto.</p>
+  <div class="sheet-scroll"><table>
+    <thead><tr id="sheetHead"></tr></thead><tbody id="sheetRows"></tbody>
+  </table></div>
+  <footer><button type="button" class="action" id="sheetUndo">Annulla eliminazione</button>
+    <span id="sheetStatus" role="status"></span>
+    <button class="action action-primary" id="sheetA4" type="button">Stampa A4</button>
+    <button class="action action-primary" id="sheetA5" type="button">Stampa A5</button>
+  </footer>
+</dialog>
 <button id="launcher">MMG</button>
 
 <div class="panel" id="panel">
@@ -415,6 +444,7 @@ button:disabled {
     </section>
     <section id="clinicalView" class="workflow-pane" hidden>
       <div class="mode-bar"><b>Revisione clinica</b><button id="clinicalBack" class="mode-back" type="button">Cambia modalità</button></div>
+      <button id="sheetOpen" type="button" class="action action-primary" disabled>Stampa prospetto farmaci</button>
       <div id="clinicalSummary"></div>
       <div id="clinicalInteraction" class="status" hidden>
         <label for="clinicalQuestion">Domanda sulla dashboard</label>
@@ -902,6 +932,12 @@ button:disabled {
   function closeClinicalReview() {
     clinicalSession?.observer.disconnect();
     clinicalSession = null;
+    const sheet = clinicalEl("medicineSheet");
+    if (sheet.open) sheet.close();
+    clinicalEl("sheetRows").replaceChildren();
+    clinicalEl("sheetOpen").disabled = true;
+    clinicalEl("sheetUndo").onclick = clinicalEl("sheetA4").onclick = clinicalEl("sheetA5").onclick = null;
+    clinicalEl("sheetStatus").textContent = "";
     clinicalEl("clinicalSummary").replaceChildren();
     clinicalEl("clinicalAnswer").textContent = "";
     clinicalEl("clinicalQuestion").value = "";
@@ -928,6 +964,7 @@ button:disabled {
     if (!snap) { summary.textContent = "Apri la dashboard di un paziente con farmaci, problemi, dati fisiologici o accertamenti visibili, poi premi Rileggi dashboard."; return; }
     const observer = new MutationObserver(() => { if (clinicalSession === session) clinicalCurrent(session); });
     const session = clinicalSession = {...snap,observer};
+    clinicalEl("sheetOpen").disabled = !snap.drugs.length;
     observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:["class","style","hidden"]});
     const add = (parent,tag,text) => { const el=document.createElement(tag); el.textContent=text; parent.append(el); return el; };
     const day = iso => iso ? iso.split("-").reverse().join("/") : "data non disponibile";
@@ -962,6 +999,85 @@ button:disabled {
     }
     clinicalEl("clinicalInteraction").hidden = !snap.drugs.length && !snap.examRows.length && !snap.sections.length;
     clinicalEl("clinicalAsk").textContent = "Approfondisci con " + CONFIG.aiModel;
+  }
+
+  function openMedicineSheet() {
+    const session = clinicalSession;
+    if (!session || !clinicalCurrent(session) || !session.drugs.length) return;
+    const sheet = clinicalEl("medicineSheet");
+    if (session.sheetReady) return sheet.showModal();
+    const {hours, create} = globalThis.SegretarioMedicineSheet;
+    const body = clinicalEl("sheetRows"), undo = clinicalEl("sheetUndo");
+    const a4 = clinicalEl("sheetA4"), a5 = clinicalEl("sheetA5"), status = clinicalEl("sheetStatus");
+    const removed = [];
+    function refresh() {
+      undo.disabled = !removed.length;
+      a4.disabled = a5.disabled = !body.rows.length;
+      status.textContent = body.rows.length ? "PDF su metà A4 verticale o A5 orizzontale." : "Nessun farmaco da stampare.";
+    }
+    const head = clinicalEl("sheetHead");
+    head.replaceChildren();
+    for (const label of ["Farmaco", ...hours, "Note", ""]) {
+      const th = document.createElement("th");
+      th.textContent = label;
+      head.append(th);
+    }
+    for (const drug of session.drugs) {
+      const row = body.insertRow();
+      const name = document.createElement("th");
+      name.scope = "row";
+      name.textContent = drug.name;
+      const kind = document.createElement("small");
+      kind.textContent = drug.marked ? "Continuativa" : "Altra prescrizione";
+      name.append(kind);
+      row.append(name);
+      for (const label of [...hours, "Note"]) {
+        const notes = label === "Note";
+        const field = document.createElement(notes ? "textarea" : "input");
+        field.autocomplete = "off";
+        field.spellcheck = false;
+        field.maxLength = notes ? 400 : 12;
+        field.setAttribute("aria-label", drug.name + " " + label);
+        row.insertCell().append(field);
+      }
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "action";
+      remove.textContent = "Elimina";
+      remove.setAttribute("aria-label", "Elimina " + drug.name);
+      remove.onclick = () => {
+        removed.push({row, next:row.nextSibling});
+        row.remove();
+        refresh();
+      };
+      row.insertCell().append(remove);
+    }
+    undo.onclick = () => {
+      const {row, next} = removed.pop();
+      body.insertBefore(row, next);
+      refresh();
+    };
+    function download(isA4) {
+      if (!clinicalCurrent(session) || !body.rows.length) return;
+      const rows = Array.from(body.rows, row => [row.cells[0].firstChild.data,
+        ...Array.from(row.querySelectorAll("input,textarea"), field => field.value.trim())]);
+      try {
+        const url = URL.createObjectURL(create(rows, isA4));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "prospetto-farmaci-" + (isA4 ? "A4" : "A5") + ".pdf";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
+        status.textContent = "PDF pronto. Aprilo e stampa in dimensioni effettive.";
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    }
+    a4.onclick = () => download(true);
+    a5.onclick = () => download(false);
+    refresh();
+    session.sheetReady = true;
+    sheet.showModal();
   }
 
   function clinicalNsaidReview(question, drugs) {
@@ -6592,6 +6708,8 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
 
 
   modePrescribedButton.addEventListener("click", () => selectWorkflowMode(WORKFLOW_MODE.PRESCRIBED));
+  clinicalEl("sheetOpen").onclick = openMedicineSheet;
+  clinicalEl("sheetClose").onclick = () => clinicalEl("medicineSheet").close();
   clinicalEl("modeClinical").onclick=openClinicalReview;
   clinicalEl("clinicalRefresh").onclick=openClinicalReview;
   clinicalEl("clinicalBack").onclick=() => { closeClinicalReview(); clinicalEl("clinicalView").hidden=true; renderWorkflowMode(); };
