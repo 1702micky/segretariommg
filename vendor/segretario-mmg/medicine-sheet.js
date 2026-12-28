@@ -35,7 +35,7 @@ globalThis.SegretarioMedicineSheet = (() => {
     return lines;
   }
 
-  function create(rows, a4, patientName) {
+  function create(rows, format, patientName) {
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(width * scale);
     canvas.height = Math.round(height * scale);
@@ -127,11 +127,17 @@ globalThis.SegretarioMedicineSheet = (() => {
       y += h;
     });
     const image = Uint8Array.from(atob(canvas.toDataURL("image/jpeg", 0.96).split(",")[1]), c => c.charCodeAt(0));
-    return {blob:pdf(image, canvas.width, canvas.height, a4 ? pt(297) : height), smallText};
+    return {blob:pdf(image, canvas.width, canvas.height, format), smallText};
   }
 
   // One JPEG per page. PDF coordinates start at the bottom left.
-  function pdf(image, pixelsX, pixelsY, paperHeight) {
+  function pdf(image, pixelsX, pixelsY, format) {
+    const paperHeight = format === "A5" ? height : pt(297);
+    // Rotate clockwise around the image origin, then anchor it at the top centre.
+    // The rotated footprint is 148 x 210 mm, with 31 mm on each side of the A4.
+    const transform = format === "A4-A5-verticale"
+      ? [0, -width, height, 0, (width - height) / 2, paperHeight]
+      : [width, 0, 0, height, 0, paperHeight - height];
     const parts = [], offsets = [0];
     let length = 0;
     function write(part) {
@@ -155,7 +161,7 @@ globalThis.SegretarioMedicineSheet = (() => {
       "] /Resources << /XObject << /Sheet 4 0 R >> >> /Contents 5 0 R");
     object(4, "/Type /XObject /Subtype /Image /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Width " +
       pixelsX + " /Height " + pixelsY, image);
-    object(5, "", "q " + width + " 0 0 " + height + " 0 " + (paperHeight-height) + " cm /Sheet Do Q");
+    object(5, "", "q " + transform.join(" ") + " cm /Sheet Do Q");
     const start = length;
     write("xref\n0 " + offsets.length + "\n0000000000 65535 f \n");
     for (const offset of offsets.slice(1)) write(String(offset).padStart(10,"0") + " 00000 n \n");

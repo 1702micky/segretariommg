@@ -62,7 +62,7 @@ setTimeout(async () => {
       fields[6].value = "Nota sintetica";
       body.rows[1].querySelector("button").click();
       body.rows[0].querySelector("button").click();
-      if (!el("sheetA4").disabled || !el("sheetA5").disabled) return;
+      if (!el("sheetA4").disabled || !el("sheetA5").disabled || !el("sheetRotated").disabled) return;
       el("sheetUndo").click();
       const downloads = [];
       const render = SegretarioMedicineSheet.create;
@@ -72,28 +72,47 @@ setTimeout(async () => {
         printed.push(text);
         return draw.call(this, text, ...args);
       };
-      SegretarioMedicineSheet.create = (rows, a4, patientName) => {
+      SegretarioMedicineSheet.create = (rows, format, patientName) => {
         if (JSON.stringify(rows) !== JSON.stringify([["ALFA","1/2","","","","","1/3","Nota sintetica"]])) throw Error("Unexpected data");
-        return render(rows, a4, patientName);
+        return render(rows, format, patientName);
       };
       HTMLAnchorElement.prototype.click = function() { downloads.push(this.download); };
       el("sheetA4").click();
       el("sheetA5").click();
+      el("sheetRotated").click();
       const date = new Date().toLocaleDateString("it-IT", {day:"2-digit", month:"2-digit", year:"numeric"});
       for (const text of ["Paziente: ADA DE ESEMPIO", "Data di stampa: " + date])
-        if (printed.filter(value => value === text).length !== 2) return;
+        if (printed.filter(value => value === text).length !== 3) return;
       if (/DSMDAA|Alfa Beta|11.12.80/.test(printed.join())) return;
-      if (downloads.join() !== "prospetto-farmaci-A4.pdf,prospetto-farmaci-A5.pdf") return;
+      if (downloads.join() !== "prospetto-farmaci-A4.pdf,prospetto-farmaci-A5.pdf,prospetto-farmaci-A4-A5-verticale.pdf") return;
       const many = Array.from({length:36}, (_,i) =>
         ["SINTETICO " + i, "1/2", "", "", "", "", "1/3", i % 3 ? "" : "Riga uno" + String.fromCharCode(10) + "Riga due"]);
-      for (const a4 of [true,false]) {
+      // Inspect the ASCII PDF commands synchronously, without racing the headless virtual clock.
+      const OriginalBlob = window.Blob;
+      let pdf;
+      window.Blob = class extends OriginalBlob {
+        constructor(parts, options) {
+          super(parts, options);
+          pdf = parts.filter(part => typeof part === "string").join("");
+        }
+      };
+      for (const [format, pageHeight, expected] of [
+        ["A4", 297, [210,0,0,148,0,149]],
+        ["A5", 148, [210,0,0,148,0,0]],
+        ["A4-A5-verticale", 297, [0,-210,148,0,31,297]]
+      ]) {
         printed.length = 0;
-        const {blob,smallText} = render(many, a4, "ADA DE ESEMPIO");
-        const pdf = await blob.text();
+        const {blob,smallText} = render(many, format, "ADA DE ESEMPIO");
+        if (blob.type !== "application/pdf" || !blob.size) return;
+        const mm = n => Math.round(Number(n) * 25.4 / 72 * 100) / 100;
+        const box = pdf.split("/MediaBox [")[1].split("]")[0].split(" ").map(mm);
+        const matrix = pdf.split(" cm /Sheet Do Q")[0].split("stream" + String.fromCharCode(10) + "q ").at(-1).split(" ").map(mm);
+        if (box.join() !== [0,0,210,pageHeight].join() || matrix.join() !== expected.join()) return;
         if (!smallText || !pdf.includes("/Count 1 /Kids [3 0 R]") || pdf.split("/Type /Page ").length !== 2) return;
         if (printed.filter(t => t === "Farmaco").length !== 1 || printed.filter(t => t === "1/3").length !== 36 ||
             printed.filter(t => t === "Riga due").length !== 12 || !many.every(r => printed.includes(r[0]))) return;
       }
+      window.Blob = OriginalBlob;
       document.querySelector(".info-paziente-title").textContent = "Cartella sintetica C";
       await new Promise(resolve => setTimeout(resolve, 0));
       if (body.rows.length || el("medicineSheet").open || el("sheetPatient").textContent) return;

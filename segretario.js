@@ -355,6 +355,8 @@ button:disabled {
     <span id="sheetStatus" role="status"></span>
     <button class="action action-primary" id="sheetA4" type="button">Stampa A4</button>
     <button class="action action-primary" id="sheetA5" type="button">Stampa A5</button>
+    <button class="action action-primary" id="sheetRotated" type="button"
+      title="PDF A4 con prospetto ruotato di 90° e centrato in alto. Inserisci il foglio A5 al centro dal lato corto.">A4 per A5 verticale</button>
   </footer>
 </dialog>
 <button id="launcher">MMG</button>
@@ -941,7 +943,7 @@ button:disabled {
     if (sheet.open) sheet.close();
     clinicalEl("sheetRows").replaceChildren();
     clinicalEl("sheetOpen").disabled = true;
-    clinicalEl("sheetUndo").onclick = clinicalEl("sheetA4").onclick = clinicalEl("sheetA5").onclick = null;
+    clinicalEl("sheetUndo").onclick = clinicalEl("sheetA4").onclick = clinicalEl("sheetA5").onclick = clinicalEl("sheetRotated").onclick = null;
     clinicalEl("sheetPatient").textContent = "";
     clinicalEl("sheetStatus").textContent = "";
     clinicalEl("clinicalSummary").replaceChildren();
@@ -1018,11 +1020,12 @@ button:disabled {
     const {hours, create} = globalThis.SegretarioMedicineSheet;
     const body = clinicalEl("sheetRows"), undo = clinicalEl("sheetUndo");
     const a4 = clinicalEl("sheetA4"), a5 = clinicalEl("sheetA5"), status = clinicalEl("sheetStatus");
+    const rotated = clinicalEl("sheetRotated");
     const removed = [];
     function refresh() {
       undo.disabled = !removed.length;
-      a4.disabled = a5.disabled = !body.rows.length;
-      status.textContent = body.rows.length ? "Una facciata su metà A4 verticale o A5 orizzontale. Il testo si adatta alla lista." : "Nessun farmaco da stampare.";
+      a4.disabled = a5.disabled = rotated.disabled = !body.rows.length;
+      status.textContent = body.rows.length ? "Per un A5 inserito al centro dal lato corto scegli A4 per A5 verticale." : "Nessun farmaco da stampare.";
     }
     const head = clinicalEl("sheetHead");
     head.replaceChildren();
@@ -1066,16 +1069,16 @@ button:disabled {
       body.insertBefore(row, next);
       refresh();
     };
-    function download(isA4) {
+    function download(format) {
       if (!clinicalCurrent(session) || !body.rows.length) return;
       const rows = Array.from(body.rows, row => [row.cells[0].firstChild.data,
         ...Array.from(row.querySelectorAll("input,textarea"), field => field.value.trim())]);
       try {
-        const {blob, smallText} = create(rows, isA4, session.patientName);
+        const {blob, smallText} = create(rows, format, session.patientName);
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = url;
-        link.download = "prospetto-farmaci-" + (isA4 ? "A4" : "A5") + ".pdf";
+        link.download = "prospetto-farmaci-" + format + ".pdf";
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 30000);
         status.textContent = smallText
@@ -1085,8 +1088,9 @@ button:disabled {
         status.textContent = error.message;
       }
     }
-    a4.onclick = () => download(true);
-    a5.onclick = () => download(false);
+    a4.onclick = () => download("A4");
+    a5.onclick = () => download("A5");
+    rotated.onclick = () => download("A4-A5-verticale");
     refresh();
     session.sheetReady = true;
     sheet.showModal();
