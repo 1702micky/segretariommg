@@ -267,7 +267,8 @@
     messages,
     onProgress = null,
     numPredict = CONFIG.aiMaxTokens,
-    formatSchema = null
+    formatSchema = null,
+    generationOptions = {}
   ) {
     const aiRequestStarted = Date.now();
     await aiModelInitialization;
@@ -389,6 +390,7 @@
           payload: {
             model: CONFIG.aiModel,
             messages,
+            options: generationOptions,
             num_predict: numPredict,
             keep_alive: "30m",
             format: formatSchema
@@ -414,7 +416,8 @@
     messages,
     onProgress = null,
     numPredict = CONFIG.aiMaxTokens,
-    formatSchema = null
+    formatSchema = null,
+    generationOptions = {}
   ) {
     let lastError = null;
 
@@ -424,7 +427,8 @@
           messages,
           onProgress,
           numPredict,
-          formatSchema
+          formatSchema,
+          generationOptions
         );
       } catch (error) {
         lastError = error;
@@ -800,9 +804,29 @@ ${numberedReportText}
       if (!measurement) continue;
       const canonical = value => String(value || '').replace(/\s/g, '').replace(',', '.').replace('≤','<=').replace('≥','>=');
       if (canonical(measurement[1]) !== canonical(item.value) || normalizeUnit(measurement[2]) !== normalizeUnit(item.unit)) continue;
-      const rangeText = measurement[3].trim().replace(/^[\[(]\s*([\s\S]*?)\s*[\])]$/, '$1');
+      let rangeText = measurement[3].trim().replace(/^[\[(]\s*([\s\S]*?)\s*[\])]$/, '$1');
+      if (item._qwenUnprescribed) {
+        // Una colonna storica datata non è un limite. Nella formula la
+        // seconda terna è una conta assoluta, separata dalla percentuale.
+        rangeText = rangeText.replace(/\t[<>≤≥]?\s*\d+(?:[.,]\d+)?\t\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$/, "");
+        if (measurement[2] === "%") {
+          rangeText = rangeText.replace(/\t\d+(?:[.,]\d+)?\s*\*?\t(?:10(?:\^?3|³|\^?9|⁹)|[kK])\/(?:[µμu]l|l)\t\d+(?:[.,]\d+)?\s*[-–]\s*\d+(?:[.,]\d+)?$/i, "");
+        }
+        rangeText = rangeText.replace(/^(?:ottimale|desiderabile)\s*:?\s*(?=[<>≤≥])/i,"");
+      }
       const plainRange = /^(?:[+-]?\d+(?:[.,]\d+)?\s*[-–]\s*[+-]?\d+(?:[.,]\d+)?|(?:<=|>=|[<>≤≥])\s*[+-]?\d+(?:[.,]\d+)?)$/.test(rangeText);
       const range = plainRange ? parseBilateralRangeFromTail(rangeText) : null;
+      if (item._qwenUnprescribed && range) {
+        // Copia solo i limiti della misura confermata, anche se il modello
+        // li ha omessi o attribuiti all'altra colonna.
+        const reversed = Boolean(range.min && range.max &&
+          Number(range.min.replace(",", ".")) > Number(range.max.replace(",", ".")));
+        candidates.push({...item, raw_label:label, ref_min:reversed ? "" : range.min,
+          ref_max:reversed ? "" : range.max, ref_unit:reversed ? "" : measurement[2],
+          evidence:quote, _sourceEvidence:Object.freeze({line_start:start+1,line_end:end+1,quote}),
+          _rangeRejected:reversed});
+        continue;
+      }
       const min = String(item.ref_min || ''), max = String(item.ref_max || '');
       const single = measurement[3].trim().match(/^([<>≤≥])\s*(\d+(?:[.,]\d+)?)\s*$/);
       const expectedMin = range?.min || (single && /[>≥]/.test(single[1]) ? single[2] : '');

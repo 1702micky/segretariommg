@@ -339,7 +339,7 @@
     let max = String(item?.ref_max ?? "").trim();
     let unit = String(item?.ref_unit ?? "").trim();
 
-    if (!min || !max) {
+    if (!item?._sourceEvidence && (!min || !max)) {
       const parsed =
         parseBilateralRangeText(item?.reference_text, resultUnit) ||
         parseBilateralRangeText(item?.evidence, resultUnit);

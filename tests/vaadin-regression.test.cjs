@@ -1125,9 +1125,11 @@ test('long unfamiliar reports reach local AI in smaller complete blocks while kn
   const calls = [];
   const validated = [];
   const c = load(['splitReportText', 'extractUnprescribedWithQwen'], {
+    auditUnprescribedAiRows: async () => {},
     UNPRESCRIBED_SCHEMA: {},
     buildReferenceIntervalPrompt: () => '',
-    ollamaChat: async messages => {
+    ollamaChat: async (messages, progress, limit, schema, options) => {
+      assert.deepEqual({...options},{seed:42,num_ctx:8192});
       calls.push(messages.at(-1).content);
       return JSON.stringify({ d:'', de:'', r:[], c:[], u:[] });
     },
@@ -2516,4 +2518,46 @@ test('IA conserva la citazione completa oltre una riga di metodo isolata',()=>{
   for(const other of ['Altro analita','(Metodo: 10 mg/L)','Storico']){
     assert.equal(c.validateAiMeasurementEvidence(row,text.replace('(Metodo: CLIA)',other)),null);
   }
+});
+
+test('IA non prescritti usa solo i limiti della misura confermata',()=>{
+  const c=evidenceContext();
+  load(['prepareRangeInput','parseBilateralRangeText'],{},c);
+  for (const [unit,tail,min,max] of [
+    ['%','25 - 70\t3.1\t10³/μl\t2.1 - 4.5','25','70'],
+    ['mg/dL','>45','45',''],['mg/dL','ottimale < 115','','115'],
+    ['mg/dL','1,2\t-\t4,8\t3,7\t01/01/2024','1,2','4,8'],
+    ['mg/dL','50 - 20','',''],['mg/dL','Mattino 20 - 50','',''],
+    ['mg/dL','20 - 50\t60 - 90','',''],['mg/dL','< 35 per rischio elevato','','']
+  ]) {
+    const text='Analita\t31\t'+unit+'\t'+tail;
+    for(const proposed of [{},{ref_min:'10',ref_max:'15'}]){
+      const x=c.validateAiMeasurementEvidence({_qwenUnprescribed:true,raw_label:'Analita',value:'31',unit,line_start:1,line_end:1,...proposed},text);
+      const bounds=c.prepareRangeInput(x,unit);
+      assert.deepEqual([bounds.min,bounds.max],[min,max],tail);
+      assert.equal(x.evidence,text);
+    }
+  }
+});
+
+test('seconda verifica IA recupera solo le righe mancanti confermate, senza copiare numeri dal modello',async()=>{
+  const c=evidenceContext();
+  load(['auditUnprescribedAiRows'],{},c);
+  c.extractJSONObject=JSON.parse;
+  c.isExtensionContextInvalidatedError=()=>false;
+  const report=['Aaa\t12\tmg/L\t8 - 19','Bbb\t* 17\tmg/L\t10 - 15','Ccc\t20\tmg/L','Precedente\t30\tmg/L','Ddd','(Metodo: CLIA)','3\tng/ml\tMattino 2 - 5'].join('\n');
+  const merged={results:[{evidence:report.split('\n')[0]}],uncertain:[]};
+  let message,ids;
+  c.ollamaChat=async(messages,cb,n,schema)=>{
+    message=messages[1].content;ids=schema.required;
+    return JSON.stringify({R1:'corrente',R2:'escludi',R3:'corrente',R4:'corrente',value:'100'});
+  };
+  await c.auditUnprescribedAiRows(report,merged);
+  assert.deepEqual(Array.from(ids),['R1','R2','R3']);
+  assert.doesNotMatch(message,/Aaa|Precedente/);
+  assert.deepEqual(merged.results.slice(1).map(x=>[x.raw_label,x.value,x.ref_min,x.ref_max]),[['Bbb','17','10','15'],['Ddd','3','','']]);
+  c.ollamaChat=async()=>{throw Error('timeout')};
+  await c.auditUnprescribedAiRows(report,merged);
+  assert.equal(merged.results.length,3);
+  assert.equal(merged.uncertain.length,1);
 });
