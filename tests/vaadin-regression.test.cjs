@@ -1125,6 +1125,7 @@ test('long unfamiliar reports reach local AI in smaller complete blocks while kn
   const calls = [];
   const validated = [];
   const c = load(['splitReportText', 'extractUnprescribedWithQwen'], {
+    reviewUnprescribedAiScope: async () => null,
     auditUnprescribedAiRows: async () => {},
     UNPRESCRIBED_SCHEMA: {},
     buildReferenceIntervalPrompt: () => '',
@@ -2560,4 +2561,85 @@ test('seconda verifica IA recupera solo le righe mancanti confermate, senza copi
   await c.auditUnprescribedAiRows(report,merged);
   assert.equal(merged.results.length,3);
   assert.equal(merged.uncertain.length,1);
+});
+
+test('IA distingue migliaia decimali da colonne separate, storico e seconda unità',()=>{
+  const c=evidenceContext();
+  const verify=(text,value,unit='kUa/L')=>c.validateAiMeasurementEvidence({
+    raw_label:'Analita',value,unit,_qwenUnprescribed:true,line_start:1,line_end:1},text);
+  const x=verify('Analita\t* 2 345,6\tkUa/L\tfino a\t120,0','2 345,6');
+  assert.equal(x.value,'2345,6'); assert.equal(x.ref_max,'120,0');
+  assert.equal(verify('Analita\t2\t345,6\tkUa/L','2345,6'),null);
+  assert.equal(verify('Analita\t2 345,6\tkUa/L','345,6'),null);
+  assert.equal(verify('(metodo diretto)\t12\tmg/dL','12','mg/dL'),null);
+  assert.equal(verify('Analita\tS\t2\tmg/dL','2','mg/dL'),null);
+  const text='Analita\t1,5\tmmol/L\tdesiderabile: > 1,1 1,9\t10/02/2023';
+  const y=verify(text,'1,5','mmol/L');
+  assert.deepEqual([y.ref_min,y.ref_max],['1,1','']);
+  assert.equal(verify(text,'1,9','mmol/L'),null);
+  assert.equal(verify(text.split(' 1,9')[0]+' 1,9','1,5','mmol/L').ref_min,'');
+});
+
+test('IA nel profilo urinario accetta soltanto un rapporto esplicito con unità compatibile',()=>{
+  const c=evidenceContext();
+  const verify=(label,unit)=>c.validateAiMeasurementEvidence({_qwenUnprescribed:true,raw_label:label,
+    value:'<4',unit,line_start:2,line_end:2},'PROFILO URINARIO\n'+label+'\t<4\t'+unit+'\t<\t30');
+  assert.equal(verify('Rapp. ALBUMINA-CREATININA','mg/g').ref_max,'30');
+  assert.equal(verify('ALBUMINA','mg/g'),null);
+  assert.equal(verify('Rapp. ALBUMINA-CREATININA','mg/L'),null);
+});
+
+test('IA conferma lo scopo sul documento e conserva gli esami nei referti misti',async()=>{
+  let answer={tipo:'microbiologia',antibiogramma:true,ige_specifiche:true};
+  const c=load(['reviewUnprescribedAiScope','extractUnprescribedWithQwen'],{
+    splitReportText:s=>[s],extractJSONObject:JSON.parse,isExtensionContextInvalidatedError:()=>false,
+    ollamaChat:async()=>JSON.stringify(answer)
+  });
+  const doc='Esame colturale\nAntibiogramma\nFarmaco\tR\t>8';
+  const v=await c.extractUnprescribedWithQwen(doc);
+  assert.equal(v.results.length,0);assert.equal(v.reviewOnly,true);assert.equal(v.uncertain.length,1);
+  assert.equal((await c.reviewUnprescribedAiScope(doc+'\nFerro\t11\tumol/L')).reviewOnly,false);
+  assert.equal(await c.reviewUnprescribedAiScope('Ferro 15 umol/L'),null);
+  answer.tipo='radiologia';
+  assert.equal((await c.reviewUnprescribedAiScope('Esame radiografico')).reviewOnly,true);
+  answer.tipo='laboratorio';
+  assert.equal((await c.reviewUnprescribedAiScope('IgE specifiche\nIgE totali 2 kUa/L')).notes.length,1);
+});
+
+test('la seconda verifica non propone conversioni o singole componenti dei pannelli come esami autonomi',async()=>{
+  const c=evidenceContext();
+  load(['auditUnprescribedAiRows'],{},c);
+  c.extractJSONObject=JSON.parse;
+  c.isExtensionContextInvalidatedError=()=>false;
+  c.ollamaChat=async(messages,cb,n,schema)=>JSON.stringify(Object.fromEntries(schema.required.map(k=>[k,'corrente'])));
+  const report=['MCV\t90\tfL','MCH\t30\tpg','B-EMOGLOBINA GLICATA\t38\tmmol/mol',
+    'PROFILO PROTEICO','ZONA ALBUMINICA\t60\t%','S-PROTEINE TOTALI\t72\tg/L',
+    'S-PSA TOTALE\t2\tug/L','S-PSA LIBERO\t1\tug/L','(metodo diretto)\t100\tmg/dL',
+    'IgE TOTALI\t1 234,5\tkUa/L\tfino a\t100'].join('\n');
+  const v={results:[],uncertain:[]};
+  await c.auditUnprescribedAiRows(report,v);
+  assert.deepEqual(v.results.map(x=>x.value),['38','72','1234,5']);
+});
+
+test('la rilettura indipendente scarta valori storici, unità discordanti e confronti mancanti',async()=>{
+  const c=evidenceContext();
+  load(['confirmUnresolvedAiRow','auditUnprescribedAiRows'],{},c);
+  c.extractJSONObject=JSON.parse;
+  c.isExtensionContextInvalidatedError=()=>false;
+  const report=['Aaa\t1,5\tmg/L\t1 - 2\t1,9\t11/02/2023','Bbb\t<2\tmg/L\t<3',
+    'Ccc\t3\tmg/L\t1 - 4','Ddd\t4\tmg/L\t2 - 7'].join('\n');
+  for(const first of ['{}','{','{"R1":"escludi","R2":"escludi","R3":"escludi","R4":"escludi"}']){
+    let calls=0;
+    c.ollamaChat=async(messages,cb,n,schema)=>{
+      calls++;
+      if(calls===1)return first;
+      assert.deepEqual({...schema.properties.valore},{type:'string'});
+      const [valore,unita]=[['1,9','mg/L'],['2','mg/L'],['3','ng/L'],['4','mg/L']][calls-2];
+      return JSON.stringify({valore,unita});
+    };
+    const merged={results:[],uncertain:[]};
+    await c.auditUnprescribedAiRows(report,merged);
+    assert.deepEqual(merged.results.map(x=>x.raw_label),['Ddd']);
+    assert.equal(merged.uncertain.length,3);
+  }
 });

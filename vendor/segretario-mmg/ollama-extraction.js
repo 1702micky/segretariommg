@@ -747,6 +747,9 @@ ${numberedReportText}
     // The source row owns its label. A model may propose a target, never rename this evidence.
     const line = String(sourceText || '').replace(/\r/g, '').split('\n')[Number(item.line_start) - 1];
     if (!line || !Number.isInteger(Number(item.line_start))) return String(item.raw_label || '');
+    if (item._qwenUnprescribed && /\t[*↑↓]?\s*\d{1,3}[ \u00a0\u202f]\d{3}[.,]\d+\t/.test(line)) {
+      return line.split("\t")[0].trim();
+    }
     const escapedUnit = String(item.unit || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     if (!escapedUnit) return String(item.raw_label || '');
     const match = line.match(new RegExp('^(.+?)\\s+(?:[↑↓*]\\s*)?([<>≤≥]?\\s*[+-]?\\d+(?:[.,]\\d+)?)\\s*\\*?\\s*' + escapedUnit + '(?:\\s|$)', 'i'));
@@ -777,7 +780,9 @@ ${numberedReportText}
     const urineSections = SegretarioLab.isUrineComponentLabel(label) ? SegretarioLab.urinalysisSections(lines) : [];
     const candidates = [];
     for (const start of starts) {
-      if (urineSections.some(section => start >= section.start && start <= section.end)) continue;
+      const explicitAcr = item._qwenUnprescribed && /^(?:RAPP(?:ORTO)? ALBUMINA CREATININA|ACR)$/.test(key) &&
+        /^mg\/(?:g|mmol)$/i.test(item.unit) && lines[start].split("\t")[0].trim() === label;
+      if (!explicitAcr && urineSections.some(section => start >= section.start && start <= section.end)) continue;
       if (item.line_start != null && Number(item.line_start) !== start + 1) continue;
       let end = start;
       // Accetta solo una riga di metodo isolata tra nome esatto e misura citata.
@@ -794,7 +799,12 @@ ${numberedReportText}
       const position = lines[start].toLocaleLowerCase().indexOf(label.toLocaleLowerCase());
       if (position < 0) continue;
       const tail = (methodBridge ? lines[end] : quote.slice(position + label.length)).replace(/^\s*[:=]?\s*/, '');
-      const valueFirst = tail.match(/^\s*(?:[↑↓*]\s*)?([<>≤≥]?\s*[+-]?\d+(?:[.,]\d+)?)\s*\*?\s*([^\s]+)\s*([\s\S]*)$/);
+      // Una sola cella, gruppi esatti di tre cifre e decimali espliciti:
+      // mai unire un risultato e la colonna adiacente.
+      const current = item._qwenUnprescribed
+        ? tail.replace(/^([*↑↓]?\s*)(\d{1,3}(?:[ \u00a0\u202f]\d{3})+[.,]\d+)(?=\t)/,
+            (_,flag,num)=>flag+num.replace(/\s/g,"")) : tail;
+      const valueFirst = current.match(/^\s*(?:[↑↓*]\s*)?([<>≤≥]?\s*[+-]?\d+(?:[.,]\d+)?)\s*\*?\s*([^\s]+)\s*([\s\S]*)$/);
       const unitFirst = tail.match(/^\s*([A-Za-zµμ%][^\s]*)\s+([<>≤≥]?\s*[+-]?\d+(?:[.,]\d+)?)\s*([\s\S]*)$/);
       // Un rapporto adimensionale deve avere nome e intervallo espliciti.
       const ratio = !item.unit && /\b(?:RATIO|INR|RAPPORTO)\b/i.test(label)
@@ -802,6 +812,9 @@ ${numberedReportText}
         && tail.match(/^\*?\s*(\d+(?:[.,]\d+)?)\s*\*?\s+(\d+(?:[.,]\d+)?\s*[-–]\s*\d+(?:[.,]\d+)?)\s*$/);
       const measurement = ratio ? [ratio[0], ratio[1], '', ratio[2]] : valueFirst || (unitFirst && [unitFirst[0], unitFirst[2], unitFirst[1], unitFirst[3]]);
       if (!measurement) continue;
+      if (item._qwenUnprescribed && /^\(.*\)$/.test(label)) continue;
+      if (item._qwenUnprescribed && /\t[RSI]\t[<>≤≥=]*\d/i.test(quote)) continue;
+      if (current !== tail) item = {...item,value:String(item.value).replace(/\s/g,"")};
       const canonical = value => String(value || '').replace(/\s/g, '').replace(',', '.').replace('≤','<=').replace('≥','>=');
       if (canonical(measurement[1]) !== canonical(item.value) || normalizeUnit(measurement[2]) !== normalizeUnit(item.unit)) continue;
       let rangeText = measurement[3].trim().replace(/^[\[(]\s*([\s\S]*?)\s*[\])]$/, '$1');
@@ -809,6 +822,11 @@ ${numberedReportText}
         // Una colonna storica datata non è un limite. Nella formula la
         // seconda terna è una conta assoluta, separata dalla percentuale.
         rangeText = rangeText.replace(/\t[<>≤≥]?\s*\d+(?:[.,]\d+)?\t\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$/, "");
+        // A volte il riferimento e lo storico condividono una cella.
+        // Rimuovi lo storico solo con soglia completa e data separata.
+        rangeText = rangeText.replace(/^((?:(?:ottimale|desiderabile)\s*:?\s*)?[<>≤≥]=?\s*\d+[.,]\d+) +\d+[.,]\d+\t\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$/i,"$1");
+        rangeText = rangeText.replace(/^(?:fino\s+a|inf\.\s*a)\s+(?=\d)/i,"< ")
+          .replace(/^sup\.\s*a\s+(?=\d)/i,"> ");
         if (measurement[2] === "%") {
           rangeText = rangeText.replace(/\t\d+(?:[.,]\d+)?\s*\*?\t(?:10(?:\^?3|³|\^?9|⁹)|[kK])\/(?:[µμu]l|l)\t\d+(?:[.,]\d+)?\s*[-–]\s*\d+(?:[.,]\d+)?$/i, "");
         }
