@@ -8,7 +8,7 @@ globalThis.SegretarioMedicineSheet = (() => {
   const pt = mm => mm * 72 / 25.4;
   const scale = 4;
   const width = pt(210), height = pt(148);
-  const top = 66, bottom = height - 18;
+  const bottom = height - 18;
   const font = (col, header) => header ? "bold 11px Arial" :
     col === 0 ? "bold 10px Arial" : col === 7 ? "10px Arial" : "bold 12px Arial";
 
@@ -35,13 +35,17 @@ globalThis.SegretarioMedicineSheet = (() => {
     return lines;
   }
 
-  function create(rows, a4) {
+  function create(rows, a4, patientName) {
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(width * scale);
     canvas.height = Math.round(height * scale);
     const ctx = canvas.getContext("2d");
     ctx.scale(scale, scale);
     ctx.textBaseline = "middle";
+    const printDate = new Date().toLocaleDateString("it-IT", {day:"2-digit", month:"2-digit", year:"numeric"});
+    ctx.font = "bold 12px Arial";
+    const patientLines = wrap(ctx, "Paziente: " + (patientName || "____________________________"), width - 190);
+    const top = 65 + 15 * patientLines.length;
     const pages = [[]];
     let remaining = bottom - top;
     for (const row of rows) {
@@ -89,7 +93,11 @@ globalThis.SegretarioMedicineSheet = (() => {
       ctx.font = "10px Arial";
       ctx.textAlign = "right";
       ctx.fillText("Compresse per orario    ·    " + (index + 1) + " / " + pages.length, width - 18, 26);
-      draw(headings.map(h => [h]), 42, 24, "#dce8ee", true);
+      ctx.font = "bold 12px Arial";
+      ctx.fillText("Data di stampa: " + printDate, width - 18, 45);
+      ctx.textAlign = "left";
+      patientLines.forEach((line, i) => ctx.fillText(line, 18, 45 + 15 * i));
+      draw(headings.map(h => [h]), top - 24, 24, "#dce8ee", true);
       const extra = (bottom - top - page.reduce((sum, r) => sum + r.size, 0)) / page.length;
       let y = top;
       page.forEach(({cells, size}, n) => {

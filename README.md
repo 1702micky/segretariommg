@@ -4,7 +4,7 @@ Estensione per Google Chrome che aiuta i medici a lavorare in **Eumed**. Legge r
 
 [Installazione](#installazione) · [Aggiungere l’estensione a Chrome](#aggiungere-lestensione-a-chrome) · [Primo avvio](#primo-avvio) · [Funzioni](#funzioni) · [Aggiornamenti](#gli-aggiornamenti) · [Domande frequenti](#domande-frequenti)
 
-> **Versione pilota 0.16.94.** **Installer e aggiornamento**. La [release 0.16.94](https://github.com/1702micky/segretariommg/releases/tag/v0.16.94) contiene il Setup Windows, il pacchetto di aggiornamento e i rispettivi checksum.
+> **Versione pilota 0.16.95.** **Installer e aggiornamento**. La [release 0.16.95](https://github.com/1702micky/segretariommg/releases/tag/v0.16.95) contiene il Setup Windows, il pacchetto di aggiornamento e i rispettivi checksum.
 
 ## Installazione
 
@@ -18,7 +18,7 @@ Estensione per Google Chrome che aiuta i medici a lavorare in **Eumed**. Legge r
 
 La configurazione prevista comprende Windows a 64 bit, Google Chrome, i file dell’estensione, il programma di aggiornamento e, per l’IA, Ollama con un modello locale. Lo ZIP di aggiornamento e gli archivi **Source code** di GitHub non installano questi componenti.
 
-[Scarica SegretarioMMG-Setup-0.16.94.exe](https://github.com/1702micky/segretariommg/releases/download/v0.16.94/SegretarioMMG-Setup-0.16.94.exe). È un installer pilota non firmato, sottoposto a scansione antivirus prima della pubblicazione. Prima prova su Windows di test, senza dati clinici; se Defender rileva una minaccia, interrompi e segnala il nome esatto. Non disattivare le protezioni di Windows. [Dettagli sulla distribuzione Windows](docs/verifica-installer-windows.md).
+[Scarica SegretarioMMG-Setup-0.16.95.exe](https://github.com/1702micky/segretariommg/releases/download/v0.16.95/SegretarioMMG-Setup-0.16.95.exe). È un installer pilota non firmato, sottoposto a scansione antivirus prima della pubblicazione. Prima prova su Windows di test, senza dati clinici; se Defender rileva una minaccia, interrompi e segnala il nome esatto. Non disattivare le protezioni di Windows. [Dettagli sulla distribuzione Windows](docs/verifica-installer-windows.md).
 
 ### Aggiungere l’estensione a Chrome
 
@@ -78,7 +78,7 @@ In **Consensi RM e mezzo di contrasto**, carica il PDF e attendi la fine di **Le
 
 - **Referti e liste.** Incolla il testo o carica un PDF, un JPEG o un PNG. Per i risultati controlla in particolare data, unità, valori e intervalli. Esami composti come emocromo e urine possono essere gestiti come referti estesi.
 - **Esami da una lettera specialistica.** Apri *Accertamenti* nella cartella corretta. Verifica condizioni e scadenze, seleziona le voci associate al catalogo e premi **Porta i selezionati a Prescrivi esami da lista**. Controlla anche gli esami rimasti senza corrispondenza.
-- **Stampa prospetto farmaci** in Revisione clinica apre i farmaci visibili, comprese le prescrizioni non continuative. Verifica le righe, elimina quelle da escludere e inserisci compresse (anche 1/2 o 1/3) e note. Stampa A4 scarica il PDF nella metà superiore del foglio verticale, Stampa A5 usa il foglio orizzontale. Stampa in dimensioni effettive. La bozza si cancella alla rilettura o al cambio di cartella o modalità.
+- **Stampa prospetto farmaci** in Revisione clinica apre i farmaci visibili, comprese le prescrizioni non continuative. Ogni pagina riporta nome e cognome del paziente e data di generazione del PDF. Se il nominativo non è verificabile, completalo a mano. Verifica le righe, elimina quelle da escludere e inserisci compresse (anche 1/2 o 1/3) e note. Stampa A4 scarica il PDF nella metà superiore del foglio verticale, Stampa A5 usa il foglio orizzontale. Stampa in dimensioni effettive. La bozza si cancella alla rilettura o al cambio di cartella o modalità.
 - **Revisione clinica.** Verifica quali sezioni sono state lette. Se chiedi informazioni su un farmaco, specificane il nome. Ripeti la lettura quando cambia la cartella o vengono modificati i dati.
 
 **Prima di inserire**, verifica paziente, documento originale e anteprima. Durante l’inserimento tieni Eumed in primo piano e lascia liberi i campi interessati. Alla fine controlla il risultato nel gestionale. Se l’operazione si interrompe, verifica le righe già compilate prima di riprovare.
@@ -92,7 +92,7 @@ In **Consensi RM e mezzo di contrasto**, carica il PDF e attendi la fine di **Le
 
 Se il controllo automatico è attivo, viene eseguito all’accesso a Windows e ogni ora. Con Chrome aperto l’installazione viene rimandata. Ollama, i modelli e il programma di aggiornamento si gestiscono separatamente.
 
-[Pacchetto ufficiale 0.16.94 per l’updater](https://github.com/1702micky/segretariommg/releases/download/v0.16.94/segretario-mmg-update.zip) · Per applicarlo usa **Aggiorna-Segretario**. Evita di estrarre lo ZIP sopra i file installati.
+[Pacchetto ufficiale 0.16.95 per l’updater](https://github.com/1702micky/segretariommg/releases/download/v0.16.95/segretario-mmg-update.zip) · Per applicarlo usa **Aggiorna-Segretario**. Evita di estrarre lo ZIP sopra i file installati.
 
 ## Domande frequenti
 

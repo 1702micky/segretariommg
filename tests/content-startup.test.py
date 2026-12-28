@@ -48,10 +48,13 @@ setTimeout(async () => {
         <thead><tr><th>Farmaco / presidio sanitario</th><th>Data presc.</th><th>Posologia</th><th>Qtà</th></tr></thead>
         <tbody><tr class="prescrizione-continuativa"><td>ALFA</td><td></td><td>test</td><td>2</td></tr>
         <tr><td>BETA</td><td></td><td></td><td></td></tr></tbody></table>`);
+      document.querySelector(".info-paziente-title").textContent =
+        "Dott.ssa Alfa Beta – DE ESEMPIO ADA (F) – età 45 (11/12/80) – DSMDAA80T51Z000X";
       el("modeClinical").click();
       el("sheetOpen").click();
       const body = el("sheetRows");
       if (!el("medicineSheet").open || body.rows.length !== 2 || el("sheetHead").textContent !== "Farmacoh 6h 8h 12h 16h 19h 22Note") return;
+      if (el("sheetPatient").textContent !== "Paziente: ADA DE ESEMPIO") return;
       const fields = body.rows[0].querySelectorAll("input,textarea");
       if (fields.length !== 7 || Array.from(fields).some(field => field.value)) return;
       fields[0].value = "1/2";
@@ -63,17 +66,31 @@ setTimeout(async () => {
       el("sheetUndo").click();
       const downloads = [];
       const render = SegretarioMedicineSheet.create;
-      SegretarioMedicineSheet.create = (rows, a4) => {
+      const printed = [];
+      const draw = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function(text, ...args) {
+        printed.push(text);
+        return draw.call(this, text, ...args);
+      };
+      SegretarioMedicineSheet.create = (rows, a4, patientName) => {
         if (JSON.stringify(rows) !== JSON.stringify([["ALFA","1/2","","","","","1/3","Nota sintetica"]])) throw Error("Unexpected data");
-        return render(rows, a4);
+        return render(rows, a4, patientName);
       };
       HTMLAnchorElement.prototype.click = function() { downloads.push(this.download); };
       el("sheetA4").click();
       el("sheetA5").click();
+      const date = new Date().toLocaleDateString("it-IT", {day:"2-digit", month:"2-digit", year:"numeric"});
+      for (const text of ["Paziente: ADA DE ESEMPIO", "Data di stampa: " + date])
+        if (printed.filter(value => value === text).length !== 2) return;
+      if (/DSMDAA|Alfa Beta|11.12.80/.test(printed.join())) return;
       if (downloads.join() !== "prospetto-farmaci-A4.pdf,prospetto-farmaci-A5.pdf") return;
       document.querySelector(".info-paziente-title").textContent = "Cartella sintetica C";
       await new Promise(resolve => setTimeout(resolve, 0));
-      if (!body.rows.length && !el("medicineSheet").open && !scriptErrors.length) document.title = "MMG_BOOT_OK";
+      if (body.rows.length || el("medicineSheet").open || el("sheetPatient").textContent) return;
+      el("clinicalRefresh").click();
+      el("sheetOpen").click();
+      if (el("sheetPatient").textContent.startsWith("Nominativo non verificato") && !scriptErrors.length)
+        document.title = "MMG_BOOT_OK";
     }
   }
 }, 50);

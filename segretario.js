@@ -346,6 +346,7 @@ button:disabled {
 
 <dialog id="medicineSheet" aria-labelledby="sheetTitle">
   <div class="mode-bar"><h2 id="sheetTitle">Prospetto farmaci</h2><button class="action" id="sheetClose" type="button">Chiudi</button></div>
+  <strong id="sheetPatient"></strong>
   <p>Verifica i farmaci, comprese le altre prescrizioni. Inserisci le compresse per orario (es. 1/2, 1/3). Elimina solo dal prospetto.</p>
   <div class="sheet-scroll"><table>
     <thead><tr id="sheetHead"></tr></thead><tbody id="sheetRows"></tbody>
@@ -926,7 +927,11 @@ button:disabled {
     const studies = (exams?.rows || []).filter(r => /^ECO(?:COLOR)?[ -]?DOPPLER ARTERIOSO (?:DEGLI )?ARTI INFERIORI\b/i.test(r.cells.Accertamento))
       .map(r => r.cells.Valore || r.cells.Risultato ? "Esito visibile" : r.cells.Data ? "Data presente, esito da verificare" : r.cells["Data presc."] ? "Prescrizione visibile, cercare eventuale referto" : "Documentazione da verificare");
     const identity = titles[0].closest(".info-paziente") || titles[0].parentElement;
-    return {node:titles[0], table:grid?.table, key:JSON.stringify([location.href,identity.textContent,grid?.rows,examRows,sections]), drugs:clinicalMedicines(grid?.rows || []), examRows, sections, studies};
+    const heading = SegretarioConsentData.patientHeading(titles[0].innerText || titles[0].textContent);
+    const values = consentIdentity(titles[0].closest(".info-paziente") || titles[0], heading);
+    const patientName = ["matched", "unrecognized"].includes(heading.state) &&
+      /^[\p{L}\p{M}’' -]{2,150}$/u.test(values.fullNameNameFirst || "") ? values.fullNameNameFirst : "";
+    return {node:titles[0], table:grid?.table, patientName, key:JSON.stringify([location.href,identity.textContent,patientName,grid?.rows,examRows,sections]), drugs:clinicalMedicines(grid?.rows || []), examRows, sections, studies};
   }
 
   function closeClinicalReview() {
@@ -937,6 +942,7 @@ button:disabled {
     clinicalEl("sheetRows").replaceChildren();
     clinicalEl("sheetOpen").disabled = true;
     clinicalEl("sheetUndo").onclick = clinicalEl("sheetA4").onclick = clinicalEl("sheetA5").onclick = null;
+    clinicalEl("sheetPatient").textContent = "";
     clinicalEl("sheetStatus").textContent = "";
     clinicalEl("clinicalSummary").replaceChildren();
     clinicalEl("clinicalAnswer").textContent = "";
@@ -1006,6 +1012,9 @@ button:disabled {
     if (!session || !clinicalCurrent(session) || !session.drugs.length) return;
     const sheet = clinicalEl("medicineSheet");
     if (session.sheetReady) return sheet.showModal();
+    clinicalEl("sheetPatient").textContent = session.patientName
+      ? "Paziente: " + session.patientName
+      : "Nominativo non verificato. Completa il campo Paziente a mano dopo la stampa.";
     const {hours, create} = globalThis.SegretarioMedicineSheet;
     const body = clinicalEl("sheetRows"), undo = clinicalEl("sheetUndo");
     const a4 = clinicalEl("sheetA4"), a5 = clinicalEl("sheetA5"), status = clinicalEl("sheetStatus");
@@ -1062,7 +1071,7 @@ button:disabled {
       const rows = Array.from(body.rows, row => [row.cells[0].firstChild.data,
         ...Array.from(row.querySelectorAll("input,textarea"), field => field.value.trim())]);
       try {
-        const url = URL.createObjectURL(create(rows, isA4));
+        const url = URL.createObjectURL(create(rows, isA4, session.patientName));
         const link = document.createElement("a");
         link.href = url;
         link.download = "prospetto-farmaci-" + (isA4 ? "A4" : "A5") + ".pdf";
