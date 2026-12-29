@@ -177,6 +177,102 @@
     return true;
   }
 
+
+  // MOD.RAD.40.26.00 rev. 00. All offsets are relative to measured text,
+  // independent of the number of appointment sheets preceding the form.
+  function ctForm(text,occupied,result,printed) {
+    const {boxes}=result;
+    const free=(rect,item)=>!occupied.some(r=>overlap(rect,r)) &&
+      !text.some(t=>t!==item && overlap(rect,t.rect));
+    const find=(pattern,width)=> {
+      const hits=text.filter(t=>pattern.test(t.text) && Math.abs(t.rect[2]-t.rect[0]-width)<2);
+      return hits.length===1 ? hits[0] : null;
+    };
+    const field=(item,key,label,start,end,dy=0)=>({
+      key,label,inline:true,rect:[item.rect[0]+start,item.rect[1]+dy,item.rect[0]+end,item.rect[3]+dy]
+    });
+    function group(members) {
+      const id=boxes.indexOf(members[0]), locked=members.some(b=>b.locked);
+      for (const b of members) { b.group=id; b.locked=locked; }
+    }
+    const binary=boxes.filter(b=>b.answer==="yes" || b.answer==="no");
+    if (binary.length===2 && Math.abs(binary[0].rect[1]-binary[1].rect[1])<2) group(binary);
+    const signer=find(/^Il\/la sottoscritto\/a_{20,}$/i,386);
+    if (signer && text.some(t=>/^in qualità di assistito$/i.test(t.text))) {
+      const birth=find(/^nato\/a il _{10,} a _{20,}$/i,370);
+      const cf=find(/^CF_{20,} residente a _{15,}$/i,468);
+      const proxy=find(/^_{30,}, nato\/a il$/i,329);
+      const proxyDate=find(/^_{20,}$/,142);
+      const proxyCF=find(/^_{20,} CF_{20,}$/,467);
+      const at=(item,dx,dy)=>item && Math.abs(item.rect[0]-signer.rect[0]-dx)<2 &&
+        Math.abs(item.rect[1]-signer.rect[1]-dy)<2;
+      const choices=boxes.filter(b=>Math.abs(b.rect[0]-signer.rect[0])<2 &&
+        b.rect[1]<signer.rect[1]-65 && b.rect[1]>signer.rect[1]-94).sort((a,b)=>b.rect[1]-a.rect[1]);
+      if (choices.length===2 && text.some(t=>/in qualità di esercente .*tutore/i.test(t.text))) {
+        group(choices);
+        const attach=(box,role,rows)=>{
+          box.role=role;
+          box.answer=role==="self" ? "Assistito" : "Rappresentante";
+          const fields=rows.map(args=>field(...args));
+          if (fields.every((f,i)=>free(f.rect,rows[i][0]))) box.identity=fields;
+          else result.warnings.push("Anagrafica già occupata. Controlla chi firma il consenso.");
+        };
+        if (at(birth,0,-18) && at(cf,0,-36)) attach(choices[0],"self",[
+          [signer,"fullNameSurnameFirst","Cognome e nome",89,385],
+          [birth,"birth","Data di nascita",45,148],[cf,"taxId","CF",13,242]]);
+        if (at(proxy,0,-107) && at(proxyDate,332,-107) && at(proxyCF,7,-125)) attach(choices[1],"proxy",[
+          [proxy,"fullNameSurnameFirst","Cognome e nome",1,284],
+          [proxyDate,"birth","Data di nascita",0,141],[proxyCF,"taxId","CF",220,466]]);
+        result.warnings.push("Seleziona la casella del firmatario per inserire i dati dell’assistito. I dati del rappresentante restano manuali.");
+      }
+      for (const pattern of [/^□Tc (?:con|senza) mezzo/i,/^□\s*(?:accetta|rifiuta) la procedura/i]) {
+        const pair=boxes.filter(b=>text.some(t=>pattern.test(t.text) &&
+          Math.abs(t.rect[0]-b.rect[0])<1 && Math.abs(t.rect[1]-b.rect[1])<2));
+        if (pair.length===2) group(pair);
+      }
+      return;
+    }
+    if (!text.some(t=>t.text==="A CURA DEL CURANTE")) return;
+    const size=find(/^Peso_{20,} Altezza_{20,}$/i,517);
+    if (size) {
+      printed.push({item:size,...field(size,"weight","Peso",19,236)});
+      printed.push({item:size,...field(size,"height","Altezza",268,516)});
+    }
+    const renal=find(/^\(entro 3 mesi .*ricoverati\)_{10,}$/i,407);
+    if (renal && text.some(t=>t.text==="eGFR/CREATININEMIA" &&
+        Math.abs(t.rect[1]-renal.rect[1])<2 && Math.abs(t.rect[2]-renal.rect[0])<4)) {
+      // The form provides a single short line. Use two labelled rows,
+      // retaining the original units and keeping the explanatory text clear.
+      const fields=[field(renal,"vfg","eGFR",313,407,10),field(renal,"creatinine","Creatininemia",313,407)];
+      if (fields.every(f=>free(f.rect,renal))) {
+        for (const f of fields) printed.push({item:renal,...f,compact:true,renalLabel:true});
+      } else result.warnings.push("Spazio renale già occupato. Verifica i valori a mano.");
+    }
+    const date=find(/^Data$/,18), line=find(/^_{12,}$/,81);
+    if (date && line && Math.abs(line.rect[0]-date.rect[2])<4 && Math.abs(line.rect[1]-date.rect[1])<1 &&
+        text.some(t=>/^Firma del Medico curante \(con timbro\)$/i.test(t.text) && Math.abs(t.rect[1]-date.rect[1])<1))
+      printed.push({item:line,key:"doctorDate",rect:line.rect});
+    for (const t of text) {
+      if (!/^NO\s*\/\/\s*(?:SI\b|$)/i.test(t.text)) continue;
+      const [x,y]=t.rect;
+      const split=text.find(u=>u.text==="SI" && Math.abs(u.rect[1]-y)<1 && Math.abs(u.rect[0]-x-28)<2);
+      if (!split && !/\/\/\s*SI\b/i.test(t.text)) continue;
+      const make=(offset,answer,item=t)=>{
+        const rect=[x+offset-4,y+1,x+offset+4,y+9];
+        const box={rect,answer,overText:true,locked:!free(rect,item)};
+        boxes.push(box);
+        return box;
+      };
+      const unknown=/NON NOTA/.test(t.text);
+      const pair=[make(6,"no"),make(split ? 32 : unknown ? 30 : 28,"yes",split||t)];
+      if (unknown) pair.push(make(69,"Non nota"));
+      group(pair);
+    }
+    const origins=boxes.filter(b=>!b.answer && text.some(t=>/^Provenienza$/i.test(t.text) &&
+      b.rect[1]<t.rect[1]+3 && b.rect[1]>t.rect[1]-24 && Math.abs(b.rect[0]-t.rect[2])<8));
+    if (origins.length===3) group(origins);
+  }
+
   function printedBoxes(text, occupied, contrast) {
     const boxes=[];
     for (const item of text) {
@@ -370,12 +466,16 @@
     } catch { diagnostics.push("Errore lettura grafica"); result.warnings.push("Linee e caselle grafiche non leggibili."); }
     const markers=text.filter(item => /^[_•.…\u00b7 ]{4,}$/.test(item.text));
     const printable=text.filter(item => !markers.includes(item));
-    const labels=printable.map(item => ({...item,...classifyLabel(item.text), source:item})).filter(item => item.key);
+    const ct=text.some(t=>t.text==="MOD.RAD.40.26.00");
+    // Never let generic labels assign a patient's birth date to a proxy row.
+    const rolePage=text.some(t=>/in qualità di esercente .*tutore/i.test(t.text)) || (ct && text.some(t=>/sottoscritto\/a/i.test(t.text)));
+    const labels=rolePage ? [] : printable.map(item => ({...item,...classifyLabel(item.text), source:item})).filter(item => item.key);
     const markings=annotations.filter(a => a.rect?.length===4 &&
       a.rect.every(Number.isFinite) && a.rect[2]>a.rect[0] && a.rect[3]>a.rect[1]);
     const occupied=[...overlays,...markings.map(m=>m.rect)];
     const contrast=contrastQuestionnaire(text,printed,occupied,result.warnings);
     result.boxes=printedBoxes(text,occupied,contrast);
+    if (ct) ctForm(text,occupied,result,printed);
     if (contrast && result.boxes.length && result.boxes.filter(b=>!b.answer).length===2) {
       const pair=result.boxes.filter(b=>!b.answer);
       if (Math.abs(pair[0].rect[1]-pair[1].rect[1])<1) {

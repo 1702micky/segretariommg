@@ -188,3 +188,37 @@ test("CI-DXI keeps independent dates and units and skips occupied renal rows",as
   const filled=await readPage(page({items:[...items,t("1",225,479,5)]}),OPS);
   assert.deepEqual(filled.flat.map(f=>f.key),["vfgDate","vfg"]);
 });
+
+test("CT questionnaire finds size, separate renal values, physician date and printed choices",async()=>{
+  const items=[t("MOD.RAD.40.26.00",381,780,81),t("A CURA DEL CURANTE",37,474,92),
+    t("Peso"+"_".repeat(49)+" Altezza"+"_".repeat(56),32,585,517),
+    t("eGFR/CREATININEMIA",34,450,93),t("(entro 3 mesi per pazienti esterni salvo eventi intercorrenti; entro 7 giorni se pazienti ricoverati)______________",129,450,407),
+    t("Data",36,213,18),t("__________________",56,213,81),t("Firma del Medico curante (con timbro)",224,213,144),
+    t("NO // SI // NON NOTA",284,426,93),t("NO //",335,255,22),t("SI",363,255,9)];
+  const r=await readPage(page({items}),OPS);
+  assert.deepEqual(r.flat.map(f=>f.key),["weight","height","vfg","creatinine"]);
+  assert.ok(r.flat[2].rect[1]>=r.flat[3].rect[3]);
+  assert.equal(r.doctorDate.rect[0],56);
+  assert.deepEqual(r.boxes.map(b=>b.group),[0,0,0,3,3]);
+  const busy=await readPage(page({items,annotations:[{rect:[450,449,480,455]},{rect:[287,425,295,434]}]}),OPS);
+  assert.deepEqual(busy.flat.map(f=>f.key),["weight","height"]);
+  assert.deepEqual(busy.boxes.map(b=>b.locked),[true,true,true,false,false]);
+});
+
+test("CT patient fields depend on the signer and never default to the represented person",async()=>{
+  const blank="_".repeat(40);
+  const items=[t("MOD.RAD.40.26.00",381,780,81),t("Il/la sottoscritto/a"+blank,57,690,386),
+    t("nato/a il "+blank+" a "+blank,57,672,370),t("CF"+blank+" residente a "+blank,57,654,468),
+    t("□",57,618,6),t("in qualità di assistito",93,618,89),t("□",57,601,6),
+    t("in qualità di esercente potestà genitoriale o tutore",93,601,369),
+    t(blank+", nato/a il",57,583,329),t(blank,389,583,142),t(blank+" CF"+blank,64,565,467)];
+  const r=await readPage(page({items}),OPS);
+  assert.equal(r.flat.length,0);
+  assert.deepEqual(r.boxes.map(b=>b.role),["self","proxy"]);
+  assert.equal(r.boxes[0].group,r.boxes[1].group);
+  assert.ok(r.boxes[0].identity.every(f=>f.rect[1]>640));
+  assert.ok(r.boxes[1].identity.every(f=>f.rect[3]<600));
+  const filled=await readPage(page({items,annotations:[{rect:[120,670,158,680]}]}),OPS);
+  assert.equal(filled.boxes[0].identity,undefined);
+  assert.equal(filled.flat.length,0);
+});

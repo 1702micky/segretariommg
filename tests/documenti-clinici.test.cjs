@@ -861,3 +861,48 @@ test("Colpo d'occhio reads only the visible height and weight shortcut, pending 
     assert.equal(scope.consentSources().rows.weight.length,0);
   }
 });
+
+test("switching signer removes the previous identity together with its mark",()=>{
+  const view={scale:1,width:600,height:800,rotation:0,convertToViewportPoint:(x,y)=>[x,800-y],convertToPdfPoint:(x,y)=>[x,800-y]};
+  const boxes=[650,580].map((y,i)=>({rect:[57,610-i*18,63,616-i*18],group:0,
+    suggestions:[{page:8,key:"birth",rect:[120,y,180,y+12]}]}));
+  const placements=[];
+  for(const b of boxes){
+    context.consentToggleBox(placements,b,8,view);
+    assert.equal(placements.length,2);
+    assert.equal(placements[1].roleBox,b);
+  }
+  context.removeConsentPlacement(placements,placements[0]);
+  assert.equal(placements.length,0);
+});
+
+test("height follows only the confirmed dashboard pair, renal entries retain labels and units",()=>{
+  const patient={observations:{weight:{height:"168",value:"64",unit:"kg",confirmedUndated:true},
+    creatinine:{value:"0,85",unit:"mg/dL",date:"12/01/2026"},vfg:{value:"90",unit:"mL/min",date:"12/01/2026"}}};
+  assert.equal(context.consentValue({key:"height"},patient),"168 cm");
+  assert.equal(context.consentValue({key:"height"},{observations:{}}),"");
+  assert.equal(context.consentValue({key:"creatinine",renalLabel:true},patient),"Cr 0,85 mg/dL");
+  assert.equal(context.consentValue({key:"vfg",renalLabel:true},patient),"eGFR 90 mL/min");
+});
+
+test("multi-page consent export saves one page at a time and verifies the whole final copy",async()=>{
+  const scope=vm.createContext({clinicalEl:()=>({}),Blob,SegretarioConsentData:context.SegretarioConsentData});
+  vm.runInContext(source.slice(start,end),scope);
+  const file=new Blob(["start"]),session={consentFile:file},written=[];
+  const placements=[{page:5},{page:8},{page:5}];
+  let verified=false,downloaded=false;
+  Object.assign(scope,{session,file,sameVisitChart:()=>true,currentConsentPatient:()=>true,
+    setDocumentBusy:()=>{},showConsentDownload:()=>{downloaded=verified;},
+    writeConsentPlacements:async(pdf,batch)=>{written.push(batch.map(p=>p.page));},
+    withLocalPdf:async(input,cb)=>{
+      const data=await input.text();
+      assert.equal(data,"start"+"!".repeat(written.length));
+      return cb({saveDocument:async()=>data+"!",getFieldObjects:async()=>({})});
+    },
+    verifyConsentPlacements:async(pdf,all)=>{assert.equal(all,placements);verified=true;}
+  });
+  vm.runInContext("documentSession=session;documentFile.files=[file];",scope);
+  await scope.downloadConsent(session,{},file,[],{},placements);
+  assert.deepEqual(written,[[5,5],[8]]);
+  assert.ok(downloaded);
+});

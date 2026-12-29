@@ -2289,7 +2289,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         /^(\d{2,3}(?:[.,]\d+)?)\s*[x×]\s*(\d{1,3}(?:[.,]\d+)?)$/i.exec(caption.innerText.trim());
       if (pair && Number(pair[1].replace(",","."))>0 && data.readNumber(pair[2],"kg","weight")) {
         counts.panels++;
-        rows.weight.push({raw:pair[2],unit:"kg",measuredOn:"",shortcut:true,
+        rows.weight.push({height:pair[1],raw:pair[2],unit:"kg",measuredOn:"",shortcut:true,
           source:"Colpo d’occhio · "+pair[1]+" cm × "+pair[2]+" kg"});
       }
     }
@@ -2348,7 +2348,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
           choice.row.unit==="kg" && selected.value===choice.row.raw) {
         const weight=data.readNumber(selected.value,choice.row.unit,kind);
         if (weight) {
-          observations.weight={...weight,confirmedUndated:true,source:selected.source+" · conferma manuale"};
+          observations.weight={...weight,height:selected.height,confirmedUndated:true,source:selected.source+" · conferma manuale"};
           continue;
         }
       }
@@ -2392,12 +2392,17 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
   function consentValue(definition, patient) {
     if (!definition) return "";
     const {key,unit} = definition;
+    if (key==="height") {
+      const height=patient.observations?.weight?.height;
+      return height ? height+" cm" : "";
+    }
     const kind = /^(weight|creatinine|vfg)(Date)?$/.exec(key)?.[1];
     if (!kind) return patient.values[key] || "";
     const entry = patient.observations?.[kind];
     if (!entry?.date && !(key==="weight" && entry?.confirmedUndated && entry.unit==="kg")) return "";
     if (unit && unit !== entry.unit) return "";
     if (key.endsWith("Date")) return entry.date;
+    if (definition.renalLabel) return (kind==="vfg" ? "eGFR " : "Cr ") + entry.value + " " + entry.unit;
     if (definition.paired && kind === "vfg") {
       const cr = patient.observations.creatinine;
       return cr?.date === entry.date && cr.unit === "mg/dL" ? entry.value : "";
@@ -2574,20 +2579,34 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     }
   }
 
+  function removeConsentPlacement(placements,placement) {
+    for (let i=placements.length-1;i>=0;i--) {
+      const p=placements[i];
+      if (p===placement || (placement.dateGroup && p.dateGroup===placement.dateGroup) ||
+          (placement.printedBox && p.roleBox===placement.printedBox)) placements.splice(i,1);
+    }
+  }
+
   function consentToggleBox(placements, box, page, view) {
     if (box.locked) return;
     const existing = placements.findIndex(p=>p.page===page && p.printedBox===box);
-    if (existing>=0) { placements.splice(existing,1); return; }
+    if (existing>=0) { removeConsentPlacement(placements,placements[existing]); return; }
     const [left,bottom,right,top] = box.rect;
     const [x,y] = view.convertToViewportPoint(left,top);
     const size = (right-left)*view.scale;
-    const area = consentBox(view,x,y,size+view.scale,(top-bottom+2)*view.scale);
+    const area = box.overText
+      ? consentBox(view,x-view.scale,y-3*view.scale,12*view.scale,16*view.scale)
+      : consentBox(view,x,y,size+view.scale,(top-bottom+2)*view.scale);
     if (!area) return;
     if (box.group!=null) {
       const previous = placements.findIndex(p=>p.page===page && p.printedBox?.group===box.group);
-      if (previous>=0) placements.splice(previous,1);
+      if (previous>=0) removeConsentPlacement(placements,placements[previous]);
     }
-    placements.push({...area, key:"mark", value:"X", page, printedBox:box, fontSize:right-left});
+    placements.push({...area, key:"mark", value:"X", page, printedBox:box, fontSize:box.overText ? 13 : right-left});
+    for (const candidate of box.suggestions || []) {
+      if (!placements.some(p=>p.page===page && p.rect[0]<candidate.rect[2] && p.rect[2]>candidate.rect[0] &&
+          p.rect[1]<candidate.rect[3] && p.rect[3]>candidate.rect[1])) placements.push({...candidate,roleBox:box});
+    }
   }
 
   function consentDoctorDate(view,field,page,now=new Date()) {
@@ -2611,7 +2630,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     const fields = signatureButton && !mixed ? {} : {
       fullName: "Nominativo", fullNameNameFirst: "Nome e cognome", fullNameSurnameFirst: "Cognome e nome", name: "Nome", surname: "Cognome", birth: "Data di nascita",
       birthPlace: "Luogo di nascita", taxId: "Codice fiscale", address: "Indirizzo",
-      weight: "Peso", weightDate: "Data peso", creatinine: "Creatinina (con unità)", creatinineDate: "Data creatinina", vfg: "VFG (con unità)", vfgDate: "Data VFG",
+      weight: "Peso", height: "Altezza", weightDate: "Data peso", creatinine: "Creatinina (con unità)", creatinineDate: "Data creatinina", vfg: "VFG (con unità)", vfgDate: "Data VFG",
       manual: "Testo libero", mark: "Segna una casella (X)"
     };
     fields.signature = "Firma del medico richiedente (MMG)";
@@ -2702,6 +2721,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       boxHint.textContent = targets.length ? targets.length + " caselle rilevate. " +
         (field.value==="mark" ? "Clicca una casella azzurra per aggiungere o togliere la X. Le grigie sono bloccate. Controlla ogni risposta." :
           "Usa Seleziona caselle (X) per evidenziarle.") : "";
+      if (targets.some(b=>b.role)) boxHint.textContent+=" Scegli chi firma per posizionare i dati dell’assistito.";
       if (viewport && field.value==="mark") for (const [index,box] of targets.entries()) {
         const [left,,right,top] = box.rect;
         const [x,y] = viewport.convertToViewportPoint(left,top);
@@ -2731,9 +2751,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
           const remove = appendDocumentElement(row, "button", "Rimuovi");
           remove.onclick = () => {
             if (session.busy) return;
-            if (placement.dateGroup) {
-              for (let i=placements.length-1;i>=0;i--) if (placements[i].dateGroup===placement.dateGroup) placements.splice(i,1);
-            } else placements.splice(placements.indexOf(placement), 1);
+            removeConsentPlacement(placements,placement);
             renderPlacements();
           };
         }
@@ -2822,8 +2840,8 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       documentStatus.textContent = "Controlla la posizione dei dati in anteprima prima di scaricare.";
     };
     if (save) save.onclick = () => downloadConsent(session, patient, file, [], save, placements);
-    const firstBracket=[...boxes].find(([,targets])=>targets.some(b=>b.bracket))?.[0];
-    const initial=firstBracket && !placements.length ? firstBracket : 1;
+    const firstBracket=[...boxes].find(([,targets])=>targets.some(b=>b.bracket || b.overText))?.[0];
+    const initial=placements[0]?.page || firstBracket || 1;
     if (firstBracket===initial) { field.value="mark"; field.onchange(); }
     await renderPage(initial);
   }
@@ -3009,6 +3027,11 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
             continue;
           }
           const view = page.getViewport({ scale: 1.4 });
+          for (const box of layout.boxes) {
+            if (!box.identity || box.locked) continue;
+            box.suggestions=box.identity.map(f=>consentSuggestedPlacement(view,ctx,{...f,printed:true},
+              consentValue(f,patient),number)).filter(Boolean);
+          }
           for (const candidate of layout.flat) {
             const value = consentValue(candidate, patient);
             if (candidate.key==="birth" && candidate.parts && /^\d{2}\/\d{2}\/\d{4}$/.test(value)) {
@@ -3142,17 +3165,25 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         .filter(({ value, existing }) => value !== existing);
       const marks = SegretarioConsentData.confirmedMarks(answers);
       if (!updates.length && !marks.length && !placements.length) throw new Error("Compila un campo o posiziona la firma prima di scaricare.");
-      const bytes = await withLocalPdf(file, async pdf => {
-        if (!sameVisitChart(session.chart) || !currentConsentPatient(patient) || session.consentFile !== file) throw new Error("Cartella o modulo cambiato.");
-        if (placements.length) await writeConsentPlacements(pdf, placements);
-        if (!sameVisitChart(session.chart) || !currentConsentPatient(patient) || session.consentFile !== file) throw new Error("Cartella o modulo cambiato.");
-        for (const { widgets, value } of updates) {
-          for (const widget of widgets) pdf.annotationStorage.setValue(widget.id, { value });
-        }
-        for (const widget of marks) pdf.annotationStorage.setValue(widget.id, { value: true });
-        return pdf.saveDocument();
-      });
-      const copy = new Blob([bytes], { type: "application/pdf" });
+      // PDF.js can resolve the same Helvetica resource twice when saving
+      // new FreeText annotations on different pages in one worker pass.
+      const pages=[...new Set(placements.map(p=>p.page))];
+      let copy=file;
+      for (const number of pages.length ? pages : [null]) {
+        const batch=placements.filter(p=>p.page===number);
+        const first=copy===file;
+        const bytes = await withLocalPdf(copy, async pdf => {
+          if (!sameVisitChart(session.chart) || !currentConsentPatient(patient) || session.consentFile !== file) throw new Error("Cartella o modulo cambiato.");
+          if (batch.length) await writeConsentPlacements(pdf, batch);
+          if (!sameVisitChart(session.chart) || !currentConsentPatient(patient) || session.consentFile !== file) throw new Error("Cartella o modulo cambiato.");
+          if (first) for (const { widgets, value } of updates) {
+            for (const widget of widgets) pdf.annotationStorage.setValue(widget.id, { value });
+          }
+          if (first) for (const widget of marks) pdf.annotationStorage.setValue(widget.id, { value: true });
+          return pdf.saveDocument();
+        });
+        copy = new Blob([bytes], { type: "application/pdf" });
+      }
       await withLocalPdf(copy, async pdf => {
         await verifyConsentPlacements(pdf, placements);
         const fields = await consentPdfFields(pdf);
