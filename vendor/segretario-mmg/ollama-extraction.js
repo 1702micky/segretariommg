@@ -789,6 +789,12 @@ ${numberedReportText}
       const methodBridge = item._qwenUnprescribed && Number(item.line_end) === start + 3 &&
         lines[start].trim() === label && isolatedMethod.test(lines[start+1]) &&
         startsWithMeasure.test(lines[start+2]);
+      const splitRow=item._qwenUnprescribed && lines[start].trim()===label && /^[PSB]\s*-\s*[a-z]/i.test(label) &&
+        Number(item.line_end)===start+2 && startsWithMeasure.test(lines[start+1]);
+      const pairedRow=item._qwenUnprescribed && lines[start].trim()===label && /^[PSB]\s*-\s*[a-z]/i.test(label) &&
+        Number(item.line_end)===start+3 && !methodBridge && printedLabMeasurement(label,lines[start+1],lines[start+2]);
+      if (splitRow) end=start+1;
+      if (pairedRow) end=start+2;
       if (methodBridge) end = start + 2;
       // Continuations may contain units/numbers, never another named examination.
       while (end + 1 < lines.length && end < start + 3 && /^\s*(?:[<>≤≥+\-\d.,*\s]+|(?:mg|g|ng|pg|ug|µg|μg|mmol|umol|µmol|pmol|nmol|U|UI|mUI|mIU)\s*\/\s*(?:L|dL|mL)(?:\s+[\d.,<>≤≥*\s-]+)?)\s*$/i.test(lines[end + 1])) end++;
@@ -798,7 +804,7 @@ ${numberedReportText}
       if (item.quote != null && String(item.quote).trim() !== quote.trim()) continue;
       const position = lines[start].toLocaleLowerCase().indexOf(label.toLocaleLowerCase());
       if (position < 0) continue;
-      const tail = (methodBridge ? lines[end] : quote.slice(position + label.length)).replace(/^\s*[:=]?\s*/, '');
+      const tail = (methodBridge || splitRow || pairedRow ? lines[end] : quote.slice(position + label.length)).replace(/^\s*[:=]?\s*/, '');
       // Una sola cella, gruppi esatti di tre cifre e decimali espliciti:
       // mai unire un risultato e la colonna adiacente.
       const current = item._qwenUnprescribed
@@ -825,6 +831,7 @@ ${numberedReportText}
         // A volte il riferimento e lo storico condividono una cella.
         // Rimuovi lo storico solo con soglia completa e data separata.
         rangeText = rangeText.replace(/^((?:(?:ottimale|desiderabile)\s*:?\s*)?[<>≤≥]=?\s*\d+[.,]\d+) +\d+[.,]\d+\t\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$/i,"$1");
+        rangeText = rangeText.replace(/^Raccomandato\s*:\s*/i,"");
         rangeText = rangeText.replace(/^(?:fino\s+a|inf\.\s*a)\s+(?=\d)/i,"< ")
           .replace(/^sup\.\s*a\s+(?=\d)/i,"> ");
         if (measurement[2] === "%") {

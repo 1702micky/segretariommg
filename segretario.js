@@ -4373,7 +4373,10 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
           <span class="small">Catalogo ${escapeHtml(item.catalogCode || "")}</span>
           <div class="main-value">Valore → <b>${escapeHtml(item.value)}</b>${item.unit ? ` ${escapeHtml(item.unit)}` : ""}</div>
           ${item.comparatorOriginalWithUnit ? `<span class="small">Referto originale: <b>${escapeHtml(item.comparatorOriginalWithUnit)}</b> · in Valore verrà scritto ${escapeHtml(item.value)}</span>` : ""}
-          ${item.refMin && item.refMax ? `<span class="small">Range → ${escapeHtml(item.refMin)} - ${escapeHtml(item.refMax)}</span>` : ""}
+          ${item.refMin || item.refMax ? `<span class="small">${item.refMin && item.refMax
+            ? "Intervallo " + escapeHtml(item.refMin) + " – " + escapeHtml(item.refMax)
+            : item.refMin ? "Limite inferiore " + escapeHtml(item.refMin) : "Limite superiore " + escapeHtml(item.refMax)}
+            ${escapeHtml(item.refUnit || item.unit || "")}</span>` : ""}
           ${item.raw_label && normalizeExamName(item.raw_label) !== normalizeExamName(item.exam) ? `<span class="evidence">Referto: ${escapeHtml(item.raw_label)}</span>` : ""}
         </div>
       `);
@@ -4385,9 +4388,16 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
           <b>${escapeHtml(item.exam)}</b>
           <span class="small">Catalogo ${escapeHtml(item.catalogCode || "")} · referto complesso ${escapeHtml(item.complexKind || "")}</span>
           <div class="main-value">Risultato → <b>Vedi referto</b></div>
-          <span class="small">${escapeHtml((item.text || "").slice(0, 220))}${(item.text || "").length > 220 ? "…" : ""}</span>
+          <details><summary>Mostra il testo completo</summary>
+            <div class="small" style="white-space:pre-wrap">${escapeHtml(item.text || "")}</div>
+          </details>
         </div>
       `);
+    }
+
+    if (extraction.referenceNotes?.length) {
+      html.push(`<div class="row"><b>Note del referto · solo consultazione</b>
+        <div class="small" style="white-space:pre-wrap">${escapeHtml(extraction.referenceNotes.join("\n\n"))}</div></div>`);
     }
 
     for (const item of extraction.uncertain || []) {

@@ -420,7 +420,8 @@
         kind
       });
 
-      let text = "";
+      let text = knownLayout === "ULSS6_SCHIAVONIA" && ["EMOCROMO","TIPIZZAZIONE_LINFOCITARIA","PROTIDOGRAMMA"].includes(kind)
+        ? extractKnownLongReportText(knownLayout,kind,reportText) : "";
       let usedLongReportAi = false;
 
       const skipLongReportAi =
@@ -442,7 +443,7 @@
       // Su scansioni OCR con intestazione danneggiata, se il cluster è
       // inequivocabile ricostruisci prima il blocco dal testo Paddle.
       if (
-        (kind === "EMOCROMO" || kind === "URINE") &&
+        !text && (kind === "EMOCROMO" || kind === "URINE") &&
         reportContainsLongReportCluster(reportText, kind)
       ) {
         text = genericLongReportSlice(reportText, kind);
@@ -724,7 +725,7 @@
         // IMPORTANT: il risultato può essere stato normalizzato, ad esempio
         // colesterolo 4,29 mmol/L -> 166 mg/dL. Min/Max devono seguire
         // l'unità FINALE del valore, non quella originale del laboratorio.
-        resultConversion.unit
+        resultConversion.unit, rangeInput.direct
       );
 
       // Guardia finale: un range automatico non può essere scritto se
@@ -744,7 +745,7 @@
             rangeInput.min,
             rangeInput.max,
             rangeInput.unit,
-            resultConversion.unit
+            resultConversion.unit, rangeInput.direct
           );
 
         if (

@@ -355,7 +355,13 @@
     // In quel caso Min/Max sono nella stessa unità del risultato.
     if ((min || max) && !unit) unit = resultUnit;
 
-    return { min, max, unit };
+    // Per ferritina e HbA1c ammetti solo un intervallo bilaterale
+    // stampato sulla stessa riga del risultato, mai una soglia decisionale.
+    const source=String(item?.evidence || "").trim();
+    const pair=source.match(/(?:\t|\s\|\s)(\d+(?:[.,]\d+)?)\s*[-–]\s*(\d+(?:[.,]\d+)?)$/);
+    const direct=!!pair && !source.includes("\n") && pair[1]===min && pair[2]===max &&
+      Number(min.replace(",","."))<Number(max.replace(",",".")) && !/decisionale|gravid|rischio|terapia/i.test(source);
+    return { min, max, unit, direct };
   }
 
   function shouldSuppressAutomaticRange(concept) {
@@ -372,8 +378,8 @@
     ]).has(concept);
   }
 
-  function convertRange(concept, refMin, refMax, refUnit, resultUnit) {
-    if (shouldSuppressAutomaticRange(concept)) {
+  function convertRange(concept, refMin, refMax, refUnit, resultUnit, direct = false) {
+    if (shouldSuppressAutomaticRange(concept) && !(direct && ["HBA1C","FERRITIN"].includes(concept))) {
       return {
         ok: true,
         available: false,
@@ -438,7 +444,7 @@
       available: true,
       min: minConverted.value,
       max: maxConverted.value,
-      unit: minConverted.unit || effectiveUnit,
+      unit: (minText ? minConverted.unit : maxConverted.unit) || effectiveUnit,
       originalMin: minText,
       originalMax: maxText,
       originalUnit: effectiveUnit,

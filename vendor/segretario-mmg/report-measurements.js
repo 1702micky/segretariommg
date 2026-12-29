@@ -156,6 +156,25 @@
     return null;
   }
 
+  function printedLabMeasurement(label, first, second) {
+    const row = line => {
+      const match = String(line || "").trim().match(/^([<>≤≥]?\s*\d+(?:[.,]\d+)?)\s*\*?\s+([a-zµμ]+\/[a-z]+)(?:\s+(.*))?$/i);
+      return match && {value:match[1].replace(/\s/g,""),unit:match[2],tail:match[3] || ""};
+    };
+    const primary=row(first), alternative=row(second);
+    if (!primary || !alternative || !parseBilateralRangeFromTail(alternative.tail) || normalizeUnit(alternative.unit)!=="mg/dl" ||
+        !/^(?:mmol|umol)\/l$/.test(normalizeUnit(primary.unit))) return null;
+    const concept=getExamConcept(label);
+    if (!["GLUCOSE","CREATININE","CALCIUM_TOTAL","CHOLESTEROL_TOTAL","TRIGLYCERIDES","CHOLESTEROL_HDL","CHOLESTEROL_LDL"].includes(concept)) return null;
+    const converted=convertMeasurement(concept,primary.value,primary.unit);
+    if (!converted.ok || normalizeUnit(converted.unit)!=="mg/dl") return null;
+    const decimals=alternative.value.split(/[.,]/)[1]?.length || 0;
+    const difference=Math.abs(parseItalianNumber(converted.value)-parseItalianNumber(alternative.value));
+    if (!(difference<=0.51*Math.pow(10,-decimals))) return null;
+    return alternative;
+  }
+
+
   function extractSpecimenAnchoredResults(reportText) {
     const lines = String(reportText ?? "")
       .replace(/\r/g, "")
@@ -219,6 +238,10 @@
         }
       }
 
+      if (!inline && measurement && /^\d+(?:[.,]\d+)?\s+mg\/dl\b/i.test(lines[measurementIndex+1] || "")) {
+        const printed=printedLabMeasurement(label,lines[measurementIndex],lines[measurementIndex+1]);
+        if (printed) { measurement=printed; measurementIndex++; }
+      }
       if (!label || !measurement) continue;
       if (specimen === "U" && urineSections.some(section => i >= section.start && i <= section.end) &&
           SegretarioLab.isUrineComponentLabel(label)) continue;
@@ -366,9 +389,12 @@
     }
     const out = [];
     const numberCell = /^[<>≤≥]?\s*[+-]?\d+(?:[.,]\d+)?$/;
+    const proteinPanelRows = new Set(/^S-ELETTROFORESI PROTEICA\b/im.test(reportText)
+      ? laboratoryPanelRows(reportText,"PROTIDOGRAMMA") : []);
     let columns = null;
 
     for (let i = 0; i < lines.length; i++) {
+      if (proteinPanelRows.has(i)) continue;
       const rawLine = String(lines[i] || "").trim();
       if (/^(?:CHIMICA CLINICA|BIOCHIMICA(?: CLINICA)?)\s*[:.]?$/i.test(rawLine)) inChemistry = true;
       const inUrine = urineSections.some(section => i >= section.start && i <= section.end);
@@ -943,6 +969,7 @@
 
     if (kind === "TIPIZZAZIONE_LINFOCITARIA") {
       return (
+        (/\bCITOFLUORIMETRIA\b/.test(n) && /\bCD3\b/.test(n) && /\bCD(?:4|8)\b/.test(n) && n.includes("LINFOCITI")) ||
         n.includes("IMMUNOFENOTIP") ||
         n.includes("TBNK") ||
         n.includes("TIPIZZAZIONE LINFOCIT")
@@ -1159,7 +1186,7 @@
         "ALBUMINA GLOBULINE"
       ];
 
-      if (protoPatterns.some(x => n.includes(x))) return true;
+      if (protoPatterns.some(x => n.includes(x)) && !n.includes("MICROGLOBULINA")) return true;
     }
 
     if (detectedKinds.has("TIPIZZAZIONE_LINFOCITARIA")) {
@@ -1423,6 +1450,11 @@
     for (let i = 0; i < lines.length; i++) {
       if (!isHbA1cLabel(lines[i])) continue;
 
+      const measured = lines[i].match(/^([^\t]+)\t(\d+(?:[.,]\d+)?)\s*\*?\s+(mmol\/mol)\s+(\d+(?:[.,]\d+)?)\s*[-–]\s*(\d+(?:[.,]\d+)?)\s*$/i);
+      if (measured) candidates.push({exam:"EMOGLOBINA GLICATA (HbA1c)",raw_label:measured[1],
+        value:normalizeValueString(measured[2]),unit:measured[3],ref_min:measured[4],ref_max:measured[5],
+        ref_unit:measured[3],evidence:lines[i]});
+
       // Caso frequente di PDF tabellare: valore prima dell'etichetta IFCC.
       const leading = lines[i].match(/^\s*(\d{1,3}(?:[.,]\d+)?)\s+.*(?:HBA1C|EMOGLOBINA\s+GLICATA).*IFCC/i);
       if (leading) {
@@ -1459,6 +1491,7 @@
     }
 
     return (
+      candidates.find(x => x.evidence && x.ref_min && x.ref_max) ||
       candidates.find(x => normalizeUnit(x.unit).includes("mmol/mol")) ||
       candidates.find(x => normalizeUnit(x.unit) === "%") ||
       null

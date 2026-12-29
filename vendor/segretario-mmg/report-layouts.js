@@ -325,6 +325,10 @@
       }
 
       if (!selected) continue;
+      if (concept==="GLUCOSE" && /^\d+(?:[.,]\d+)?\s+mg\/dl\b/i.test(lines[selected.index+1] || "")) {
+        const printed=printedLabMeasurement(rawLabel,lines[selected.index],lines[selected.index+1]);
+        if (printed) selected={value:printed.value,unit:printed.unit,range:printed.tail,index:selected.index+1};
+      }
       const range = parseBilateralRangeFromTail(String(selected.range).replace(/[•·]/g, '-'));
       out.push({
         exam: rawLabel,
@@ -359,6 +363,8 @@
       if(n.includes("ANTICORPI ANTI NUCLEO") || n.includes("IFI SU CELL HEP2")) kinds.push("ANA");
     }
     if(layout==="ULSS6_SCHIAVONIA"){
+      if (n.includes("CITOFLUORIMETRIA") && laboratoryPanelRows(reportText,"TIPIZZAZIONE_LINFOCITARIA").length)
+        kinds.push("TIPIZZAZIONE_LINFOCITARIA");
       if(/\bEMOCROMO\b/.test(n)) kinds.push("EMOCROMO");
       if(n.includes("ELETTROFORESI PROTEICA")) kinds.push("PROTIDOGRAMMA");
       if(n.includes("ESAME CHIMICO FISICO URINE")||n.includes("ESAME CITOFLUORIMETRICO E MICROSCOPICO URINE")) kinds.push("URINE");
@@ -538,14 +544,66 @@
       ).join("\n").trim();
     }if(kind==="PROTIDOGRAMMA"){const section=sliceKnownSection(lines,line=>/PROTIDOGRAMMA/i.test(line)||(/ELETTROFORESI/i.test(line)&&/PROTEIN(?:E|A)?\b|PROTEIC[AO]\b/i.test(line)),line=>/^(?:P|S|U)\s*-\s*/i.test(line));return cleanupKnownLongReportLines(section).join("\n").trim();}return "";}
 
+  // Un pannello può continuare dopo il piè di pagina e la successiva
+  // intestazione nominativa. Mantieni gli indici delle sole righe cliniche.
+  function laboratoryPanelRows(reportText, kind) {
+    const lines = String(reportText).split(/\r?\n/);
+    const rules = {
+      EMOCROMO: [/^EMOCROMO$/i, /^(?:CITOFLUORIMETRIA|MARCATORI CARDIACI|INDICI DI FLOGOSI|BIOCHIMICA CLINICA|[PS]-)/i],
+      TIPIZZAZIONE_LINFOCITARIA: [/^CITOFLUORIMETRIA\b/i, /^(?:INDICI DI FLOGOSI|BIOCHIMICA CLINICA|[PS]-|VES\b)/i],
+      PROTIDOGRAMMA: [/^S-(?:PROTEINE TOTALI|ELETTROFORESI PROTEICA)\b/i, /^(?:MICROSCOPIA CLINICA|[PS]-(?!ELETTROFORESI PROTEICA)|ORMONI\b)/i]
+    };
+    const [start,stop] = rules[kind];
+    const indexes = [];
+    let header = false;
+    for (let i=0;i<lines.length;i++) {
+      const line=lines[i].trim();
+      if (!indexes.length) {
+        if (start.test(line)) indexes.push(i);
+        continue;
+      }
+      if (/^(?:Pagina\s+\d+\s+di\s+\d+|Azienda ULSS\b)/i.test(line)) header=true;
+      if (/^Esame\s+Esito\s+U\.M\./i.test(line)) {header=false;continue;}
+      if (header || !line || /^=== PAGINA|^\[SIGNIT_/i.test(line)) continue;
+      if (stop.test(line) || /^(?:Validazione clinica|Firmato|Referto firmato|Data referto|Fine referto)\b/i.test(line)) break;
+      indexes.push(i);
+    }
+    const text=indexes.map(i=>lines[i]).join("\n");
+    if (kind==="TIPIZZAZIONE_LINFOCITARIA" &&
+        !(/\bCD3\b/i.test(text) && /\bCD(?:4|8)\b/i.test(text) && /linfociti/i.test(text))) return [];
+    return indexes;
+  }
+
+
+  function ulss6ReferenceNotes(reportText) {
+    const lines=cleanReportLines(reportText);
+    const notes=[];
+    for (let i=0;i<lines.length;i++) {
+      const line=lines[i];
+      if (/^(?:CALCIO|FOSFORO) URINARIO$/i.test(line) &&
+          /Campione non (?:mmol\/L )?eseguito\b/i.test(lines.slice(i+1,i+3).join(" "))) {
+        notes.push(line+" — campione non eseguito");
+      }
+      if (/^eGFR\b.*\d.*ml\/min/i.test(line) || /^S-VITAMINA D\b.*(?:nmol\/L|ng\/mL).*:/i.test(line)) {
+        const part=[line];
+        for (const next of lines.slice(i+1,i+9)) {
+          if (!/^(?:(?:fino a\s+|[<>≤≥]\s*)?\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?\s*:|osteoporosi\b|di ipovitaminosi\b)/i.test(next)) break;
+          part.push(next);
+        }
+        notes.push(part.join("\n"));
+      }
+      if (/^Livello decisionale\b/i.test(line) && /^diabete:\s*[<>]=?\s*\d+/i.test(lines[i+1] || "") && /HbA1C/i.test(lines[i-1] || "")) {
+        notes.push("HbA1c — "+line+" "+lines[i+1]);
+      }
+    }
+    return notes;
+  }
+
+
   function buildUlss6LongReport(reportText,kind){
     const lines=cleanReportLines(reportText);
-    if(kind==="EMOCROMO"){
-      const section=sliceKnownSection(lines,line=>/^EMOCROMO$/i.test(line),line=>/^(?:MARCATORI CARDIACI|INDICI DI FLOGOSI|BIOCHIMICA CLINICA)$/i.test(line));
-      return cleanupKnownLongReportLines(section).filter(x=>!/^EMATOLOGIA$/i.test(x)).join("\n").trim();
-    }
-    if(kind==="PROTIDOGRAMMA"){
-      const section=sliceKnownSection(lines,line=>/^S-PROTEINE TOTALI\b/i.test(line)||/^S-ELETTROFORESI PROTEICA\b/i.test(line),line=>/^Validazione clinica:/i.test(line)||/^MICROSCOPIA CLINICA$/i.test(line));
+    if (["EMOCROMO","TIPIZZAZIONE_LINFOCITARIA","PROTIDOGRAMMA"].includes(kind)) {
+      const section=laboratoryPanelRows(reportText,kind).map(i=>lines[i]);
       return cleanupKnownLongReportLines(section).join("\n").trim();
     }
     if(kind==="URINE"){
@@ -796,6 +854,7 @@
     }
 
     if (layout === "ULSS6_SCHIAVONIA") {
+      if (/^(?:Data Check-in|Livello d.urgenza|Data referto|Esame\s+Esito\s+U\.M\.|U\.O\.C\.\s+Medicina di Laboratorio)/i.test(s)) return true;
       if (
         /(?:AZIENDA ULSS\s*N?\.?\s*6\s*EUGANEA|OSPEDALE DI SCHIAVONIA|MEDICINA DI LABORATORIO|DIRETTORE|RESPONSABILE)/i.test(s) &&
         !aiLineIsClinicalContext(s)

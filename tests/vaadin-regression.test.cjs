@@ -986,7 +986,7 @@ function reportContext() {
     'normalizeValueString', 'parseItalianNumber', 'formatNumber', 'normalizeUnit', 'convertMeasurement',
     'parseBilateralRangeText', 'prepareRangeInput', 'shouldSuppressAutomaticRange', 'convertRange', 'unitsCompatible', 'sanitizeUnprescribedRange',
     'isKnownResidualNonExamLabel','dedupeUnprescribedWarnings', 'prepareUnprescribedNumericCandidate', 'sameNumericValue', 'valuesClinicallyEquivalent', 'dedupeUnprescribedNumeric', 'parsePrescribedTransferText',
-    'cleanReportLines', 'normalizeAouNumericToken', 'isNumericOrComparatorToken', 'isAouUnitToken',
+    'cleanReportLines', 'printedLabMeasurement', 'normalizeAouNumericToken', 'isNumericOrComparatorToken', 'isAouUnitToken',
     'isAouMajorLabel', 'parseAouBilateralRange', 'parseBilateralRangeFromTail',
     'parseInlineKnownMeasurement', 'parseAouContinuationMeasurement', 'extractAouPadovaResults',
     'extractAcrResult'], {}, context);
@@ -2642,4 +2642,63 @@ test('la rilettura indipendente scarta valori storici, unità discordanti e conf
     assert.deepEqual(merged.results.map(x=>x.raw_label),['Ddd']);
     assert.equal(merged.uncertain.length,3);
   }
+});
+
+test('ULSS6 mantiene un pannello citofluorimetrico multipagina con tutte le conclusioni',()=>{
+  const c=inlineLabContext();
+  load(['laboratoryPanelRows','sliceKnownSection','cleanupKnownLongReportLines','buildUlss6LongReport'],{},c);
+  const report=['EMOCROMO','WBC 5 g/L','Validazione clinica:','CITOFLUORIMETRIA',
+    'Materiale Inviato S. periferico','Globuli Bianchi 5','Linfociti 2',
+    'Pagina 1 di 2','=== PAGINA 2 - TESTO PDF ===','Azienda ULSS','Intestazione sintetica',
+    'Esame\tEsito\tU.M.\tValori Riferimento','Linfociti T','CD3 70 % 72 +/- 7','CD4 30 %',
+    'CD8 20 %','Ratio CD4/CD8 1.5','CD19 12 %','CD16 10 %','Conclusioni: testo sintetico',
+    'CD5, CD20, CD10, CD38','Validazione clinica:','INDICI DI FLOGOSI','VES 15 mm/h 2 - 20',
+    'P-ALBUMINA 42 g/L 32 - 51','S-PROTEINE TOTALI 68 g/L 60 - 80','S-ELETTROFORESI PROTEICA',
+    'Albumina 35 g/L 32 - 50','Beta 2 4 g/L 3 - 6','Commento sintetico','P-BETA-2-MICROGLOBULINA 1 mg/L 0.6 - 2'].join('\n');
+  const items=c.buildUnprescribedFixedComplexItems(report,'ULSS6_SCHIAVONIA',[],'2025-01-01');
+  const flow=items.filter(x=>x.catalogCode==='91.47.C_2');
+  assert.equal(flow.length,1);
+  assert.match(flow[0].text,/Globuli Bianchi[\s\S]*CD3 70 % 72 \+\/- 7[\s\S]*CD38/);
+  assert.doesNotMatch(flow[0].text,/Pagina|Intestazione|ULSS|VES|ALBUMINA/i);
+  assert.doesNotMatch(items.find(x=>x.complexKind==='EMOCROMO').text,/CD3|CITOFLUORIMETRIA/);
+  assert.doesNotMatch(items.find(x=>x.complexKind==='PROTIDOGRAMMA').text,/MICROGLOBULINA/);
+  assert.equal(c.laboratoryPanelRows('CITOFLUORIMETRIA\nLinfociti 2','TIPIZZAZIONE_LINFOCITARIA').length,0);
+});
+test('IA distingue i pannelli, le doppie unità e gli asterischi sulla misura',async()=>{
+  const c=inlineLabContext();
+  load(['laboratoryPanelRows','reviewAiPanelRows','auditUnprescribedAiRows','confirmUnresolvedAiRow'],{},c);
+  c.extractJSONObject=JSON.parse;
+  c.isExtensionContextInvalidatedError=()=>false;
+  c.ollamaChat=async(m,b,n,s)=>JSON.stringify(s.required[0]==='S1'?{S1:'TIPIZZAZIONE_LINFOCITARIA'}:{R1:'corrente',R2:'corrente'});
+  const report='CITOFLUORIMETRIA\nLinfociti T\nCD3\t65\t%\nCD4\t42\t%\nConclusioni sintetiche\nValidazione clinica:\nP-GLUCOSIO\n4.95\tmmol/L\t3.70 - 5.60\n89\tmg/dL\t66 - 100\nP-IgE TOTALI\t119 * kU/L\t0 - 100';
+  const merged={results:[],complex:[],uncertain:[]};
+  const indexes=await c.reviewAiPanelRows(report,merged);
+  await c.auditUnprescribedAiRows(report.split('\n').filter((_,i)=>!indexes.has(i)).join('\n'),merged);
+  assert.equal(merged.complex.length,1);assert.match(merged.complex[0].text,/Conclusioni/);
+  assert.deepEqual(merged.results.map(x=>[x.value,x.unit,x.ref_min,x.ref_max]),[['89','mg/dL','66','100'],['119','kU/L','0','100']]);
+  assert.equal(c.printedLabMeasurement('P-GLUCOSIO','4.95 mmol/L 3.70 - 5.60','130 mg/dL 66 - 100'),null);
+});
+test('limiti espliciti e soglia convertita restano nella unità del risultato',()=>{
+  const c=reportContext();
+  load(['extractHbA1cFallback','isHbA1cLabel','ulss6ReferenceNotes'],{},c);
+  const item=c.extractHbA1cFallback('EMOGLOBINA GLICATA\nB-HbA1C (IFCC)\t34\tmmol/mol\t20 - 40\nLivello decisionale per la diagnosi di\ndiabete: >= 48');
+  const r=c.prepareRangeInput(item,item.unit);
+  assert.deepEqual([r.min,r.max,r.direct],['20','40',true]);
+  assert.equal(c.convertRange('HBA1C',r.min,r.max,r.unit,r.unit,r.direct).available,true);
+  assert.equal(c.convertRange('FERRITIN','10','100','ug/L','ug/L').available,false);
+  const pcr=c.convertRange('PCR','','2.0','mg/L','mg/dL');
+  assert.equal(pcr.unit,'mg/dL');assert.equal(Number(pcr.max.replace(',','.')),0.2);assert.equal(pcr.min,'');
+  const notes=c.ulss6ReferenceNotes('CALCIO URINARIO\nCalcio Campione non mmol/L\neseguito\nS-VITAMINA D 25 nmol/L < 30: fascia\n30 - 60: altra fascia\nP-ALT 12 U/L');
+  assert.equal(notes.length,2);assert.doesNotMatch(notes.join(' '),/ALT/);
+});
+
+test('solo la citazione univoca risolve un avviso numerico dopo la rilettura',()=>{
+  const c=load(['remainingAiSourceWarnings'],{normalizeExamName:labMatching.normalizeExamName});
+  const q='P-Glucosio\n94\tmg/dL\t70 - 100';
+  const w={text:'P-Glucosio',reason:"Risultato o unita proposti dall'IA non confermati nel testo"};
+  const r={raw_label:'P-Glucosio',_sourceEvidence:{quote:q}};
+  assert.equal(c.remainingAiSourceWarnings([w],[r],q).length,0);
+  assert.equal(c.remainingAiSourceWarnings([w],[r],q+'\n'+q).length,1);
+  assert.equal(c.remainingAiSourceWarnings([w],[{...r,_rangeRejected:true}],q).length,1);
+  assert.equal(c.remainingAiSourceWarnings([{...w,reason:'Intervallo incerto'}],[r],q).length,1);
 });

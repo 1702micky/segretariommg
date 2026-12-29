@@ -1,5 +1,5 @@
-Segretario MMG 0.16.98
+Segretario MMG 0.16.99
 
-Migliorata la verifica dei risultati proposti dall’IA locale per i referti non prescritti. Gestione delle migliaia con decimali, delle soglie affiancate allo storico datato e del rapporto albumina/creatinina con unità esplicita. Controlli per distinguere IgE totali e specifiche, esami microbiologici e documenti radiologici. Verificare sempre risultati e pannelli sul referto originale.
+Referti ULSS 6. Emocromo, immunofenotipizzazione e protidogramma vengono separati anche su più pagine. La voce 91.47.C_2 conserva la sezione linfocitaria con le conclusioni. Migliorati la verifica IA, la scelta delle unità riportate dal laboratorio e i limiti di riferimento. Nell’anteprima dei non prescritti sono consultabili anche le fasce contestuali e le note sui campioni non eseguiti.
 
 Per aggiornare chiudi Chrome e usa Aggiorna-Segretario. Il Setup Windows pilota non è firmato. In caso di rilevamento antivirus interrompi l’installazione.
