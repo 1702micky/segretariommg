@@ -813,14 +813,21 @@ button:disabled {
   const clinicalEl = id => shadow.getElementById(id);
   let clinicalSession = null;
 
-  function clinicalGrid(headers, optional = [], measurement = false) {
-    const normalize = value => value.trim().replace(/\s+/g," ").toLowerCase();
+  function clinicalGrid(headers, optional = [], structured = false, aliases = {}) {
+    const normalize = value => value.trim().replace(/\s+/g," ").replace(/\s*\/\s*/g,"/").toLowerCase();
     const canonical = new Map([...headers,...optional].map(name=>[normalize(name),name]));
-    const header = cell => measurement ? canonical.get(normalize(cell.textContent)) || "" : cell.textContent.trim();
+    for (const [name,alternatives] of Object.entries(aliases)) {
+      for (const alias of alternatives) canonical.set(normalize(alias),name);
+    }
+    const header = cell => {
+      if (!structured) return cell.textContent.trim();
+      if (cell.hidden || cell.getClientRects?.().length===0) return "";
+      return canonical.get(normalize(cell.textContent)) || "";
+    };
     const matches = [];
     for (const table of document.querySelectorAll("table")) {
       if (!table.getClientRects().length) continue;
-      const head = table.tHead || (measurement && table.closest(".v-grid")?.querySelector(".v-grid-header"));
+      const head = table.tHead || (structured && table.closest?.(".v-grid")?.querySelector(".v-grid-header"));
       const row = Array.from(head?.rows || []).find(r => headers.every(h =>
         Array.from(r.cells).some(c => header(c) === h)));
       if (!row) continue;
@@ -828,7 +835,7 @@ button:disabled {
       if (headers.some(h => names.indexOf(h) !== names.lastIndexOf(h))) continue;
       const visible = Array.from(table.tBodies).flatMap(body => Array.from(body.rows))
         .filter(r => r.getClientRects().length);
-      if (measurement && (!visible.length || visible.some(r=>r.cells.length!==names.length && r.innerText.trim()))) continue;
+      if (structured && (!visible.length || visible.some(r=>r.cells.length!==names.length && r.innerText.trim()))) continue;
       const columns = [...headers, ...optional.filter(h => names.includes(h) && names.indexOf(h) === names.lastIndexOf(h))];
       const lastColumn = Math.max(...columns.map(h => names.indexOf(h)));
       if (visible.some(r => r.cells.length <= lastColumn && r.innerText.trim())) return null;
@@ -836,7 +843,7 @@ button:disabled {
           marked: r.classList.contains("prescrizione-continuativa"),
           cells: Object.fromEntries(columns.map(h => [h, r.cells[names.indexOf(h)]?.innerText.trim() || ""]))
         })).filter(r => r.cells[headers[0]]);
-      matches.push({table, rows});
+      matches.push({table, rows, columns});
     }
     return matches.length === 1 ? matches[0] : null;
   }
@@ -921,7 +928,14 @@ button:disabled {
   function readClinicalDashboard() {
     const titles = [...document.querySelectorAll(".info-paziente-title")].filter(e => e.getClientRects().length);
     if (titles.length !== 1 || !titles[0].textContent.trim()) return null;
-    const grid = clinicalGrid(["Farmaco / presidio sanitario","Data presc.","Posologia","Qtà"]);
+    const product="Farmaco / presidio sanitario";
+    const details=["Data presc.","Posologia","Qtà"];
+    const grid=clinicalGrid([product],details,true,{
+      [product]:["Farmaco"],
+      "Data presc.":["Data presc","Data prescrizione","Data di prescrizione"],
+      "Qtà":["Qta","Q.tà","Quantità","Quantita"]
+    });
+    const missingDrugColumns=grid ? details.filter(h=>!grid.columns.includes(h)) : [];
     const exams = clinicalGrid(["Accertamento"], ["Data presc.","Data","Valore","Risultato","Esito","Unità","U.M.","Unità di misura"]);
     const sections = clinicalSections();
     if (!grid && !exams && !sections.length) return null;
@@ -933,7 +947,7 @@ button:disabled {
     const values = consentIdentity(titles[0].closest(".info-paziente") || titles[0], heading);
     const patientName = ["matched", "unrecognized"].includes(heading.state) &&
       /^[\p{L}\p{M}’' -]{2,150}$/u.test(values.fullNameNameFirst || "") ? values.fullNameNameFirst : "";
-    return {node:titles[0], table:grid?.table, patientName, key:JSON.stringify([location.href,identity.textContent,patientName,grid?.rows,examRows,sections]), drugs:clinicalMedicines(grid?.rows || []), examRows, sections, studies};
+    return {node:titles[0], table:grid?.table, patientName, missingDrugColumns, key:JSON.stringify([location.href,identity.textContent,patientName,grid?.rows,examRows,sections]), drugs:clinicalMedicines(grid?.rows || []), examRows, sections, studies};
   }
 
   function closeClinicalReview() {
@@ -986,7 +1000,10 @@ button:disabled {
         for (const s of d.sources) add(details,"p",[s.product,day(s.date),s.marked?"Continuativa":"Prescrizione",s.dose,s.quantity && "Qtà "+s.quantity].filter(Boolean).join(" · "));
       }
     }
-    add(summary,"p","Le date indicano l’ultima prescrizione fra le righe visibili.");
+    if (snap.drugs.length && snap.missingDrugColumns.length) {
+      add(summary,"p","Colonne dei farmaci non disponibili o non univoche: "+snap.missingDrugColumns.join(", ")+".");
+    }
+    if (snap.drugs.some(d=>d.latest)) add(summary,"p","Le date indicano l’ultima prescrizione fra le righe visibili.");
     const marks = new Set(snap.drugs.filter(d => d.marked).map(d => d.name));
     if (marks.has("Clopidogrel 75 mg")) {
       if (marks.has("Acido acetilsalicilico 100 mg")) add(summary,"p","Aspirina e clopidogrel risultano continuativi. Verificare assunzione, indicazione e durata prevista dal piano.");

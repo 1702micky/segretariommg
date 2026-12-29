@@ -2702,3 +2702,53 @@ test('solo la citazione univoca risolve un avviso numerico dopo la rilettura',()
   assert.equal(c.remainingAiSourceWarnings([w],[{...r,_rangeRejected:true}],q).length,1);
   assert.equal(c.remainingAiSourceWarnings([{...w,reason:'Intervallo incerto'}],[r],q).length,1);
 });
+
+
+test('dashboard reads visible medicines by header even without optional columns',()=>{
+  const visible={getClientRects:()=>[1]};
+  const title={...visible,textContent:'SCHEDA SINTETICA',closest:()=>title};
+  const cells=values=>values.map(textContent=>({textContent,innerText:textContent}));
+  const row=(values,marked=false)=>({...visible,innerText:values.join(' '),cells:cells(values),
+    classList:{contains:name=>marked && name==='prescrizione-continuativa'}});
+  const table=(headers,values)=>({...visible,tHead:{rows:[{cells:cells(headers)}]},
+    tBodies:[{rows:[row(values,true),{...row(values),getClientRects:()=>[]}]}]});
+  let tables=[];
+  const dashboard=load(['clinicalGrid','clinicalDate','clinicalProduct','clinicalMedicines','readClinicalDashboard'],{
+    document:{querySelectorAll:s=>s==='table'?tables:[title]},location:{href:'/synthetic'},
+    clinicalSections:()=>[],SegretarioConsentData:{patientHeading:()=>({state:'unrecognized'})},consentIdentity:()=>({})
+  });
+  const read=(...input)=>{tables=input;return dashboard.readClinicalDashboard();};
+  const product='Farmaco / presidio sanitario', drug='PRODOTTO SINTETICO';
+  const details=['Data presc.','Posologia','Qtà'];
+  const values=['11/03/2026','TEST POSOLOGIA','2'];
+  for(let mask=0;mask<8;mask++){
+    const keep=(_,i)=>mask & (1<<i);
+    const snap=read(table(['Stato',...details.filter(keep).reverse(),product,'SSR'],
+      ['ALTRO',...values.filter(keep).reverse(),drug,'FINE']));
+    assert.equal(snap.drugs.length,1);
+    const d=snap.drugs[0];
+    assert.equal(d.name,drug);
+    assert.equal(d.marked,true);
+    assert.equal(d.latest,mask&1?'2026-03-11':'');
+    assert.equal(d.sources[0].dose,mask&2?values[1]:undefined);
+    assert.equal(d.sources[0].quantity,mask&4?'2':undefined);
+    assert.equal(snap.missingDrugColumns.length,3-details.filter(keep).length);
+  }
+  const short=table([' FARMACO ','Data','QUANTITÀ','Data prescrizione'],[drug,'12/07/2026','4','11/03/2026']);
+  assert.equal(read(short).drugs[0].latest,'2026-03-11');
+  assert.equal(read(short).drugs[0].sources[0].quantity,'4');
+  const hidden=table([product,'Posologia','Qta'],[drug,'HIDDEN','3']);
+  hidden.tHead.rows[0].cells[1].getClientRects=()=>[];
+  assert.equal(read(hidden).drugs[0].sources[0].dose,undefined);
+  assert.equal(read(hidden).drugs[0].sources[0].quantity,'3');
+  const split=table(['Farmaco/Presidio\nSanitario','Posologia','Posologia'],[drug,'A','B']);
+  const head=split.tHead;
+  split.tHead=null;
+  split.closest=()=>({querySelector:()=>head});
+  assert.equal(read(split).drugs[0].sources[0].dose,undefined);
+  assert.equal(read(table([product,'Data'],[drug,'11/03/2026'])).drugs[0].latest,'');
+  assert.equal(read(table(['Posologia'],[drug])),null);
+  assert.equal(read(table([product,'Farmaco'],[drug,'ALTRO'])),null);
+  assert.equal(read(table(['Stato',product],[drug])),null);
+  assert.equal(read(short,table([product],[drug])),null);
+});

@@ -1,4 +1,6 @@
-Segretario MMG 0.16.103
+Segretario MMG 0.16.104
+
+La revisione clinica e il prospetto farmaci riconoscono i prodotti dalla colonna Farmaco / presidio sanitario o Farmaco. La lettura funziona anche senza posologia, quantità o data di prescrizione e con le colonne in ordine diverso.
 
 Modulo TC MOD.RAD.40.26.00. Riconoscimento di peso, altezza, eGFR, creatininemia, data del curante e risposte NO/SÌ. La scelta manuale del ruolo determina dove proporre i dati del paziente. Verificare sempre il nominativo sul promemoria e le proposte prima del download. Esportazione multipagina con verifica delle annotazioni.
 
