@@ -2,7 +2,7 @@
 
 1. Aprire la scheda corretta in Eumed e caricare un modello PDF vuoto da **Consensi RM e mezzo di contrasto**.
 2. Verificare anteprima, anagrafica, unità e date. I moduli digitali con linee o riquadri liberi vengono riconosciuti solo se l'etichetta è abbinabile in modo univoco. Nei campi AcroForm generici usa l'etichetta stampata quando la posizione è univoca. Un dato assente, dubbio o in conflitto non è indovinato o sovrascritto.
-3. Per peso e creatininemia serve una misura della stessa scheda, con fonte strutturata, unità e data di misurazione/prelievo. Sono ammessi al massimo 120 giorni di calendario, inclusi; una struttura può richiedere un periodo più breve, applicabile dal modulo. La data futura, assente o non certa non è utilizzabile. Non si convertono le unità in automatico. I 120 giorni sono un limite informatico e non stabiliscono l'idoneità al mezzo di contrasto.
+3. Usa solo misure della stessa scheda con unità verificata. Per creatininemia e VFG serve la data del prelievo. Il peso senza data richiede conferma esplicita e non consente il controllo della recenza. Sono ammessi al massimo 120 giorni di calendario, inclusi; una struttura può richiedere un periodo più breve, applicabile dal modulo. Le misure con data futura o non valida sono escluse. Non si convertono le unità in automatico. I 120 giorni sono un limite informatico e non stabiliscono l'idoneità al mezzo di contrasto.
 4. Nelle coppie Sì/No riconosciute, **«No · da confermare» è solo la proposta visualizzata**: senza il pulsante di conferma della singola voce, la risposta non verrà scritta. Si può scegliere Sì o lasciare vuota la risposta. Nei PDF piatti la crocetta è solo manuale, e si può rimuovere.
 5. Il PDF esportato è una copia riaperta e verificata prima del download; l'originale non cambia. Cambiare scheda o file invalida la bozza. I dati non vengono inviati fuori dal browser.
 
@@ -10,7 +10,7 @@
 
 Prima di caricare il PDF rendi visibili **Dati fisiologici** e **Accertamenti** della stessa cartella. Se le sezioni sono state caricate dopo il modulo, premi **Leggi modulo e cartella**. Il lettore opera sulle righe visibili, senza aprire referti, scorrere lo storico o conservare dati di un’altra scheda.
 
-Il peso può provenire dal riquadro della dashboard o da una tabella. Negli accertamenti il lettore cerca la creatinina sierica e il VFG, anche nella voce combinata del catalogo. Il nome dell’esame da solo non fornisce il risultato del VFG.
+Se vedi il pulsante **altezza × peso** in Colpo d’occhio, il lettore propone il secondo numero come peso in kg. Verificalo e premi **Conferma e ricalcola** senza indicare una data. In alternativa il peso può provenire dal riquadro Dati fisiologici o da una tabella. Negli accertamenti il lettore cerca la creatinina sierica e il VFG, anche nella voce combinata del catalogo. Il nome dell’esame da solo non fornisce il risultato del VFG.
 
 Se mancano data o unità, controlla il dato alla fonte e completa solo le informazioni verificate. La data generica o di esito è mostrata come riferimento. **Conferma e ricalcola** ricostruisce l’anteprima, quindi esegui le conferme prima di aggiungere testo, crocette o firma. Puoi annullare una conferma. Una nuova cartella o un nuovo modulo azzerano le conferme. Il report diagnostico indica i conteggi delle righe lette e delle misure da verificare senza includerne i valori.
 

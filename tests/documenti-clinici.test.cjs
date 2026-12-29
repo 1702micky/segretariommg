@@ -787,7 +787,7 @@ test("consent reads dashboard panel and reordered visible Eumed result columns t
   const table={...visible,tHead:{rows:[{cells:cells(headers)}],querySelectorAll:()=>[]},
     tBodies:[{rows:[row,{...row,getClientRects:()=>[]}]}]};
   const scope=vm.createContext({clinicalEl:()=>({}),SegretarioConsentData:context.SegretarioConsentData,
-    document:{querySelectorAll:s=>s==="table"?[table]:[heading]}});
+    document:{querySelectorAll:s=>s==="table"?[table]:s.startsWith("button.")?[]:[heading]}});
   vm.runInContext(source.slice(source.indexOf("  function clinicalGrid("),source.indexOf("  function readClinicalDashboard("))+source.slice(start,end),scope);
   const sources=scope.consentSources();
   const result=scope.consentReadings(sources,120);
@@ -830,4 +830,34 @@ test("only explicit weight confirmation can omit the measurement date",()=>{
   }
   rows.weight[0].raw="73";
   assert.equal(context.consentValue({key:"weight"},context.consentReadings({rows},120,choice)),"");
+});
+
+test("Colpo d'occhio reads only the visible height and weight shortcut, pending confirmation",()=>{
+  const visible={getClientRects:()=>[1]};
+  const shortcut=(innerText,icon="\ue6b2")=>({...visible,querySelector:s=>
+    s===".v-icon.Vaadin-Icons" ? {textContent:icon} : s===".v-nativebutton-caption" ? {...visible,innerText} : null});
+  let buttons=[shortcut("168 x 64"),shortcut("122 / 80","\ue700")];
+  const scope=vm.createContext({clinicalEl:()=>({}),clinicalGrid:()=>null,SegretarioConsentData:context.SegretarioConsentData,
+    document:{querySelectorAll:s=>s==="button.colpoocchio.v-nativebutton"?buttons:[]}});
+  vm.runInContext(source.slice(start,end),scope);
+  const sources=scope.consentSources();
+  assert.equal(sources.rows.weight.length,1);
+  const result=scope.consentReadings(sources,120);
+  assert.equal(scope.consentValue({key:"weight"},result),"");
+  const row=result.pending.weight[0];
+  assert.equal(row.value,"64");
+  assert.equal(row.unit,"kg");
+  const choice={weight:{id:JSON.stringify(row),row:{measuredOn:"",raw:row.value,unit:row.unit}}};
+  const patient=scope.consentReadings(sources,120,choice);
+  assert.equal(scope.consentValue({key:"weight",unit:"kg"},patient),"64");
+  assert.equal(scope.consentValue({key:"weightDate"},patient),"");
+  buttons=[shortcut("168 × 64,5")];
+  assert.equal(scope.consentSources().rows.weight[0].raw,"64,5");
+  assert.equal(scope.consentReadings(scope.consentSources(),120,choice).observations.weight.value,undefined);
+  for(const list of [[shortcut("122 x 80","\ue700")],[shortcut("122 / 80")],[shortcut("--")],
+      [shortcut("168 x 0")],[shortcut("168 x 64"),shortcut("175 x 83")],
+      [{...shortcut("168 x 64"),getClientRects:()=>[]}]]) {
+    buttons=list;
+    assert.equal(scope.consentSources().rows.weight.length,0);
+  }
 });

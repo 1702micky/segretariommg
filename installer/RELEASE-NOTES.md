@@ -1,4 +1,6 @@
-Segretario MMG 0.16.101
+Segretario MMG 0.16.102
+
+Consensi RM e TC. La dashboard Eumed mostra altezza e peso nel pulsante Colpo d’occhio. Il programma legge il secondo numero e propone il peso in kg. Controlla la misura e premi Conferma e ricalcola per usarla nel modulo.
 
 La data del peso è facoltativa. Se manca, puoi confermare esplicitamente il peso in kg senza aggiungere una data. Il limite temporale resta attivo per i valori datati. Per creatininemia e VFG serve la data del prelievo.
 

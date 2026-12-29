@@ -2278,6 +2278,21 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         rows.weight.push(...data.weightPanel(panel[1]));
       }
     }
+    // Eumed's height/weight shortcut has a dedicated Vaadin icon. Other
+    // shortcuts use the same button class, including blood pressure.
+    const shortcuts=Array.from(document.querySelectorAll("button.colpoocchio.v-nativebutton"))
+      .filter(button=>button.getClientRects().length &&
+        button.querySelector(".v-icon.Vaadin-Icons")?.textContent.trim()==="\ue6b2");
+    if (shortcuts.length===1) {
+      const caption=shortcuts[0].querySelector(".v-nativebutton-caption");
+      const pair=caption?.getClientRects().length &&
+        /^(\d{2,3}(?:[.,]\d+)?)\s*[x×]\s*(\d{1,3}(?:[.,]\d+)?)$/i.exec(caption.innerText.trim());
+      if (pair && Number(pair[1].replace(",","."))>0 && data.readNumber(pair[2],"kg","weight")) {
+        counts.panels++;
+        rows.weight.push({raw:pair[2],unit:"kg",measuredOn:"",shortcut:true,
+          source:"Colpo d’occhio · "+pair[1]+" cm × "+pair[2]+" kg"});
+      }
+    }
     const labels=["Accertamento","Parametro vitale","Dato fisiologico","Peso","Peso (kg)"];
     const optional=["Data","Data esito","Data referto","Data esecuzione","Data prelievo","Data del prelievo",
       "Data campione","Data di prelievo","Data misurazione","Data rilevazione","Data della misura","Data misura",
@@ -2834,7 +2849,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     const units={weight:["kg"],creatinine:["mg/dL","µmol/L"],vfg:["mL/min","mL/min/1,73m²"]};
     for (const option of ["",...units[kind]]) appendDocumentElement(unit,"option",option || "Seleziona unità").value=option;
     const date=appendDocumentElement(line,"label",dateLabel+" ");
-    date.hidden=!!row.measuredOn || chosen;
+    date.hidden=!!row.measuredOn || row.shortcut===true || chosen;
     const input=appendDocumentElement(date,"input","");
     input.type="date";
     const button=appendDocumentElement(line,"button",chosen ? "Annulla conferma" : "Conferma e ricalcola");
@@ -2862,7 +2877,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
 
   function consentMeasurementsPanel(session, patient) {
     if (!patient.counts.exams || (!patient.counts.panels && !patient.counts.physiology)) {
-      appendDocumentElement(documentResult,"p","Sono leggibili solo le sezioni caricate nella cartella. Mostra Dati fisiologici e Accertamenti, poi premi Leggi modulo e cartella.");
+      appendDocumentElement(documentResult,"p","Sono leggibili solo le sezioni caricate nella cartella. Mostra il pulsante altezza × peso o Dati fisiologici e la tabella Accertamenti, poi premi Leggi modulo e cartella.");
     }
     if (Object.values(patient.pending).some(rows=>rows.length)) {
       appendDocumentElement(documentResult,"p","Verifica le unità e le date di prelievo. Puoi confermare il peso senza data se è ancora valido. In questo caso il limite di giorni non è verificabile. La conferma ricalcola il modulo e cancella le modifiche manuali in anteprima.");
