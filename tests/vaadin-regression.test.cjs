@@ -2752,3 +2752,61 @@ test('dashboard reads visible medicines by header even without optional columns'
   assert.equal(read(table(['Stato',product],[drug])),null);
   assert.equal(read(short,table([product],[drug])),null);
 });
+
+test('dashboard accertamenti: tutte le combinazioni delle colonne facoltative e ordine inverso',()=>{
+  const visible={getClientRects:()=>[1]};
+  const title={...visible,textContent:'SINTETICO',closest:()=>title};
+  const cells=arr=>arr.map(innerText=>({...visible,innerText,textContent:innerText}));
+  let table;
+  const c=load(['clinicalGrid','clinicalDate','clinicalProduct','clinicalMedicines','readClinicalDashboard'],{
+    document:{querySelectorAll:s=>s==='table'?[table]:[title]},location:{href:'/test'},
+    clinicalSections:()=>[],SegretarioConsentData:{patientHeading:()=>({state:'unrecognized'})},consentIdentity:()=>({})
+  });
+  const optional=['Data presc.','Data','Data esito','Data prelievo','Valore','Risultato','Esito','Unità'];
+  for(let mask=0;mask<256;mask++) {
+    const cols=optional.filter((_,i)=>mask&(1<<i)).reverse();
+    const headers=['Stato',...cols,' ACCERTAMENTO '];
+    const values=['ALTRO',...cols.map(h=>'test '+h),'ESAME SINTETICO'];
+    table={...visible,tHead:{rows:[{cells:cells(headers)}]},tBodies:[{rows:[
+      {...visible,innerText:values.join(' '),cells:cells(values),classList:{contains:()=>false}}]}]};
+    const snap=c.readClinicalDashboard();
+    assert.equal(snap.examRows.length,1);
+    assert.equal(snap.examRows[0].Accertamento,'ESAME SINTETICO');
+    for(const h of optional)assert.equal(snap.examRows[0][h],cols.includes(h)?'test '+h:undefined);
+  }
+});
+
+test('ricerca griglia: distingue nome e risultato, mantiene le date separate e rifiuta nomi ambigui',()=>{
+  const CONFIG={examNameColumn:2,prescriptionDateColumn:1,resultDateColumn:3,valueColumn:4,resultColumn:5,minColumn:6,maxColumn:7};
+  const cell=(textContent,id)=>({textContent,getClientRects:()=>[1],getAttribute:()=>id});
+  const make=(headers,values)=>{
+    const head={querySelectorAll:()=>headers};
+    return {closest:()=>({querySelector:()=>head}),querySelectorAll:()=>values};
+  };
+  let row;
+  const c=load(['examGridCells','findExamRows','rowPrescriptionDate','readExamRow'],{
+    CONFIG,getGridRows:()=>[row],getPreferredExamRow:()=>row,normalizeDateValue:x=>x
+  });
+  row=make([cell('Risultato'),cell('Data esito'),cell('Accertamento'),cell('Valore'),cell('Data prescriz.')],
+    [cell('ESAME B'),cell('11/02/2026'),cell('ESAME A'),cell('123'),cell('01/02/2026')]);
+  assert.equal(c.findExamRows('ESAME A').length,1);
+  assert.equal(c.findExamRows('ESAME B').length,0);
+  assert.equal(c.rowPrescriptionDate(row),'01/02/2026');
+  assert.equal(c.readExamRow('ESAME A')[3],'11/02/2026');
+  assert.equal(c.readExamRow('ESAME A')[4],'123');
+  row=make([cell('Accertamento')],[cell('ESAME A')]);
+  assert.equal(c.findExamRows('ESAME A').length,1);
+  assert.equal(c.rowPrescriptionDate(row),'');
+  assert.equal(c.readExamRow('ESAME A')[4],undefined);
+  row=make([cell('Valore','3'),cell('Accertamento','2')],[cell('ESAME A','2'),cell('9','3')]);
+  assert.equal(c.readExamRow('ESAME A')[4],'9');
+  assert.equal(c.findExamRows('ESAME A').length,1);
+  row=make([cell('Accertamento','2'),cell('Valore','2')],[cell('ESAME A','2'),cell('9','3')]);
+  assert.equal(c.findExamRows('ESAME A').length,0);
+  row=make([cell('Accertamento','2'),cell('Valore','3')],[cell('ESAME A','2'),cell('9')]);
+  assert.equal(c.findExamRows('ESAME A').length,0);
+  for(const headers of [['Accertamento','Esame'],['Valore','Esito'],['Accertamento']]){
+    row=make(headers.map(h=>cell(h)),[cell('ESAME A'),cell('ESAME B')]);
+    assert.equal(c.findExamRows('ESAME A').length,0);
+  }
+});

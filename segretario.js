@@ -819,6 +819,12 @@ button:disabled {
     for (const [name,alternatives] of Object.entries(aliases)) {
       for (const alias of alternatives) canonical.set(normalize(alias),name);
     }
+    if (headers.includes("Accertamento")) {
+      for (const alias of ["Accertamenti","Esame","Prestazione / Accertamento"]) canonical.set(normalize(alias),"Accertamento");
+      if (optional.includes("Data presc.")) {
+        for (const alias of ["Data prescriz.","Data prescrizione","Data di prescrizione"]) canonical.set(normalize(alias),"Data presc.");
+      }
+    }
     const header = cell => {
       if (!structured) return cell.textContent.trim();
       if (cell.hidden || cell.getClientRects?.().length===0) return "";
@@ -936,12 +942,12 @@ button:disabled {
       "Qtà":["Qta","Q.tà","Quantità","Quantita"]
     });
     const missingDrugColumns=grid ? details.filter(h=>!grid.columns.includes(h)) : [];
-    const exams = clinicalGrid(["Accertamento"], ["Data presc.","Data","Valore","Risultato","Esito","Unità","U.M.","Unità di misura"]);
+    const exams = clinicalGrid(["Accertamento"], ["Data presc.","Data","Data esito","Data prelievo","Valore","Risultato","Esito","Unità","U.M.","Unità di misura"],true);
     const sections = clinicalSections();
     if (!grid && !exams && !sections.length) return null;
     const examRows = (exams?.rows || []).map(row => row.cells);
     const studies = (exams?.rows || []).filter(r => /^ECO(?:COLOR)?[ -]?DOPPLER ARTERIOSO (?:DEGLI )?ARTI INFERIORI\b/i.test(r.cells.Accertamento))
-      .map(r => r.cells.Valore || r.cells.Risultato ? "Esito visibile" : r.cells.Data ? "Data presente, esito da verificare" : r.cells["Data presc."] ? "Prescrizione visibile, cercare eventuale referto" : "Documentazione da verificare");
+      .map(r => r.cells.Valore || r.cells.Risultato || r.cells.Esito ? "Esito visibile" : r.cells.Data || r.cells["Data esito"] ? "Data presente, esito da verificare" : r.cells["Data presc."] ? "Prescrizione visibile, cercare eventuale referto" : "Documentazione da verificare");
     const identity = titles[0].closest(".info-paziente") || titles[0].parentElement;
     const heading = SegretarioConsentData.patientHeading(titles[0].innerText || titles[0].textContent);
     const values = consentIdentity(titles[0].closest(".info-paziente") || titles[0], heading);

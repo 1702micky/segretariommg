@@ -28,6 +28,44 @@
     eumedAction(el, "dispatchEvent", new MouseEvent("click", { ...base, buttons: 0 }));
   }
 
+
+  // The snapshots use CONFIG's logical slots. Resolve the physical columns
+  // from the same Vaadin grid on each read, including recycled rows.
+  function examGridCells(row) {
+    const cells=Array.from(row.querySelectorAll("td.v-grid-cell"));
+    const grid=row.closest(".v-grid");
+    const head=grid?.querySelector(".v-grid-header") || row.closest("table")?.tHead;
+    if (!head) return [];
+    const key=s=>s.trim().toUpperCase().replace(/[.\s]+/g," ").trim();
+    const names=Array.from(head.querySelectorAll("th, td.v-grid-cell, [role='columnheader']"));
+    if (!names.length) return [];
+    const indices=names.map(h=>h.getAttribute("aria-colindex"));
+    const cellIndices=cells.map(c=>c.getAttribute("aria-colindex"));
+    const byAria=indices.some(Boolean) && cellIndices.some(Boolean);
+    if (byAria && [indices,cellIndices].some(list=>!list.every(Boolean) || new Set(list).size!==list.length)) return [];
+    if (!byAria && names.length!==cells.length) return [];
+    const logical=[];
+    const fields=[
+      [CONFIG.examNameColumn,/^(?:ACCERTAMENT[OI]|ESAME|PRESTAZIONE|DESCRIZIONE ACCERTAMENTO|PRESTAZIONE \/ ACCERTAMENTO)$/],
+      [CONFIG.prescriptionDateColumn,/^DATA (?:DI )?PRESC(?:RIZ(?:IONE)?)?$/],
+      [CONFIG.resultDateColumn,/^DATA (?:ESITO|REFERTO)$/],
+      [CONFIG.valueColumn,/^VALORE$/],
+      [CONFIG.resultColumn,/^(?:RISULTATO|ESITO)$/],
+      [CONFIG.minColumn,/^(?:(?:VAL|VALORE) )?MIN(?:IMO)?$/],
+      [CONFIG.maxColumn,/^(?:(?:VAL|VALORE) )?(?:MAX|MASSIMO)$/]
+    ];
+    const labels=names.map(h=>key(h.textContent || ""));
+    for (const [slot,pattern] of fields) {
+      const index=labels.findIndex(l=>pattern.test(l));
+      if (index<0 || labels.some((l,i)=>i!==index && pattern.test(l))) continue;
+      const matches=byAria ? cells.filter((c,i)=>cellIndices[i]===indices[index]) : [cells[index]];
+      const cell=matches[0];
+      if (matches.length===1 && !cell.hidden && !names[index].hidden &&
+          cell.getClientRects().length && names[index].getClientRects().length) logical[slot]=cell;
+    }
+    return logical;
+  }
+
   function getGridRows() {
     return [
       ...document.querySelectorAll(
@@ -106,9 +144,7 @@
   function rowPrescriptionDate(row) {
     if (!row) return "";
 
-    const cells = [
-      ...row.querySelectorAll("td.v-grid-cell")
-    ];
+    const cells = examGridCells(row);
 
     return normalizeDateValue(
       cells[
@@ -295,9 +331,7 @@
       Number(container?.scrollTop || 0);
 
     for (const row of getGridRows()) {
-      const cells = [
-        ...row.querySelectorAll("td.v-grid-cell")
-      ].map(cell => cell.textContent.trim());
+      const cells = examGridCells(row).map(cell => cell.textContent.trim());
 
       const name =
         cells[CONFIG.examNameColumn]?.trim();
@@ -561,9 +595,7 @@
       findExamRows(examName)[0] || null;
 
     if (visible) {
-      return [
-        ...visible.querySelectorAll("td.v-grid-cell")
-      ].map(cell => cell.textContent.trim());
+      return examGridCells(visible).map(cell => cell.textContent.trim());
     }
 
     return (
@@ -585,12 +617,13 @@
       cells[CONFIG.resultColumn]?.trim() || "";
 
     if (getLongReportKind(examName)) {
+      if (cells[CONFIG.resultColumn]===undefined) return false;
       return (
         normalizeExamName(result) !== "VEDI REFERTO"
       );
     }
 
-    return !value && !result;
+    return cells[CONFIG.valueColumn]!==undefined && !value && !result;
   }
 
   function getEmptyEumedExams() {
@@ -600,9 +633,9 @@
 
   function findExamRows(examName) {
     return getGridRows().filter(row => {
-      const cells = [...row.querySelectorAll("td.v-grid-cell")];
+      const cells = examGridCells(row);
 
-      return cells.some(cell => cell.textContent.trim() === examName);
+      return cells[CONFIG.examNameColumn]?.textContent.trim() === examName;
     });
   }
 
@@ -613,7 +646,7 @@
   const examRowSelectionCache = new Map();
 
   function scoreExamRowForSelection(row) {
-    const cells = [...row.querySelectorAll("td.v-grid-cell")];
+    const cells = examGridCells(row);
 
     const interestingColumns = [
       CONFIG.resultDateColumn,
@@ -756,7 +789,7 @@
     const row = getPreferredExamRow(examName);
     if (!row) return null;
 
-    return [...row.querySelectorAll("td.v-grid-cell")]
+    return examGridCells(row)
       .map(cell => cell.textContent.trim());
   }
 

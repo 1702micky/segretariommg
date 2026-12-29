@@ -67,8 +67,14 @@
     for (let attempt = 0; attempt < 4; attempt++) {
       const row = getPreferredExamRow(examName);
       if (!row) return null;
-      const cells = [...row.querySelectorAll("td.v-grid-cell")];
-      const preferred = cells[preferredColumn] || cells[CONFIG.examNameColumn];
+      const cells = examGridCells(row);
+      const preferred = cells[preferredColumn];
+      if (!preferred) return null;
+      if (mode==="numeric") {
+        // The numeric editor exposes three inputs in physical column order.
+        const numeric=[CONFIG.valueColumn,CONFIG.minColumn,CONFIG.maxColumn].map(i=>cells[i]);
+        if (numeric.some((cell,i)=>!cell || (i && cell.cellIndex<=numeric[i-1].cellIndex))) return null;
+      }
       const examCell = cells[CONFIG.examNameColumn];
       const target = attempt < 2 ? preferred : examCell;
       if (!target) return null;
@@ -539,7 +545,7 @@
       );
       return false;
     }
-    const cells = [...row.querySelectorAll("td.v-grid-cell")];
+    const cells = examGridCells(row);
 
     const dateCell = cells[CONFIG.resultDateColumn];
 
@@ -644,7 +650,7 @@
       const row = getPreferredExamRow(examName);
       if (!row) return;
 
-      const cells = [...row.querySelectorAll("td.v-grid-cell")];
+      const cells = examGridCells(row);
       const resetCell =
         cells[CONFIG.examNameColumn] ||
         cells[CONFIG.prescriptionDateColumn ?? 1];
@@ -898,7 +904,7 @@
 
         const cells =
           row
-            ? [...row.querySelectorAll("td.v-grid-cell")]
+            ? examGridCells(row)
             : [];
 
         const commitCell =
@@ -1004,7 +1010,7 @@
       const row = getPreferredExamRow(examName);
       if (!row) return;
 
-      const cells = [...row.querySelectorAll("td.v-grid-cell")];
+      const cells = examGridCells(row);
       const resetCell =
         cells[CONFIG.examNameColumn] ||
         cells[CONFIG.prescriptionDateColumn ?? 1];

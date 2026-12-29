@@ -263,7 +263,7 @@
       // Forza la chiusura/commit dell'editor cliccando una cella non editabile.
       const freshRow = getPreferredExamRow(examName);
       const commitCell = freshRow
-        ? [...freshRow.querySelectorAll("td.v-grid-cell")][CONFIG.prescriptionDateColumn]
+        ? examGridCells(freshRow)[CONFIG.prescriptionDateColumn]
         : null;
 
       if (commitCell) {
@@ -347,7 +347,11 @@
       return null;
     }
     const cells = [...row.querySelectorAll("td.v-grid-cell")];
-    const cell = cells[CONFIG.longReportButtonColumn];
+    const logical=examGridCells(row);
+    const original=[CONFIG.examNameColumn,CONFIG.prescriptionDateColumn,CONFIG.resultDateColumn,
+      CONFIG.valueColumn,CONFIG.resultColumn,CONFIG.minColumn,CONFIG.maxColumn].every(i=>logical[i] && logical[i]===cells[i]);
+    const labeled=cells.filter(c=>c.querySelector('[title*="referto lungo" i], [aria-label*="referto lungo" i]'));
+    const cell=labeled.length===1 ? labeled[0] : original && !labeled.length ? cells[CONFIG.longReportButtonColumn] : null;
 
     if (!cell) {
       console.error(

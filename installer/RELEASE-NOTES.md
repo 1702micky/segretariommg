@@ -1,4 +1,6 @@
-Segretario MMG 0.16.104
+Segretario MMG 0.16.105
+
+Accertamenti. La ricerca usa il nome della colonna anche con intestazioni riordinate o dati facoltativi assenti. Le date di prescrizione, esito e prelievo restano distinte. Una colonna di destinazione non identificabile non viene usata per la compilazione.
 
 La revisione clinica e il prospetto farmaci riconoscono i prodotti dalla colonna Farmaco / presidio sanitario o Farmaco. La lettura funziona anche senza posologia, quantità o data di prescrizione e con le colonne in ordine diverso.
 
