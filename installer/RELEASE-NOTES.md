@@ -1,5 +1,5 @@
-Segretario MMG 0.16.99
+Segretario MMG 0.16.100
 
-Referti ULSS 6. Emocromo, immunofenotipizzazione e protidogramma vengono separati anche su più pagine. La voce 91.47.C_2 conserva la sezione linfocitaria con le conclusioni. Migliorati la verifica IA, la scelta delle unità riportate dal laboratorio e i limiti di riferimento. Nell’anteprima dei non prescritti sono consultabili anche le fasce contestuali e le note sui campioni non eseguiti.
+Questionario CI-DXI-01_03 per RM e TC. Riconosciute entrambe le date di nascita, la riga del nominativo nel consenso e le caselle tra parentesi quadre. Le risposte restano manuali. Le date e i valori renali richiedono dati verificabili e spazio sufficiente per le unità. Usare il modulo vuoto.
 
 Per aggiornare chiudi Chrome e usa Aggiorna-Segretario. Il Setup Windows pilota non è firmato. In caso di rilevamento antivirus interrompi l’installazione.

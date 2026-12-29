@@ -119,9 +119,81 @@
     return rects;
   }
 
-  function printedBoxes(text, occupied) {
+
+  // CI-DXI-01_03 uses Calibri dots split across several PDF text runs.
+  // Distances in points are relative to the printed labels on this edition.
+  function contrastQuestionnaire(text, printed, occupied, warnings) {
+    if (!text.some(t=>/^CI-DXI-01_03\b/i.test(t.text)) ||
+        !text.some(t=>t.text==="QUESTIONARIO MDC")) return false;
+    const near=(a,dx,re,width)=>text.filter(t=>Math.abs(t.rect[1]-a.rect[1])<1 &&
+      Math.abs(t.rect[0]-a.rect[0]-dx)<2 && re.test(t.text) &&
+      (width==null || Math.abs(t.rect[2]-t.rect[0]-width)<2));
+    for (const a of text) {
+      const [x,y,,top]=a.rect;
+      const box=(l,r)=>[x+l,y,x+r,top];
+      const has=(...args)=>near(a,...args).length===1;
+      const add=(key,label,rect,parts,skip,compact=false)=>{
+        printed.push({item:a,key,label,rect,parts,skip,compact});
+      };
+      if (/^Data di nascita:$/i.test(a.text) && has(61,/^…$/,6) &&
+          has(67,/^[.]+\s*\/$/,15) && has(82,/^[.…]+\s*\/[.…]+$/,56)) {
+        const skip=text.filter(t=>Math.abs(t.rect[1]-y)<1 && t.rect[0]>x+59 &&
+          t.rect[2]<x+140 && /^[.…/ ]+$/.test(t.text));
+        if (skip.length===3) add("birth",a.text,box(61,138),
+          [box(61,76),box(83,97),box(104,138)],skip);
+      }
+      if (/^Io sottoscritto$/i.test(a.text) && has(347,/^nato il$/i)) {
+        const line=near(a,62,/^[.…]+$/,281);
+        if (line.length===1) add("fullNameSurnameFirst","Cognome e nome",line[0].rect,null,line);
+      }
+      if (/^Data:\s*[.…]+\/[.…]+\/[.…]+$/i.test(a.text) &&
+          has(112,/^firma del Medico Curante \/ Richiedente$/i) && Math.abs(a.rect[2]-x-101)<2) {
+        add("doctorDate","Data medico",box(20,101),[box(20,40),box(44,64),box(68,101)]);
+      }
+      if (a.text==="Creatininemia" && has(55,/^eseguita in data$/i,58) &&
+          has(255,/^Filtrato Glomerulare \(eGFR\)$/i,105)) {
+        for (const [key,label,start,end,re,width] of [
+          ["creatinine","Creatininemia",115,249,/^[.…]+, valore: [.…]+$/,92],
+          ["vfg","VFG",363,560,/^eseguito in data [.…]+, valore: [.…]+$/,165]
+        ]) {
+          const line=near(a,start,re,width);
+          if (line.length!==1) continue;
+          const tail=text.filter(t=>Math.abs(t.rect[1]-y)<1 && t.rect[0]>=line[0].rect[2]-1 &&
+            t.rect[2]<=x+end+1 && /^[.…]+$/.test(t.text)).sort((u,v)=>u.rect[0]-v.rect[0]);
+          if (!tail.length || Math.abs(tail.at(-1).rect[2]-x-end)>1 ||
+              tail.some((t,i)=>Math.abs(t.rect[0]-(tail[i-1]||line[0]).rect[2])>1)) continue;
+          const date=key==="vfg" ? 423 : 115;
+          const row=box(date,end);
+          const skip=[...line,...tail];
+          if (occupied.some(r=>overlap(row,r)) || text.some(t=>!skip.includes(t)&&overlap(row,t.rect))) {
+            warnings.push(label+" già compilata o ambigua. Controlla il modulo originale.");
+            continue;
+          }
+          add(key+"Date","Data "+label,box(date,date+54),null,skip,true);
+          add(key,label,box(date+86,end),null,skip,true);
+        }
+      }
+    }
+    return true;
+  }
+
+  function printedBoxes(text, occupied, contrast) {
     const boxes=[];
     for (const item of text) {
+      if (contrast) {
+        const token=/^\[(Sì|No|M|F)\](?:\s|$)/i.exec(item.text);
+        const empty=item.text==="[" && text.some(t=>t.text==="]" &&
+          Math.abs(t.rect[1]-item.rect[1])<1 && Math.abs(t.rect[0]-item.rect[0]-10)<2);
+        if (token || empty) {
+          const [x,y]=item.rect, w=item.h*0.85;
+          const answer=empty ? "" : /^s/i.test(token[1]) ? "yes" : /^no/i.test(token[1]) ? "no" : token[1].toUpperCase();
+          const center=x+(empty ? 6 : answer==="no" ? 8 : 6);
+          const rect=[center-w/2,y+1,center+w/2,y+1+w];
+          const locked=occupied.some(r=>overlap(rect,r)) || text.some(t=>t!==item && overlap(rect,t.rect));
+          boxes.push({rect,answer,locked,bracket:true});
+          continue;
+        }
+      }
       // Some symbol fonts map a hollow square to NUL. Require the known
       // 778-unit glyph width on this page as well as a leading symbol.
       const bracket=/^\[\s+\]/.exec(item.text);
@@ -302,7 +374,14 @@
     const markings=annotations.filter(a => a.rect?.length===4 &&
       a.rect.every(Number.isFinite) && a.rect[2]>a.rect[0] && a.rect[3]>a.rect[1]);
     const occupied=[...overlays,...markings.map(m=>m.rect)];
-    result.boxes=printedBoxes(text,occupied);
+    const contrast=contrastQuestionnaire(text,printed,occupied,result.warnings);
+    result.boxes=printedBoxes(text,occupied,contrast);
+    if (contrast && result.boxes.length && result.boxes.filter(b=>!b.answer).length===2) {
+      const pair=result.boxes.filter(b=>!b.answer);
+      if (Math.abs(pair[0].rect[1]-pair[1].rect[1])<1) {
+        for (const b of pair) { b.group=result.boxes.indexOf(pair[0]); b.locked=pair.some(t=>t.locked); }
+      }
+    }
     const dateLabels=text.filter(t=>/^Data$/i.test(t.text) && text.some(other=>
       /^medico curante \(timbro e firma\)$/i.test(other.text) && other.rect[0]>t.rect[2] &&
       Math.abs(other.rect[1]-t.rect[1])<2));
@@ -311,9 +390,9 @@
         date.rect[1]-t.rect[1]>12 && date.rect[1]-t.rect[1]<26 && t.rect[2]-t.rect[0]>=70);
       if (lines.length===1) printed.push({item:lines[0],key:"doctorDate",rect:lines[0].rect});
     }
-    for (const {item,...field} of printed) {
+    for (const {item,skip,...field} of printed) {
       const busy=printed.filter(f=>f.key===field.key).length!==1 ||
-        occupied.some(r=>overlap(field.rect,r)) || text.some(t=>t!==item && overlap(field.rect,t.rect));
+        occupied.some(r=>overlap(field.rect,r)) || text.some(t=>t!==item && !skip?.includes(t) && overlap(field.rect,t.rect));
       diagnostics.push("Campo stampato " + field.key + (busy ? " occupato o ambiguo" : " riconosciuto"));
       if (busy) { result.warnings.push("Spazio già occupato o ambiguo, verifica il modulo originale."); continue; }
       if (field.key==="doctorDate") result.doctorDate=field;

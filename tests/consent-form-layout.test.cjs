@@ -158,3 +158,33 @@ test("date is available only next to the requesting physician's signature, never
   assert.equal((await read("FIRMA DEL MEDICO RADIOLOGO")).doctorDate,undefined);
   assert.equal((await read("FIRMA DELL’UTENTE")).doctorDate,undefined);
 });
+
+test("CI-DXI separates the two birth dates and locks marked alternatives",async()=>{
+  const items=[t("CI-DXI-01_03",10,10,60),t("QUESTIONARIO MDC",200,740,100),
+    t("Data di Nascita:",20,670,58),t("…",81,670,6),t(".... /",87,670,15),t("….… /……….....…",102,670,56),
+    t("Io sottoscritto",14,180,58),t("………………",76,180,281),t("nato il",361,180,27),t("…………",391,180,92),
+    t("[Sì]",30,420,12),t("[No] Esempio",48,420,65),t("[M]",300,690,13),t("[F]",320,690,10),
+    t("Data: …../…../……",30,305,101),t("firma del Medico Curante / Richiedente",142,305,127)];
+  const r=await readPage(page({items}),OPS);
+  assert.deepEqual(r.flat.map(f=>f.key),["birth","fullNameSurnameFirst","birth"]);
+  assert.equal(r.flat[0].parts.length,3);
+  assert.equal(r.doctorDate.parts.length,3);
+  assert.equal(r.boxes.length,4);
+  assert.deepEqual(r.warnings,[]);
+  const filled=await readPage(page({items:[...items,t("01",82,672,10)],annotations:[{rect:[51,420,60,427]}]}),OPS);
+  assert.deepEqual(filled.flat.map(f=>f.key),["fullNameSurnameFirst","birth"]);
+  assert.deepEqual(filled.boxes.map(b=>b.locked),[true,true,false,false]);
+  assert.equal((await readPage(page({items:items.slice(1)}),OPS)).boxes.length,0);
+});
+
+test("CI-DXI keeps independent dates and units and skips occupied renal rows",async()=>{
+  const items=[t("CI-DXI-01_03",10,10,60),t("QUESTIONARIO MDC",200,740,100),
+    t("Creatininemia",20,477,53),t("eseguita in data",75,477,58),t("………….., valore: …",135,477,92),
+    t(".",227,477,2),t("………….",229,477,40),t("Filtrato Glomerulare (eGFR)",275,477,105),
+    t("eseguito in data …………., valore: ………",383,477,165),t("..",548,477,5),t("………….",553,477,27)];
+  const r=await readPage(page({items}),OPS);
+  assert.deepEqual(r.flat.map(f=>f.key),["creatinineDate","creatinine","vfgDate","vfg"]);
+  assert.ok(r.flat.every(f=>f.compact && !f.unit && !f.paired));
+  const filled=await readPage(page({items:[...items,t("1",225,479,5)]}),OPS);
+  assert.deepEqual(filled.flat.map(f=>f.key),["vfgDate","vfg"]);
+});

@@ -2586,7 +2586,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     const fields = signatureButton && !mixed ? {} : {
       fullName: "Nominativo", fullNameNameFirst: "Nome e cognome", fullNameSurnameFirst: "Cognome e nome", name: "Nome", surname: "Cognome", birth: "Data di nascita",
       birthPlace: "Luogo di nascita", taxId: "Codice fiscale", address: "Indirizzo",
-      weight: "Peso", weightDate: "Data peso", creatinine: "Creatinina (con unità)", creatinineDate: "Data creatinina", vfg: "VFG (con unità)",
+      weight: "Peso", weightDate: "Data peso", creatinine: "Creatinina (con unità)", creatinineDate: "Data creatinina", vfg: "VFG (con unità)", vfgDate: "Data VFG",
       manual: "Testo libero", mark: "Segna una casella (X)"
     };
     fields.signature = "Firma del medico richiedente (MMG)";
@@ -2701,12 +2701,14 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         };
       }
       for (const placement of placements) {
-        if (placement.key!=="doctorDate") {
-          const row = appendDocumentElement(list, "div", fields[placement.key] + " · pagina " + placement.page + " · " + placement.value + (placement.suggestion ? " · proposta " : " "));
+        if (placement.key!=="doctorDate" && (!placement.dateGroup || placement.firstPart)) {
+          const row = appendDocumentElement(list, "div", fields[placement.key] + " · pagina " + placement.page + " · " + (placement.dateGroup?.value || placement.value) + (placement.suggestion ? " · proposta " : " "));
           const remove = appendDocumentElement(row, "button", "Rimuovi");
           remove.onclick = () => {
             if (session.busy) return;
-            placements.splice(placements.indexOf(placement), 1);
+            if (placement.dateGroup) {
+              for (let i=placements.length-1;i>=0;i--) if (placements[i].dateGroup===placement.dateGroup) placements.splice(i,1);
+            } else placements.splice(placements.indexOf(placement), 1);
             renderPlacements();
           };
         }
@@ -2879,7 +2881,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     const screen = [...view.convertToViewportPoint(left,bottom), ...view.convertToViewportPoint(right,top)];
     const x = Math.min(screen[0],screen[2]), y = Math.min(screen[1],screen[3]);
     const width = Math.abs(screen[2]-screen[0]), height = Math.abs(screen[3]-screen[1]);
-    let fontSize = candidate.paired || (candidate.printed && candidate.key==="creatinine") ? 7 :
+    let fontSize = candidate.compact || candidate.paired || (candidate.printed && candidate.key==="creatinine") ? 7 :
       candidate.inline ? Math.min(11, height / view.scale) : 11;
     if (candidate.printed && candidate.key==="fullNameSurnameFirst") {
       ctx.font = fontSize * view.scale + "px Arial";
@@ -2888,7 +2890,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     }
     ctx.font = fontSize * view.scale + "px Arial";
     const textWidth = ctx.measureText(value).width;
-    const compact = candidate.paired || (candidate.printed && candidate.key==="creatinine");
+    const compact = candidate.compact || candidate.paired || (candidate.printed && candidate.key==="creatinine");
     if (textWidth + (compact ? 2 : 6) * view.scale > width || height < 7 * view.scale) return null;
     if (!candidate.inline) {
       const original = consentPlacement(view, x + 2 * view.scale, y, textWidth, value);
@@ -2982,6 +2984,16 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
           const view = page.getViewport({ scale: 1.4 });
           for (const candidate of layout.flat) {
             const value = consentValue(candidate, patient);
+            if (candidate.key==="birth" && candidate.parts && /^\d{2}\/\d{2}\/\d{4}$/.test(value)) {
+              const digits=value.split("/");
+              const group=candidate.parts.map((rect,i)=>consentSuggestedPlacement(view,ctx,
+                {...candidate,rect,compact:true},digits[i],number));
+              if (group.every(Boolean)) {
+                const dateGroup={value};
+                group.forEach((part,i)=>placements.push({...part,dateGroup,firstPart:i===0}));
+              } else warnings.push("Data di nascita: spazio da verificare.");
+              continue;
+            }
             const placement = consentSuggestedPlacement(view, ctx, candidate, value, number);
             report.push("Spazio " + candidate.key + " = " + (placement ? "proposto" :
               value ? "spazio o posizione non adatti" : consentMissingReason(candidate, patient)));
@@ -2996,7 +3008,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     if (documentSession !== session || session.consentFile !== file || documentFile.files?.[0] !== file) return;
     if (!sameVisitChart(session.chart) || !currentConsentPatient(patient)) throw new Error("La cartella è cambiata. Rileggi il modulo.");
     const {fields, placements} = form;
-    report.push("Proposte grafiche=" + placements.length + ", coppie sì/no=" + form.questions.length +
+    report.push("Proposte grafiche=" + placements.filter(p=>!p.dateGroup || p.firstPart).length + ", coppie sì/no=" + form.questions.length +
       ", pagine oltre il limite=" + Math.max(0, form.totalPages - 20));
     if (!form.flat && !fields.length && !form.questions.length && !form.allowStamp) {
       throw new Error("Il modulo contiene campi non compilabili da questa estensione.");
@@ -3024,7 +3036,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         " · Nome: " + patient.values.name + (patient.values.birth ? " · Data di nascita: " + patient.values.birth : ""));
     }
     consentMeasurementsPanel(session,patient);
-    if (placements.some(p=>p.key==="vfg")) appendDocumentElement(documentResult,"p",
+    if (placements.some(p=>p.key==="vfg" && !p.value.includes(" "))) appendDocumentElement(documentResult,"p",
       "VFG proposto come numero. Controlla sul referto unità e data del prelievo prima di esportare. La data condivisa resta manuale.");
     for (const warning of [...new Set(form.warnings)]) {
       const row = appendDocumentElement(documentResult, "p", warning);
@@ -3033,7 +3045,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     if (form.flat) {
       appendDocumentElement(documentResult, "p", "Verifica le proposte sulla pagina. Le crocette richiedono un clic sul punto scelto; nessuna viene apposta automaticamente.");
       const count=[...form.boxes.values()].reduce((total,targets)=>total+targets.length,0);
-      documentStatus.textContent = "Lettura completata · Proposte da verificare: " + placements.length +
+      documentStatus.textContent = "Lettura completata · Proposte da verificare: " + placements.filter(p=>!p.dateGroup || p.firstPart).length +
         " · Caselle rilevate: " + count;
       await showConsentPageEditor(session, patient, file, form.totalPages, placements, null, false, form.boxes, form.doctorDates);
       return;
