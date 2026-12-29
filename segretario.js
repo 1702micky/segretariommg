@@ -2328,7 +2328,16 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         else if (row.measuredOn) usable.push(row);
       }
       const choice=confirmed?.[kind];
-      if (choice && pending[kind].some(row=>JSON.stringify(row)===choice.id)) {
+      const selected=choice && pending[kind].find(row=>JSON.stringify(row)===choice.id);
+      if (selected && kind==="weight" && !selected.measuredOn && !choice.row.measuredOn &&
+          choice.row.unit==="kg" && selected.value===choice.row.raw) {
+        const weight=data.readNumber(selected.value,choice.row.unit,kind);
+        if (weight) {
+          observations.weight={...weight,confirmedUndated:true,source:selected.source+" · conferma manuale"};
+          continue;
+        }
+      }
+      if (selected) {
         usable.push(choice.row);
       }
       observations[kind]=data.observation(usable,kind,maxAgeDays);
@@ -2371,7 +2380,8 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     const kind = /^(weight|creatinine|vfg)(Date)?$/.exec(key)?.[1];
     if (!kind) return patient.values[key] || "";
     const entry = patient.observations?.[kind];
-    if (!entry?.date || (unit && unit !== entry.unit)) return "";
+    if (!entry?.date && !(key==="weight" && entry?.confirmedUndated && entry.unit==="kg")) return "";
+    if (unit && unit !== entry.unit) return "";
     if (key.endsWith("Date")) return entry.date;
     if (definition.paired && kind === "vfg") {
       const cr = patient.observations.creatinine;
@@ -2814,7 +2824,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     line.className="row warning";
     const id=JSON.stringify(row);
     const chosen=patient.confirmed?.[kind]?.id===id;
-    const dateLabel=kind==="weight" ? "Data misurazione" : "Data prelievo";
+    const dateLabel=kind==="weight" ? "Data misurazione (facoltativa)" : "Data prelievo";
     appendDocumentElement(line,"p",row.source + " · " + label + " " + row.value + " " + row.unit +
       (row.measuredOn ? " · " + dateLabel + " " + row.measuredOn :
         row.displayDate ? " · Data visualizzata " + row.displayDate + " (da verificare)" : ""));
@@ -2840,7 +2850,9 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         const candidate={raw:row.value,unit:row.unit||unit.value,measuredOn:row.measuredOn||input.value,
           source:row.source+" · conferma manuale"};
         const result=SegretarioConsentData.observation([candidate],kind,patient.maxAgeDays);
-        if (!result.date) { documentStatus.textContent=result.reason; return; }
+        const undatedWeight=kind==="weight" && !candidate.measuredOn && input.validity.valid &&
+          candidate.unit==="kg" && SegretarioConsentData.readNumber(candidate.raw,candidate.unit,kind);
+        if (!result.date && !undatedWeight) { documentStatus.textContent=result.reason; return; }
         confirmed[kind]={id,row:candidate};
       }
       session.measurementReview={sourceKey:patient.sourceKey,title:patient.title,confirmed};
@@ -2853,12 +2865,12 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       appendDocumentElement(documentResult,"p","Sono leggibili solo le sezioni caricate nella cartella. Mostra Dati fisiologici e Accertamenti, poi premi Leggi modulo e cartella.");
     }
     if (Object.values(patient.pending).some(rows=>rows.length)) {
-      appendDocumentElement(documentResult,"p","Verifica data e unità alla fonte. La conferma ricalcola il modulo e cancella le modifiche manuali in anteprima.");
+      appendDocumentElement(documentResult,"p","Verifica le unità e le date di prelievo. Puoi confermare il peso senza data se è ancora valido. In questo caso il limite di giorni non è verificabile. La conferma ricalcola il modulo e cancella le modifiche manuali in anteprima.");
     }
     for (const [kind,label] of [["weight","Peso"],["creatinine","Creatininemia"],["vfg","VFG"]]) {
       const reading = patient.observations[kind];
-      appendDocumentElement(documentResult, "p", reading.date
-        ? label + ": " + reading.value + " " + reading.unit + " · " + reading.date + " · " + reading.source
+      appendDocumentElement(documentResult, "p", reading.date || reading.confirmedUndated
+        ? label + ": " + reading.value + " " + reading.unit + " · " + (reading.date || "senza data") + " · " + reading.source
         : label + ": non precompilato. " + reading.reason + ".");
       for (const row of patient.pending[kind]) consentReviewControl(session,patient,kind,label,row);
     }
@@ -2926,7 +2938,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       const entry = patient.observations[key] || {};
       const reason = entry.reason || "";
       lines.push(key + " = " + (entry.date ? "disponibile" :
-        reason.startsWith("Misura da verificare") ? "conferma necessaria" :
+        entry.confirmedUndated ? "confermato senza data" : reason.startsWith("Misura da verificare") ? "conferma necessaria" :
         reason.startsWith("Nessun dato") ? "fonte strutturata assente" :
         reason.startsWith("Data mancante") ? "data non valida" :
         reason.startsWith("Il dato supera") ? "oltre il limite temporale" :

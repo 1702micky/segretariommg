@@ -815,3 +815,19 @@ test("confirmation belongs only to the same candidate and still respects the age
   rows.weight[0].raw="73";
   assert.equal(context.consentReadings({rows},120,choice).observations.weight.value,undefined);
 });
+
+test("only explicit weight confirmation can omit the measurement date",()=>{
+  const rows={weight:context.SegretarioConsentData.weightPanel("Peso 71 kg"),creatinine:[],vfg:[]};
+  const initial=context.consentReadings({rows},120);
+  assert.equal(context.consentValue({key:"weight"},initial),"");
+  const choice={weight:{id:JSON.stringify(initial.pending.weight[0]),row:{measuredOn:"",raw:"71",unit:"kg",source:"synthetic"}}};
+  const patient=context.consentReadings({rows},120,choice);
+  assert.equal(context.consentValue({key:"weight",unit:"kg"},patient),"71");
+  assert.equal(context.consentValue({key:"weight"},patient),"71 kg");
+  assert.equal(context.consentValue({key:"weightDate"},patient),"");
+  for(const key of ["creatinine","vfg"]) {
+    assert.equal(context.consentValue({key},{observations:{[key]:patient.observations.weight}}),"");
+  }
+  rows.weight[0].raw="73";
+  assert.equal(context.consentValue({key:"weight"},context.consentReadings({rows},120,choice)),"");
+});
