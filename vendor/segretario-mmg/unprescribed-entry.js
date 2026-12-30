@@ -894,8 +894,8 @@
     await sleep([180, 450, 750, 1100][Math.min(attemptIndex, 3)]);
 
     form = getNonPrescribedForm();
-    if (!form.date || (item.complexKind ? !form.result :
-        !form.value || (item.refMin && !form.min) || (item.refMax && !form.max))) {
+    const warnings = [];
+    if (!form.date || (item.complexKind ? !form.result : !form.value)) {
       return {success:false,item,field:"Campo richiesto mancante o ambiguo"};
     }
     if (!(await setNonPrescribedDate(form.date, item.reportDate))) {
@@ -922,22 +922,16 @@
         return { success: false, item, field: "Valore" };
       }
 
-      if (item.refMin) {
+      for (const [key,value,label] of [["min",item.refMin,"Minimo"],["max",item.refMax,"Massimo"]]) {
         form = getNonPrescribedForm();
-        if (!(await replaceFormInput(form.min, item.refMin, true))) {
-          return { success: false, item, field: "Minimo" };
+        const expected = String(value ?? "").trim();
+        if (!expected) {
+          if (form[key]) await clearFormInput(form[key]);
+        } else if (!form[key]) {
+          warnings.push({exam:item.exam,field:label+" non inserito ("+expected+"), campo assente o ambiguo"});
+        } else if (!(await replaceFormInput(form[key], expected, true))) {
+          return { success:false,item,field:label };
         }
-      } else {
-        await clearFormInput(form.min);
-      }
-
-      if (item.refMax) {
-        form = getNonPrescribedForm();
-        if (!(await replaceFormInput(form.max, item.refMax, true))) {
-          return { success: false, item, field: "Massimo" };
-        }
-      } else {
-        await clearFormInput(form.max);
       }
 
       form = getNonPrescribedForm();
@@ -966,11 +960,11 @@
       [4600, 5200, 6000, 6800][Math.min(attemptIndex, 3)]
     );
     if (!row) {
-      return { success: false, item, field: "Riga non comparsa nella tabella" };
+      return { success: false, item, warnings, field: "Riga non comparsa nella tabella" };
     }
 
     await sleep(80);
-    return { success: true, item, row };
+    return { success: true, item, row, warnings };
   }
 
   async function writeNonPrescribedItem(item) {
@@ -985,7 +979,7 @@
         await sleep([0, 650, 900, 1200][attemptIndex]);
         const lateRow = findNonPrescribedMatchingRowAfter(beforeCount, item);
         if (lateRow) {
-          return { success: true, item, row: lateRow, retries: attemptIndex };
+          return { success: true, item, warnings:lastResult?.warnings, row: lateRow, retries: attemptIndex };
         }
       }
 
@@ -1038,6 +1032,7 @@
         return { success: false, completed, warnings, failed: item, stats };
       }
 
+      warnings.push(...(result.warnings || []));
       completed.push(item);
     }
 

@@ -2854,12 +2854,30 @@ test('editor: reordered columns and reverse DOM input order never swap value, mi
   }
 });
 
-test('missing requested columns block the row before writing, unrelated missing columns are optional',async()=>{
-  const all=['Accertamento','Valore','Minimo','Massimo','Data esito'];
-  for(const absent of all){
-    const {c,writes}=syntheticReportGrid(all.filter(x=>x!==absent));
-    await assert.rejects(c.setExamRecords([{exam:'TEST',value:'5',refMin:'2',refMax:'8',reportDate:'2026-03-01'}]),/mancante o ambigua/);
-    assert.deepEqual(writes,[]);
+test('missing core columns skip only that row, missing limits preserve date and value',async()=>{
+  const all=['Massimo','Accertamento','Valore','Data esito','Minimo'];
+  for(const absent of [...all.map(x=>[x]),['Minimo','Massimo']]){
+    const {c,writes,cells}=syntheticReportGrid(all.filter(x=>!absent.includes(x)));
+    c.setExamDateResilient=async(exam,date)=>{
+      assert.equal(date,'2026-03-01');
+      writes.push('Data esito');
+      return true;
+    };
+    const item={exam:'TEST',value:'5',refMin:'2',refMax:'8',reportDate:'2026-03-01'};
+    const result=await c.setExamRecords([{...item,exam:'MISSING'},item]);
+    assert.ok(result.fieldWarnings[0].skipped);
+    if(absent.some(x=>['Accertamento','Valore','Data esito'].includes(x))){
+      assert.equal(result.completed.length,0);
+      assert.deepEqual(writes,[]);
+      continue;
+    }
+    assert.equal(result.completed.length,1);
+    assert.equal(writes[0],'Data esito');
+    assert.equal(result.fieldWarnings.length,1+absent.length);
+    for(const field of absent) assert.ok(result.fieldWarnings.some(w=>w.omitted &&
+      w.field===(field==='Minimo'?'Min':'Max') && w.expected===(field==='Minimo'?'2':'8')));
+    for(const cell of cells.filter(x=>x.name!=='Data esito'))
+      assert.equal(cell.textContent,({Accertamento:'TEST',Valore:'5',Minimo:'2',Massimo:'8'})[cell.name]);
   }
   const {c,writes}=syntheticReportGrid(['Valore','Accertamento']);
   assert.ok((await c.setExamRecord({exam:'TEST',value:'7'})).allVerified);
@@ -2915,4 +2933,28 @@ test('long report action cannot fall back to a button in a former column positio
   assert.equal(c.longReportButton({querySelectorAll:()=>[unrelated]}),null);
   assert.equal(c.longReportButton({querySelectorAll:()=>[correct,unrelated]}),correct);
   assert.equal(c.longReportButton({querySelectorAll:()=>[correct,button('Referto lungo')]}),null);
+});
+
+test('non-prescribed exams keep date and value and report absent limits on each row',async()=>{
+  const form={accertamento:{},date:{},value:{},max:{}};
+  const writes=[];
+  const c=load(['writeNonPrescribedItemAttempt','writeNonPrescribedItem','writeNonPrescribedItems'],{
+    getNonPrescribedForm:()=>form,getNonPrescribedTotalRowCount:()=>0,
+    chooseNonPrescribedAccertamento:async()=>true,focusNonPrescribedDateAfterAccertamento:async()=>{},
+    setNonPrescribedDate:async(input,date)=>{assert.equal(input,form.date);writes.push(date);return true;},
+    replaceFormInput:async(input,value)=>{writes.push(input===form.value?'v'+value:'max'+value);return true;},
+    findNonPrescribedConfirmButton:async()=>({}),vaadinClick:()=>{},waitForNonPrescribedRowAdded:async()=>({})
+  });
+  const result=await c.writeNonPrescribedItems(['A','B'].map(exam=>({exam,reportDate:'2026-03-01',value:'5',refMin:0,refMax:'9'})));
+  assert.equal(result.completed.length,2);
+  assert.deepEqual(writes,['2026-03-01','v5','max9','2026-03-01','v5','max9']);
+  assert.equal(result.warnings.length,2);
+  assert.match(result.warnings[1].field,/Minimo non inserito .0/);
+});
+
+test('missing limits summary names each exam and escapes input',()=>{
+  const c=load(['omittedExamSummary'],{escapeHtml:s=>s.replaceAll('<','&lt;')});
+  const html=c.omittedExamSummary([{exam:'<A',field:'Min',expected:'0',omitted:true},
+    {exam:'B',field:'Max',expected:'5',omitted:true}]);
+  assert.match(html,/&lt;A — Minimo non inserito .0.*B — Massimo non inserito .5/);
 });

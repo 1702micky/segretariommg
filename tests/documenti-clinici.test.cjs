@@ -791,7 +791,7 @@ test("consent reads dashboard panel and reordered visible Eumed result columns t
   vm.runInContext(source.slice(source.indexOf("  function clinicalGrid("),source.indexOf("  function readClinicalDashboard("))+source.slice(start,end),scope);
   const sources=scope.consentSources();
   const result=scope.consentReadings(sources,120);
-  assert.equal(result.pending.weight[0].value,"74");
+  assert.equal(result.observations.weight.value,"74");
   assert.equal(result.pending.creatinine[0].value,"0,84");
   assert.equal(result.pending.vfg[0].value,"91");
   assert.equal(result.pending.vfg[0].displayDate,"11/10/2025");
@@ -802,26 +802,24 @@ test("consent reads dashboard panel and reordered visible Eumed result columns t
   assert.doesNotMatch(report,/0,84|2025|74 kg|91 mL/);
 });
 
-test("confirmation belongs only to the same candidate and still respects the age limit",()=>{
-  const today=new Date();
-  const date=[today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),String(today.getDate()).padStart(2,"0")].join("-");
+test("automatic weight respects recency, units and conflicting measurements",()=>{
   const rows={weight:context.SegretarioConsentData.weightPanel("Peso 71 kg"),creatinine:[],vfg:[]};
-  const candidate=context.consentReadings({rows},120).pending.weight[0];
-  const choice={weight:{id:JSON.stringify(candidate),row:{measuredOn:date,raw:"71",unit:"kg",source:"synthetic"}}};
-  assert.equal(context.consentReadings({rows},120,choice).observations.weight.value,"71");
-  choice.weight.row.measuredOn="01/01/2000";
-  assert.equal(context.consentReadings({rows},120,choice).observations.weight.value,undefined);
-  choice.weight.row.measuredOn=date;
-  rows.weight[0].raw="73";
-  assert.equal(context.consentReadings({rows},120,choice).observations.weight.value,undefined);
+  const get=()=>context.consentReadings({rows},120).observations.weight.value;
+  const row=rows.weight[0];
+  row.measuredOn="01/01/2000";
+  assert.equal(get(),undefined);
+  row.measuredOn="";
+  row.unit="";
+  assert.equal(get(),undefined);
+  row.unit="kg";
+  rows.weight.push({...row,raw:"73"});
+  assert.equal(get(),undefined);
 });
 
-test("only explicit weight confirmation can omit the measurement date",()=>{
+test("automatic weight never supplies a measurement date or lab result",()=>{
   const rows={weight:context.SegretarioConsentData.weightPanel("Peso 71 kg"),creatinine:[],vfg:[]};
-  const initial=context.consentReadings({rows},120);
-  assert.equal(context.consentValue({key:"weight"},initial),"");
-  const choice={weight:{id:JSON.stringify(initial.pending.weight[0]),row:{measuredOn:"",raw:"71",unit:"kg",source:"synthetic"}}};
-  const patient=context.consentReadings({rows},120,choice);
+  const patient=context.consentReadings({rows},120);
+  assert.equal(patient.pending.weight.length,0);
   assert.equal(context.consentValue({key:"weight",unit:"kg"},patient),"71");
   assert.equal(context.consentValue({key:"weight"},patient),"71 kg");
   assert.equal(context.consentValue({key:"weightDate"},patient),"");
@@ -829,10 +827,10 @@ test("only explicit weight confirmation can omit the measurement date",()=>{
     assert.equal(context.consentValue({key},{observations:{[key]:patient.observations.weight}}),"");
   }
   rows.weight[0].raw="73";
-  assert.equal(context.consentValue({key:"weight"},context.consentReadings({rows},120,choice)),"");
+  assert.equal(context.consentValue({key:"weight"},context.consentReadings({rows},120)),"73 kg");
 });
 
-test("Colpo d'occhio reads only the visible height and weight shortcut, pending confirmation",()=>{
+test("Colpo d'occhio reads only the visible height and weight shortcut, without confirmation",()=>{
   const visible={getClientRects:()=>[1]};
   const shortcut=(innerText,icon="\ue6b2")=>({...visible,querySelector:s=>
     s===".v-icon.Vaadin-Icons" ? {textContent:icon} : s===".v-nativebutton-caption" ? {...visible,innerText} : null});
@@ -843,17 +841,14 @@ test("Colpo d'occhio reads only the visible height and weight shortcut, pending 
   const sources=scope.consentSources();
   assert.equal(sources.rows.weight.length,1);
   const result=scope.consentReadings(sources,120);
-  assert.equal(scope.consentValue({key:"weight"},result),"");
-  const row=result.pending.weight[0];
-  assert.equal(row.value,"64");
-  assert.equal(row.unit,"kg");
-  const choice={weight:{id:JSON.stringify(row),row:{measuredOn:"",raw:row.value,unit:row.unit}}};
-  const patient=scope.consentReadings(sources,120,choice);
+  assert.equal(result.pending.weight.length,0);
+  const patient=result;
+  assert.equal(scope.consentValue({key:"height"},patient),"168 cm");
   assert.equal(scope.consentValue({key:"weight",unit:"kg"},patient),"64");
   assert.equal(scope.consentValue({key:"weightDate"},patient),"");
   buttons=[shortcut("168 × 64,5")];
   assert.equal(scope.consentSources().rows.weight[0].raw,"64,5");
-  assert.equal(scope.consentReadings(scope.consentSources(),120,choice).observations.weight.value,undefined);
+  assert.equal(scope.consentReadings(scope.consentSources(),120).observations.weight.value,"64,5");
   for(const list of [[shortcut("122 x 80","\ue700")],[shortcut("122 / 80")],[shortcut("--")],
       [shortcut("168 x 0")],[shortcut("168 x 64"),shortcut("175 x 83")],
       [{...shortcut("168 x 64"),getClientRects:()=>[]}]]) {
@@ -877,7 +872,7 @@ test("switching signer removes the previous identity together with its mark",()=
 });
 
 test("height follows only the confirmed dashboard pair, renal entries retain labels and units",()=>{
-  const patient={observations:{weight:{height:"168",value:"64",unit:"kg",confirmedUndated:true},
+  const patient={observations:{weight:{height:"168",value:"64",unit:"kg",undated:true},
     creatinine:{value:"0,85",unit:"mg/dL",date:"12/01/2026"},vfg:{value:"90",unit:"mL/min",date:"12/01/2026"}}};
   assert.equal(context.consentValue({key:"height"},patient),"168 cm");
   assert.equal(context.consentValue({key:"height"},{observations:{}}),"");

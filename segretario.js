@@ -2365,16 +2365,29 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         if (review) pending[kind].push(review);
         else if (row.measuredOn) usable.push(row);
       }
-      const choice=confirmed?.[kind];
-      const selected=choice && pending[kind].find(row=>JSON.stringify(row)===choice.id);
-      if (selected && kind==="weight" && !selected.measuredOn && !choice.row.measuredOn &&
-          choice.row.unit==="kg" && selected.value===choice.row.raw) {
-        const weight=data.readNumber(selected.value,choice.row.unit,kind);
-        if (weight) {
-          observations.weight={...weight,height:selected.height,confirmedUndated:true,source:selected.source+" · conferma manuale"};
+      if (kind==="weight") {
+        const dated=rows.filter(row=>row.measuredOn);
+        const undated=rows.filter(row=>!row.measuredOn);
+        const weight=data.observation(dated,kind,maxAgeDays);
+        pending.weight=[];
+        observations.weight=weight;
+        if (!undated.length || (dated.length && !weight.date)) continue;
+        const values=undated.map(row=>!row.displayDate && !row.estimated && row.source &&
+          data.readNumber(row.raw,row.unit,kind));
+        const first=values[0];
+        const kg=value=>Number(value.replace(",","."));
+        if (!first || values.some(v=>!v || kg(v.value)!==kg(first.value)) ||
+            (weight.date && kg(weight.value)!==kg(first.value))) {
+          observations.weight={reason:"Peso discordante o non verificabile in kg"};
           continue;
         }
+        const row=undated.find(r=>r.shortcut) || undated[0];
+        observations.weight=weight.date ? {...weight,height:row.height} :
+          {...first,height:row.height,undated:true,source:row.source};
+        continue;
       }
+      const choice=confirmed?.[kind];
+      const selected=choice && pending[kind].find(row=>JSON.stringify(row)===choice.id);
       if (selected) {
         usable.push(choice.row);
       }
@@ -2422,7 +2435,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     const kind = /^(weight|creatinine|vfg)(Date)?$/.exec(key)?.[1];
     if (!kind) return patient.values[key] || "";
     const entry = patient.observations?.[kind];
-    if (!entry?.date && !(key==="weight" && entry?.confirmedUndated && entry.unit==="kg")) return "";
+    if (!entry?.date && !(key==="weight" && entry?.undated && entry.unit==="kg")) return "";
     if (unit && unit !== entry.unit) return "";
     if (key.endsWith("Date")) return entry.date;
     if (definition.renalLabel) return (kind==="vfg" ? "eGFR " : "Cr ") + entry.value + " " + entry.unit;
@@ -2634,6 +2647,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
 
   function consentDoctorDate(view,field,page,now=new Date()) {
     const digits=[String(now.getDate()).padStart(2,"0"),String(now.getMonth()+1).padStart(2,"0"),String(now.getFullYear())];
+    const dateGroup={value:digits.join("/")};
     const parts=field.parts || [field.rect];
     const results=[];
     for (const [i,rect] of parts.entries()) {
@@ -2641,7 +2655,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       const size=field.parts ? 8 : 10;
       const area=consentBox(view,x+view.scale,y-view.scale,(rect[2]-rect[0]-1)*view.scale,(size+2)*view.scale);
       if (!area) return [];
-      results.push({...area,key:"doctorDate",value:field.parts ? digits[i] : digits.join("/"),page,fontSize:size});
+      results.push({...area,key:"doctorDate",dateGroup,firstPart:i===0,value:field.parts ? digits[i] : digits.join("/"),page,fontSize:size});
     }
     return results;
   }
@@ -2880,14 +2894,14 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     line.className="row warning";
     const id=JSON.stringify(row);
     const chosen=patient.confirmed?.[kind]?.id===id;
-    const dateLabel=kind==="weight" ? "Data misurazione (facoltativa)" : "Data prelievo";
+    const dateLabel="Data prelievo";
     appendDocumentElement(line,"p",row.source + " · " + label + " " + row.value + " " + row.unit +
       (row.measuredOn ? " · " + dateLabel + " " + row.measuredOn :
         row.displayDate ? " · Data visualizzata " + row.displayDate + " (da verificare)" : ""));
     const unit=appendDocumentElement(line,"select","");
     unit.setAttribute("aria-label","Unità " + label);
     unit.hidden=!!row.unit || chosen;
-    const units={weight:["kg"],creatinine:["mg/dL","µmol/L"],vfg:["mL/min","mL/min/1,73m²"]};
+    const units={creatinine:["mg/dL","µmol/L"],vfg:["mL/min","mL/min/1,73m²"]};
     for (const option of ["",...units[kind]]) appendDocumentElement(unit,"option",option || "Seleziona unità").value=option;
     const date=appendDocumentElement(line,"label",dateLabel+" ");
     date.hidden=!!row.measuredOn || row.shortcut===true || chosen;
@@ -2906,9 +2920,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         const candidate={raw:row.value,unit:row.unit||unit.value,measuredOn:row.measuredOn||input.value,
           source:row.source+" · conferma manuale"};
         const result=SegretarioConsentData.observation([candidate],kind,patient.maxAgeDays);
-        const undatedWeight=kind==="weight" && !candidate.measuredOn && input.validity.valid &&
-          candidate.unit==="kg" && SegretarioConsentData.readNumber(candidate.raw,candidate.unit,kind);
-        if (!result.date && !undatedWeight) { documentStatus.textContent=result.reason; return; }
+        if (!result.date) { documentStatus.textContent=result.reason; return; }
         confirmed[kind]={id,row:candidate};
       }
       session.measurementReview={sourceKey:patient.sourceKey,title:patient.title,confirmed};
@@ -2921,11 +2933,11 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       appendDocumentElement(documentResult,"p","Sono leggibili solo le sezioni caricate nella cartella. Mostra il pulsante altezza × peso o Dati fisiologici e la tabella Accertamenti, poi premi Leggi modulo e cartella.");
     }
     if (Object.values(patient.pending).some(rows=>rows.length)) {
-      appendDocumentElement(documentResult,"p","Verifica le unità e le date di prelievo. Puoi confermare il peso senza data se è ancora valido. In questo caso il limite di giorni non è verificabile. La conferma ricalcola il modulo e cancella le modifiche manuali in anteprima.");
+      appendDocumentElement(documentResult,"p","Verifica le unità e le date di prelievo. La conferma ricalcola il modulo e cancella le modifiche manuali in anteprima.");
     }
     for (const [kind,label] of [["weight","Peso"],["creatinine","Creatininemia"],["vfg","VFG"]]) {
       const reading = patient.observations[kind];
-      appendDocumentElement(documentResult, "p", reading.date || reading.confirmedUndated
+      appendDocumentElement(documentResult, "p", reading.date || reading.undated
         ? label + ": " + reading.value + " " + reading.unit + " · " + (reading.date || "senza data") + " · " + reading.source
         : label + ": non precompilato. " + reading.reason + ".");
       for (const row of patient.pending[kind]) consentReviewControl(session,patient,kind,label,row);
@@ -2994,7 +3006,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       const entry = patient.observations[key] || {};
       const reason = entry.reason || "";
       lines.push(key + " = " + (entry.date ? "disponibile" :
-        entry.confirmedUndated ? "confermato senza data" : reason.startsWith("Misura da verificare") ? "conferma necessaria" :
+        entry.undated ? "automatico senza data" : reason.startsWith("Misura da verificare") ? "conferma necessaria" :
         reason.startsWith("Nessun dato") ? "fonte strutturata assente" :
         reason.startsWith("Data mancante") ? "data non valida" :
         reason.startsWith("Il dato supera") ? "oltre il limite temporale" :
@@ -3050,6 +3062,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
             continue;
           }
           const view = page.getViewport({ scale: 1.4 });
+          if (layout.doctorDate) placements.push(...consentDoctorDate(view,layout.doctorDate,number));
           for (const box of layout.boxes) {
             if (!box.identity || box.locked) continue;
             box.suggestions=box.identity.map(f=>consentSuggestedPlacement(view,ctx,{...f,printed:true},
@@ -4265,6 +4278,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         );
 
       for (const item of numericSnapshot) {
+        if (numericFieldStatusMap.get(item.exam)?.skipped) continue;
         const dateWarning =
           numericDateWarningMap.get(item.exam);
 
@@ -4316,7 +4330,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
                 ? `
                   <span class="small">
                     ${
-                      minStatus?.verified
+                      minStatus?.omitted ? "Min non inserito" : minStatus?.verified
                         ? `Min verificato → <b>${escapeHtml(item.refMin)}</b>`
                         : `
                           ⚠ Min da controllare:
@@ -4338,7 +4352,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
                 ? `
                   <span class="small">
                     ${
-                      maxStatus?.verified
+                      maxStatus?.omitted ? "Max non inserito" : maxStatus?.verified
                         ? `Max verificato → <b>${escapeHtml(item.refMax)}</b>`
                         : `
                           ⚠ Max da controllare:
@@ -4389,9 +4403,9 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       const valueWarningCount =
         fieldWarnings.filter(x => x.field === "Valore").length;
       const minWarningCount =
-        fieldWarnings.filter(x => x.field === "Min").length;
+        fieldWarnings.filter(x => x.field === "Min" && !x.omitted).length;
       const maxWarningCount =
-        fieldWarnings.filter(x => x.field === "Max").length;
+        fieldWarnings.filter(x => x.field === "Max" && !x.omitted).length;
 
       resultsBox.innerHTML =
         successHtml.join("") +
@@ -4403,7 +4417,8 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
                 : "✓ Tutti i campi richiesti sono stati scritti e verificati."
             }
             <br>
-            ${numericSnapshot.length} risultati numerici ·
+            ${omittedExamSummary(fieldWarnings)}
+            ${numericResult.completed.length} risultati numerici ·
             ${longSnapshot.length} referti lunghi.
             ${
               valueWarningCount
@@ -5892,6 +5907,14 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     };
   }
 
+  function omittedExamSummary(warnings=[]) {
+    return warnings.filter(w=>w.omitted || w.skipped).map(w=>{
+      const detail=w.skipped ? "Riga non compilata, "+w.field+" mancante o ambiguo" :
+        (w.field==="Min" ? "Minimo" : "Massimo")+" non inserito ("+w.expected+"), colonna assente o ambigua";
+      return "⚠ "+escapeHtml(w.exam)+" — "+escapeHtml(detail)+"<br>";
+    }).join("");
+  }
+
   function mergeCompileWarnings(...numericResults) {
     const fieldWarnings=[], dateWarnings=[];
     for(const r of numericResults){fieldWarnings.push(...(r?.fieldWarnings||[]));dateWarnings.push(...(r?.dateWarnings||[]));}
@@ -6516,12 +6539,12 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
 
       const minWarnings =
         (compileWarnings.fieldWarnings || [])
-          .filter(x => x.field === "Min")
+          .filter(x => x.field === "Min" && !x.omitted)
           .length;
 
       const maxWarnings =
         (compileWarnings.fieldWarnings || [])
-          .filter(x => x.field === "Max")
+          .filter(x => x.field === "Max" && !x.omitted)
           .length;
 
       const dateWarnings =
@@ -6570,6 +6593,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         `<div class="summary">
           <b>${noVerifiedResults ? "ANALISI TERMINATA · nessun risultato verificato" : "INSERIMENTO AUTOMATICO completato"}</b><br>
           ${noVerifiedResults ? "Nessun valore è stato compilato automaticamente. Controlla il referto originale e gli esami da inserire manualmente.<br>" : ""}
+          ${omittedExamSummary(compileWarnings.fieldWarnings)}
           Accertamenti indicizzati in Eumed: ${gridScan.count}<br>
           Esami da compilare in Eumed: ${targetExams.length}<br>
           <details><summary>Dettagli dell’analisi</summary>

@@ -993,13 +993,22 @@
       await ensureExamRowVisible(item.exam,2,item.reportDate || "");
       const row=getPreferredExamRow(item.exam,item.reportDate || "");
       const available=row && examGridCells(row);
-      if (available?.[CONFIG.examNameColumn]?.textContent.trim()!==item.exam)
-        throw new Error("Riga mancante o ambigua. Rileggi gli accertamenti.");
-      const required=[[item.reportDate,CONFIG.resultDateColumn,"Data esito"],[item.value,CONFIG.valueColumn,"Valore"],
-        [item.refMin,CONFIG.minColumn,"Minimo"],[item.refMax,CONFIG.maxColumn,"Massimo"]];
-      for (const [value,column,label] of required) {
-        if (String(value??"").trim() && !available?.[column])
-          throw new Error("Colonna mancante o ambigua per "+item.exam+" · "+label+". Riga non compilata.");
+      const missing = available?.[CONFIG.examNameColumn]?.textContent.trim() !== item.exam
+        ? "Accertamento" : !available[CONFIG.valueColumn] ? "Valore" :
+          item.reportDate && !available[CONFIG.resultDateColumn] ? "Data esito" : "";
+      if (missing) {
+        fieldWarnings.push({exam:item.exam,field:missing,skipped:true});
+        fieldStatus.push({exam:item.exam,skipped:true,fields:{},allVerified:false});
+        continue;
+      }
+      const writable = {...item};
+      const omitted = {};
+      for (const [key,prop,column,label] of [["min","refMin",CONFIG.minColumn,"Min"],["max","refMax",CONFIG.maxColumn,"Max"]]) {
+        const expected = String(item[prop] ?? "").trim();
+        if (expected && !available[column]) {
+          writable[prop] = "";
+          omitted[key] = {label,expected,current:"",requested:true,verified:false,omitted:true};
+        }
       }
       let dateWasImmediatelyVerified = !item.reportDate;
 
@@ -1038,7 +1047,11 @@
       );
 
       const status =
-        await setExamRecord(item);
+        await setExamRecord(writable);
+      if (Object.keys(omitted).length) {
+        Object.assign(status.fields,omitted);
+        status.allVerified=false;
+      }
 
       completed.push(item);
       fieldStatus.push(status);
@@ -1053,6 +1066,7 @@
           fieldWarnings.push({
             exam: item.exam,
             field: field.label,
+            omitted: !!field.omitted,
             expected: field.expected,
             current: field.current
           });
