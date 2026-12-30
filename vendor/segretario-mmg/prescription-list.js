@@ -145,7 +145,7 @@
         return sides.length > 1 && sides.every(resolvesOne) ? sides : [part];
       });
     if (plainLines && ((plainLines.length > 1 && plainLines.every(resolvesOne)) ||
-        (plainLines.length === 1 && /^urinocoltura\b/i.test(plainLines[0]) && !/[,;+]/.test(plainLines[0])))) {
+        (plainLines.length === 1 && prescriptionUrineCulture(plainLines[0]) !== null && !/[,;+]/.test(plainLines[0])))) {
       progressCallback?.({phase:'prescription_qwen_done',count:plainLines.length});
       return {items:plainLines.map(raw_label=>({raw_label,evidence:raw_label})),uncertain:[]};
     }
@@ -364,6 +364,17 @@ Output JSON compatto:
     return candidates.length === 1 ? candidates[0] : null;
   }
 
+  function prescriptionUrineCulture(label) {
+    const text=normalizeExamName(String(label || "").replace(/['’‘ʼ]/g," "));
+    const short=/^(?:(?:TEST|ESAME) )?(?:URINO|URO) ?C[OU]LTURA\b/;
+    const full=/^(?:ESAME COLTURALE|(?:ESAME DI )?COLTURA) (?:(?:DELLA|DELLE|DELL|DI) )?URIN[AE]\b/;
+    const base=short.exec(text) || full.exec(text);
+    if (!base) return null;
+    // Conserva tutte le specifiche dopo il nome, anche se non sono nel catalogo.
+    return text.slice(base[0].length).trim().replace(/^(?:URINOCOLTURA|UROCOLTURA)\b/,"").trim()
+      .replace(/^DA /,"");
+  }
+
   function preferredPrescriptionCatalogEntry(label, context = {}) {
     const raw = sanitizeCreationCatalogAlias(label);
     const n = normalizeExamName(raw);
@@ -387,8 +398,8 @@ Output JSON compatto:
     const direct = directCatalogCodeFromPrescriptionLabel(raw);
     if (direct) return direct;
     // La descrizione comune del catalogo non distingue le modalità di raccolta.
-    const culture = normalizeExamName(label).match(/^URINOCOLTURA(?: (?:DA )?(.+))?$/);
-    if (culture) {
+    const culture = prescriptionUrineCulture(label);
+    if (culture !== null) {
       const codes = new Map([
         ["","90.94.2_5"], ["MITTO INTERMEDIO","90.94.2_5"],
         ["NEFROSTOMIA DESTRA","90.94.2_2"], ["NEFROSTOMIA DX","90.94.2_2"],
@@ -396,7 +407,7 @@ Output JSON compatto:
         ["CATETERE A PERMANENZA","90.94.2_3"], ["CATETERISMO SINGOLO","90.94.2_4"],
         ["PEDIATRICA","90.94.2_8"]
       ]);
-      const code=codes.get(culture[1] || "");
+      const code=codes.get(culture);
       return code ? findCatalogEntryByCode(code) : null;
     }
     const immunoglobulin = n.match(/^IMMUNOGLOBULINE IG([AGM])(?: ([SU]))?$/);
@@ -588,7 +599,7 @@ Output JSON compatto:
         continue;
       }
       const preferred = preferredPrescriptionCatalogEntry(label, context);
-      if (!preferred && /^URINOCOLTURA\b/.test(n)) {
+      if (!preferred && prescriptionUrineCulture(label) !== null) {
         uncertain.push({text:label,reason:"Verificare la modalità di raccolta e il codice dell’urinocoltura"});
         continue;
       }

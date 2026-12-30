@@ -317,7 +317,7 @@ test('cell boundaries are preserved when row textContent joins the exam to a num
 
 test('prescription synonyms select real catalog entries without confusing glycated albumin', () => {
   const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, '../lab_catalog.json'), 'utf8')).entries;
-  const context = load(['normalizeExamName', 'sanitizeCreationCatalogAlias', 'preferredPrescriptionCatalogEntry'], {
+  const context = load(['normalizeExamName', 'sanitizeCreationCatalogAlias', 'prescriptionUrineCulture', 'preferredPrescriptionCatalogEntry'], {
     directCatalogCodeFromPrescriptionLabel: () => null,
     findCatalogEntryByCode: code => catalog.find(entry => entry.code === code),
     isMolecularMicrobiologyText: () => false,
@@ -336,7 +336,7 @@ function resolverContext() {
     'sanitizeCreationCatalogAlias', 'serologyFamilyState', 'preferredCreationCatalogDecision',
     'creationCatalogScore', 'matchCatalogForCreation', 'buildUnprescribedDecisionContext',
     'buildPrescriptionDecisionContext', 'isMolecularMicrobiologyText',
-    'directCatalogCodeFromPrescriptionLabel', 'preferredPrescriptionCatalogEntry', 'resolvePrescriptionListItems'],
+    'directCatalogCodeFromPrescriptionLabel', 'prescriptionUrineCulture', 'preferredPrescriptionCatalogEntry', 'resolvePrescriptionListItems'],
     { labCatalog: catalog });
   return context;
 }
@@ -2983,4 +2983,21 @@ test('prescription: bare urinocoltura selects only midstream even with nephrosto
   assert.equal(parse('urinocoltura da mitto intermedio').resolved[0].catalogCode,'90.94.2_5');
   c.labCatalog=c.labCatalog.filter(x=>x.code!=='90.94.2_5');
   assert.equal(parse('urinocoltura').uncertain.length,1);
+});
+
+test('prescription: urine culture variants preserve explicit collection and exclude routine urine tests',async()=>{
+  const c=resolverContext();
+  load(['splitPrescriptionAnalysisText','extractPrescriptionListWithQwenText'],{},c);
+  for(const name of ["esame colturale urina","esame colturale dell'urina","ESAME COLTURALE DELL’URINA",
+    "esame colturale dell' urina","esame colturale urine","esame colturale delle urine","urocoltura",
+    "uro-coltura","urinocultura","urocultura","esame di coltura delle urine","coltura di urina",
+    "coltura urine","coltura dell’urina","test urinocoltura","esame colturale dell'urina [urinocoltura]"]){
+    const payload=await c.extractPrescriptionListWithQwenText(name);
+    assert.deepEqual(Array.from(c.resolvePrescriptionListItems(payload.items).resolved,x=>x.catalogCode),['90.94.2_5'],name);
+    assert.equal(c.preferredPrescriptionCatalogEntry(name+' da nefrostomia destra').code,'90.94.2_2');
+    assert.equal(c.resolvePrescriptionListItems([{raw_label:name+' da catetere'}]).uncertain.length,1);
+  }
+  assert.equal(c.resolvePrescriptionListItems([{raw_label:'esame urine'}]).resolved[0].catalogCode,'90.44.3_0');
+  for(const label of ['esame colturale feci','esame urine','urina','coltura del sedimento urinario'])
+    assert.equal(c.prescriptionUrineCulture(label),null);
 });
