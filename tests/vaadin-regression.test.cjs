@@ -2958,3 +2958,29 @@ test('missing limits summary names each exam and escapes input',()=>{
     {exam:'B',field:'Max',expected:'5',omitted:true}]);
   assert.match(html,/&lt;A — Minimo non inserito .0.*B — Massimo non inserito .5/);
 });
+
+test('prescription: bare urinocoltura selects only midstream even with nephrostomy listed first',async()=>{
+  const c=resolverContext();
+  load(['splitPrescriptionAnalysisText','extractPrescriptionListWithQwenText','prescriptionRowText',
+    'normalizePrescriptionRowText','prescriptionRowMatchesItem','prescriptionCatalogOptionEvidence'],{},c);
+  c.filterSelectCandidateScore=()=>9000;
+  const parse=label=>c.resolvePrescriptionListItems([{raw_label:label}]);
+  const payload=await c.extractPrescriptionListWithQwenText('urinocoltura');
+  const [item]=c.resolvePrescriptionListItems(payload.items).resolved;
+  assert.equal(item.catalogCode,'90.94.2_5');
+  assert.match(item.exam,/MITTO INTERMEDIO/);
+  const score=textContent=>c.prescriptionCatalogOptionEvidence({textContent},item).score;
+  for(const [suffix,code] of [['da nefrostomia destra','2'],['da nefrostomia sx','6'],
+      ['da catetere a permanenza','3'],['da cateterismo singolo','4'],['pediatrica','8']]){
+    assert.equal(parse('urinocoltura '+suffix).resolved[0].catalogCode,'90.94.2_'+code);
+    assert.equal(score('90.94.2(90.94.2_'+code+') - URINOCOLTURA '+suffix),0);
+    assert.equal(score('URINOCOLTURA '+suffix),0);
+  }
+  assert.equal(score('90.94.2(90.94.2_5) - URINOCOLTURA DA NEFROSTOMIA DESTRA'),0);
+  assert.equal(score('90.94.2(90.94.2_5) - URINOCOLTURA DA MITTO INTERMEDIO'),12000);
+  assert.equal(score('URINOCOLTURA'),0);
+  assert.equal(parse('urinocoltura da nefrostomia').uncertain.length,1);
+  assert.equal(parse('urinocoltura da mitto intermedio').resolved[0].catalogCode,'90.94.2_5');
+  c.labCatalog=c.labCatalog.filter(x=>x.code!=='90.94.2_5');
+  assert.equal(parse('urinocoltura').uncertain.length,1);
+});

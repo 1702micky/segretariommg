@@ -144,7 +144,8 @@
         });
         return sides.length > 1 && sides.every(resolvesOne) ? sides : [part];
       });
-    if (plainLines && plainLines.length > 1 && plainLines.every(resolvesOne)) {
+    if (plainLines && ((plainLines.length > 1 && plainLines.every(resolvesOne)) ||
+        (plainLines.length === 1 && /^urinocoltura\b/i.test(plainLines[0]) && !/[,;+]/.test(plainLines[0])))) {
       progressCallback?.({phase:'prescription_qwen_done',count:plainLines.length});
       return {items:plainLines.map(raw_label=>({raw_label,evidence:raw_label})),uncertain:[]};
     }
@@ -385,6 +386,19 @@ Output JSON compatto:
     }
     const direct = directCatalogCodeFromPrescriptionLabel(raw);
     if (direct) return direct;
+    // La descrizione comune del catalogo non distingue le modalità di raccolta.
+    const culture = normalizeExamName(label).match(/^URINOCOLTURA(?: (?:DA )?(.+))?$/);
+    if (culture) {
+      const codes = new Map([
+        ["","90.94.2_5"], ["MITTO INTERMEDIO","90.94.2_5"],
+        ["NEFROSTOMIA DESTRA","90.94.2_2"], ["NEFROSTOMIA DX","90.94.2_2"],
+        ["NEFROSTOMIA SINISTRA","90.94.2_6"], ["NEFROSTOMIA SX","90.94.2_6"],
+        ["CATETERE A PERMANENZA","90.94.2_3"], ["CATETERISMO SINGOLO","90.94.2_4"],
+        ["PEDIATRICA","90.94.2_8"]
+      ]);
+      const code=codes.get(culture[1] || "");
+      return code ? findCatalogEntryByCode(code) : null;
+    }
     const immunoglobulin = n.match(/^IMMUNOGLOBULINE IG([AGM])(?: ([SU]))?$/);
     if (immunoglobulin) {
       const codes = {
@@ -574,6 +588,10 @@ Output JSON compatto:
         continue;
       }
       const preferred = preferredPrescriptionCatalogEntry(label, context);
+      if (!preferred && /^URINOCOLTURA\b/.test(n)) {
+        uncertain.push({text:label,reason:"Verificare la modalità di raccolta e il codice dell’urinocoltura"});
+        continue;
+      }
       let match = preferred
         ? { entry: preferred, score: 4000, preferred: true }
         : matchCatalogForCreation(label, context);
@@ -717,6 +735,19 @@ Output JSON compatto:
       const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       return new RegExp(`(^|[^A-Z0-9])${escaped}([^A-Z0-9]|$)`).test(text);
     };
+    const cultureCode = item?.catalogCode || item?.catalogEntry?.code;
+    if (/^90\.94\.2_\d+$/.test(cultureCode)) {
+      const full = normalizePrescriptionRowText(prescriptionRowText(row));
+      const variants = [...prescriptionRowText(row).matchAll(/\b90\.94\.2_(\d+)\b/g)];
+      const suffix = cultureCode.split("_")[1];
+      if (variants.some(m=>m[1]!==suffix)) return false;
+      const specific = {"2":/\bNEFROSTOMIA (?:DX|DESTRA)\b/,"3":/\bCATETERE A PERMANENZA\b/,
+        "4":/\bCATETERISMO SINGOLO\b/,"5":/\bMITTO INTERMEDIO\b/,
+        "6":/\bNEFROSTOMIA (?:SX|SINISTRA)\b/,"8":/\bPEDIATRICA\b/};
+      if (Object.entries(specific).some(([id,re])=>id!==suffix && re.test(full))) return false;
+      if (suffix==="5" && /\b(?:NEFROSTOMIA|CATETERE|CATETERISMO|PEDIATRICA)\b/.test(full)) return false;
+      return variants.length>0 || (/\bURINOCOLTURA\b/.test(full) && !!specific[suffix]?.test(full));
+    }
     if (code && containsWhole(code)) return true;
     const names = [item?.catalogEntry?.name, item?.exam, ...(item?.catalogEntry?.aliases || [])]
       .filter(Boolean).map(sanitizeCreationCatalogAlias).map(normalizePrescriptionRowText);
@@ -829,7 +860,9 @@ Output JSON compatto:
     const text = sanitizeCreationCatalogAlias(originalText);
     const codes = text.toUpperCase().match(/\b(?:\d{2}\.\d{2}\.[A-Z0-9]+|G\d\.\d+)(?:_[A-Z0-9]+)?\b/g) || [];
     const codeExact = codes.includes(String(item.catalogCode || item.catalogEntry?.code || "").toUpperCase());
-    const codeConflict = codes.length > 0 && !codeExact;
+    const culture = /^90\.94\.2_\d+$/.test(item.catalogCode || item.catalogEntry?.code);
+    const codeConflict = (codes.length > 0 && !codeExact) ||
+      (culture && !prescriptionRowMatchesItem(option,item));
     const caption = normalizePrescriptionRowText(text.replace(/\b(?:\d{2}\.\d{2}\.[A-Z0-9]+|G\d\.\d+)(?:_[A-Z0-9]+)?\b/gi, ""));
     const names = [item.catalogEntry?.name, item.exam, ...(item.catalogEntry?.aliases || [])]
       .filter(Boolean).map(sanitizeCreationCatalogAlias).filter(Boolean);
