@@ -3620,7 +3620,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
         <b>${prescriptionListItems.length} esami pronti per la prescrizione.</b>
         ${prescriptionListUncertain.length ? `<br>⚠ ${prescriptionListUncertain.length} voci da verificare/non associate.` : ""}
         <br><br>
-        La priorità verrà lasciata vuota. L'esenzione resta affidata alla logica automatica di Eumed.
+        La priorità verrà lasciata vuota. Se Eumed chiede l’esenzione, scegli tu nella finestra Prescrizione.
         <br>Nessun pulsante <b>Ricette</b> viene premuto automaticamente.
       </div>
     `);
@@ -3727,7 +3727,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
             <div class="summary">
               Prescrizione ${current}/${pendingTotal}<br>
               <b>${escapeHtml(item.catalogCode)}</b> · ${escapeHtml(item.exam)}
-              <br><br>Selezione catalogo → esenzione automatica → priorità vuota → conferma riga.
+              <br><br>Se Eumed chiede l’esenzione, scegli Concedi o Non concedere nella finestra Prescrizione. La lista attende la tua scelta.
             </div>
           `;
         },

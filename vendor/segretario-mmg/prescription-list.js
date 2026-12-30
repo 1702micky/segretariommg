@@ -145,11 +145,23 @@
         return sides.length > 1 && sides.every(resolvesOne) ? sides : [part];
       });
     if (plainLines && ((plainLines.length > 1 && plainLines.every(resolvesOne)) ||
+        (plainLines.length === 1 && /^(?:s )?(?:bilirubina|bilirubinemia|bili|bil)\b/i.test(plainLines[0]) &&
+          preferredPrescriptionCatalogEntry(plainLines[0])?.code==="90.10.5_3") ||
         (plainLines.length === 1 && prescriptionUrineCulture(plainLines[0]) !== null && !/[,;+]/.test(plainLines[0])))) {
       progressCallback?.({phase:'prescription_qwen_done',count:plainLines.length});
       return {items:plainLines.map(raw_label=>({raw_label,evidence:raw_label})),uncertain:[]};
     }
-    const chunks=splitPrescriptionAnalysisText(text), items=[], uncertain=[];
+    const items=[], uncertain=[];
+    // Una riga già identificata resta intera anche se altre richiedono l'IA.
+    const chunks=splitPrescriptionAnalysisText(text).map(chunk=>{
+      if (selective) return chunk;
+      return chunk.split('\n').filter(line=>{
+        if (!/^(?:s )?(?:bilirubina|bilirubinemia|bili|bil)\b/i.test(line) ||
+            preferredPrescriptionCatalogEntry(line)?.code!=="90.10.5_3") return true;
+        items.push({raw_label:line,evidence:line});
+        return false;
+      }).join('\n');
+    }).filter(Boolean);
     let activeBatch=0;
     const read=async(chunk,depth=0)=>{
       try {
@@ -395,6 +407,12 @@ Output JSON compatto:
     if (/^CATECOLAMINE (?:URINARIE|URINE|U)$/.test(n)) {
       return findCatalogEntryByCode("CATE");
     }
+    if (/^(?:S )?(?:BILIRUBINA|BILIRUBINEMIA|BILI|BIL)(?: TOT(?:ALE|ALI)?)?(?: (?:E )?(?:FRAZ(?:IONATA|IONI)?(?: DIRETTA ED? INDIRETTA)?|DIRETTA(?: ED? INDIRETTA)?))?(?: REFLEX)?(?: S| SIERICA| EMATICA| SANGUE| PLASMATICA)?$/.test(n)
+        && !/^(?:BIL|BILI)$/.test(n) && (!/\bDIRETTA\b/.test(n) || /\bTOT(?:ALE)?\b/.test(n))) return findCatalogEntryByCode("90.10.5_3");
+    if (/^(?:PROTEINURIA|PROTEINE URINE)(?: DELLE)? 24 ?(?:H|ORE)$/.test(n)) return findCatalogEntryByCode("90.38.5_4");
+    if (/^CORTISOLO (?:URINARIO|URINE|U)(?: DELLE)? 24 ?(?:H|ORE)$/.test(n)) return findCatalogEntryByCode("90.15.3_4");
+    if (/^(?:ESAME COLTURALE ESSUDATO|TAMPONE) AURICOLARE (DX|DESTRO|SX|SINISTRO)$/.test(n))
+      return findCatalogEntryByCode(/ (DX|DESTRO)$/.test(n) ? "90.93.8_2" : "90.93.8_3");
     const direct = directCatalogCodeFromPrescriptionLabel(raw);
     if (direct) return direct;
     // La descrizione comune del catalogo non distingue le modalità di raccolta.
@@ -483,6 +501,26 @@ Output JSON compatto:
     }
     if (n === "GLICATA") return findCatalogEntryByCode("90.28.1_0");
     const routineSynonyms = {
+      "ESTRADIOLO":"90.19.2_2", "ESTRADIOLO SIERICO":"90.19.2_2",
+      "SODIO":"90.40.4_2", "POTASSIO":"90.37.4_2", "CLORO":"90.13.3_2",
+      "MAGNESIO":"90.32.5_2", "MAGNESIO TOTALE":"90.32.5_2", "CALCIO":"90.11.4_2",
+      "CALCIO TOTALE":"90.11.4_2", "CLORURO":"90.13.3_2", "UREA":"90.44.1_6",
+      "RAME":"90.39.4_2", "ZINCO":"90.45.4_2", "ALBUMINA":"90.05.1_2",
+      "ALBUMINA SIERICA":"90.05.1_2", "TELOPEPTIDE C TERMINALE DEL COLLAGENE TIPO 1 CTX SIERICO":"90.41.6_2",
+      "EMOCROMO":"90.62.2_2", "EMOCROMO COMPLETO CON FORMULA":"90.62.2_2",
+      "EMOCROMO COMPLETO":"90.62.2_2", "EMOCROMO CON FORMULA":"90.62.2_2",
+      "TRANSFERRINA":"90.42.5_2", "LIPASI":"90.30.2_2", "PROLATTINA":"90.38.2_2",
+      "MICROALBUMINURIA":"90.33.4_2", "PROTEINE TOTALI":"90.38.5_2",
+      "PTH":"90.35.5_2", "PARATORMONE":"90.35.5_2", "FSH":"90.23.3_2",
+      "LH":"90.32.3_2", "CPK":"90.15.4_2", "CK":"90.15.4_2",
+      "CALCITONINA":"90.11.5_2", "TRIPTASI":"90.42.B_2", "GASTRINA":"90.26.1_2",
+      "EMOCOLTURA":"90.94.1_2", "TOXO":"TOXOPAB",
+      "CLEARANCE CREATININA":"90.16.4_0", "CLEARANCE DELLA CREATININA":"90.16.4_0",
+      "CREATININA CLEARANCE":"90.16.4_0", "PROTEINURIA":"90.38.5_3",
+      "PROTEINURIA SPOT":"90.38.5_3", "PROTEINE URINE":"90.38.5_3",
+      "CORTISOLO SALIVARE MATTINO":"90.15.3_6", "CORTISOLO SALIVARE SERA":"90.15.3_7",
+      "RENINA IN CLINOSTATISMO":"90.40.2_2", "RENINA IN ORTOSTATISMO":"90.40.2_3",
+      "ALDOSTERONE IN CLINOSTATISMO":"90.05.3_2", "ALDOSTERONE IN ORTOSTATISMO":"90.05.3_3",
       "PTT": "90.76.1_0",
       "APTT": "90.76.1_0",
       "GOT": "90.09.2_0",
@@ -594,11 +632,18 @@ Output JSON compatto:
         continue;
       }
 
-      if (/BILIRUBINA/.test(n) && /\bDIRETTA\b|\bINDIRETTA\b/.test(n) && !/REFLEX/.test(n)) {
+      const preferred = preferredPrescriptionCatalogEntry(label, context);
+      if (!preferred && /BILIRUBINA/.test(n) && /\bDIRETTA\b|\bINDIRETTA\b/.test(n) && !/REFLEX/.test(n)) {
         uncertain.push({text:label,reason:"Saltata: bilirubina diretta/indiretta non prescritta autonomamente. La voce prevista e BILIRUBINA reflex 90.10.5_3."});
         continue;
       }
-      const preferred = preferredPrescriptionCatalogEntry(label, context);
+      if (!preferred && (/^(?:S )?(?:BILIRUBINA|BILIRUBINEMIA|BILI|BIL|FRAZIONATA|FRAZIONI)\b/.test(n) ||
+          /^(?:PROTROMBINA|NEUTROFILI|EOSINOFILI|EMOGLOBINA|HB|HCG|CREATINA|EMOGASANALISI|METANEFRINE|ALDOSTERONE|RENINA|RICERCA MICETI|SANGUE OCCULTO FECI|FECI SANGUE OCCULTO)$/.test(n) ||
+          /^CORTISOLO (?:URINARIO|URINE|U|SALIVARE)\b/.test(n) ||
+          /^(?:ESAME COLTURALE ESSUDATO|TAMPONE) AURICOLARE\b/.test(n))) {
+        uncertain.push({text:label,reason:"Specificare la prestazione, il campione o la modalità di raccolta"});
+        continue;
+      }
       if (!preferred && prescriptionUrineCulture(label) !== null) {
         uncertain.push({text:label,reason:"Verificare la modalità di raccolta e il codice dell’urinocoltura"});
         continue;
@@ -606,6 +651,13 @@ Output JSON compatto:
       let match = preferred
         ? { entry: preferred, score: 4000, preferred: true }
         : matchCatalogForCreation(label, context);
+
+      // Un pareggio non identifica la variante, anche se il codice padre coincide.
+      if (!preferred && match?.entry && match.candidates?.some(x=>
+          x.entry.code!==match.entry.code && x.score===match.score)) {
+        uncertain.push({text:label,reason:"Più varianti equivalenti in catalogo. Specificare la voce desiderata."});
+        continue;
+      }
 
       // Nella prescrizione una prestazione urinaria deve essere richiesta
       // esplicitamente; senza matrice preferiamo la variante sierica.
@@ -622,6 +674,13 @@ Output JSON compatto:
           : {blocked:true,reason:"Matrice urinaria non specificata nella richiesta: verificare la prestazione sierica corretta"};
       }
 
+      if (!preferred && match?.entry) {
+        const qualifiers=normalizeExamName(match.entry.name).match(/\b(?:DX|SX|DESTR[OA]|SINISTR[OA]|CLINOSTATISMO|ORTOSTATISMO|CATETERE|PEDIATRIC[AO]|NEFROSTOMIA|MUCO NASALE|MATTINO|POMERIGGIO|SERA|POST PRANDIALE|BENCE JONES|DOPO STIMOLO|24 ?H)\b/g);
+        if (qualifiers?.some(q=>!(' '+n.replace(/24 ?(?:ORE|H)/g,'24H')+' ').includes(' '+q.replace('24 H','24H')+' '))) {
+          uncertain.push({text:label,reason:"Variante specifica non indicata nella richiesta. Verificare il catalogo."});
+          continue;
+        }
+      }
       if (match?.blocked) {
         uncertain.push({ text: label, reason: match.reason || "Voce catalogo non univoca" });
         continue;
@@ -746,6 +805,11 @@ Output JSON compatto:
       const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       return new RegExp(`(^|[^A-Z0-9])${escaped}([^A-Z0-9]|$)`).test(text);
     };
+    if (item?.catalogCode==="90.10.5_3" || item?.catalogEntry?.code==="90.10.5_3") {
+      const full=normalizePrescriptionRowText(prescriptionRowText(row));
+      if (/\bALB\b|\b90 10 5 2\b/.test(full)) return false;
+      return /\b90 10 5 3\b/.test(full) || (/\bBILIRUBINA\b/.test(full) && /\bREFLEX\b/.test(full) && /\bS\b/.test(full));
+    }
     const cultureCode = item?.catalogCode || item?.catalogEntry?.code;
     if (/^90\.94\.2_\d+$/.test(cultureCode)) {
       const full = normalizePrescriptionRowText(prescriptionRowText(row));
@@ -827,9 +891,47 @@ Output JSON compatto:
     return null;
   }
 
+  async function waitPrescriptionExemption(item) {
+    const current=item._currentChart || (()=>true);
+    if (!current()) throw new Error("Cartella del paziente cambiata");
+    if (typeof document==="undefined" || !document.querySelectorAll) return;
+    const windows=()=>[...document.querySelectorAll(".v-window[role='dialog']")].filter(isActuallyVisibleInViewport);
+    const dialogs=windows();
+    if (!dialogs.length) return;
+    const dialog=dialogs[0];
+    const buttons=[...dialog.querySelectorAll(".v-button")].filter(b=>/^(Concedi|Non concedere)$/i.test(b.textContent.trim()));
+    if (dialogs.length!==1 || !/selezionare un.esenzione/i.test(dialog.textContent) ||
+        new Set(buttons.map(b=>b.textContent.trim())).size!==2)
+      throw new Error("Finestra Eumed non riconosciuta. Verificare la riga.");
+    let chosen=false;
+    const choice=event=>{
+      if (event.isTrusted && buttons.some(b=>b.contains(event.target))) chosen=true;
+    };
+    dialog.addEventListener("click",choice,true);
+    try {
+      for (let i=0;i<1800;i++) {
+        await sleep(200);
+        if (!current()) throw new Error("Cartella del paziente cambiata");
+        const visible=windows();
+        if (!visible.length) {
+          if (!chosen) throw new Error("Finestra esenzione chiusa senza scelta verificata. Controllare la riga.");
+          await sleep(250);
+          item._exemptionHandled=true;
+          if (!current() || windows().length) throw new Error("Controllare la cartella e la finestra Eumed");
+          return;
+        }
+        if (visible.length!==1 || visible[0]!==dialog) break;
+      }
+      throw new Error("Scelta dell’esenzione non verificata. Controllare la riga.");
+    } finally {
+      dialog.removeEventListener("click",choice,true);
+    }
+  }
+
   async function waitForPrescriptionRowAdded(before, item, timeoutMs = 5000) {
     const loops = Math.ceil(timeoutMs / 100);
     for (let i = 0; i < loops; i++) {
+      await waitPrescriptionExemption(item);
       const row = findNewPrescriptionRow(before, item);
       if (row) return row;
       await sleep(100);
@@ -872,8 +974,9 @@ Output JSON compatto:
     const codes = text.toUpperCase().match(/\b(?:\d{2}\.\d{2}\.[A-Z0-9]+|G\d\.\d+)(?:_[A-Z0-9]+)?\b/g) || [];
     const codeExact = codes.includes(String(item.catalogCode || item.catalogEntry?.code || "").toUpperCase());
     const culture = /^90\.94\.2_\d+$/.test(item.catalogCode || item.catalogEntry?.code);
+    const bilirubin = (item.catalogCode || item.catalogEntry?.code)==="90.10.5_3";
     const codeConflict = (codes.length > 0 && !codeExact) ||
-      (culture && !prescriptionRowMatchesItem(option,item));
+      ((culture || bilirubin) && !prescriptionRowMatchesItem(option,item));
     const caption = normalizePrescriptionRowText(text.replace(/\b(?:\d{2}\.\d{2}\.[A-Z0-9]+|G\d\.\d+)(?:_[A-Z0-9]+)?\b/gi, ""));
     const names = [item.catalogEntry?.name, item.exam, ...(item.catalogEntry?.aliases || [])]
       .filter(Boolean).map(sanitizeCreationCatalogAlias).filter(Boolean);
@@ -901,6 +1004,7 @@ Output JSON compatto:
   async function waitPrescriptionCatalogSelection(item, popup, timeoutMs = 1400) {
     let stable = 0;
     for (let elapsed = 0; elapsed <= timeoutMs; elapsed += 80) {
+      await waitPrescriptionExemption(item);
       const state = readPrescriptionCatalogSelection(item, popup);
       stable = state.success ? stable + 1 : 0;
       if (stable >= 2) return state;
@@ -910,6 +1014,7 @@ Output JSON compatto:
   }
 
   async function choosePrescriptionCatalogTarget(input, target, item) {
+    await waitPrescriptionExemption(item);
     delete item._prescriptionSelectedCaption;
     const started = Date.now();
     const queryIndex = item._diagnosticQuery = (item._diagnosticQuery || 0) + 1;
@@ -960,6 +1065,7 @@ Output JSON compatto:
     let popup = getFilterSelectPopup(option);
     // Click before blur: a synthetic Tab alone can dismiss the menu without
     // committing its highlighted item, leaving no visible item for a fallback.
+    await waitPrescriptionExemption(item);
     dispatchVaadinMouseSequence(option);
     let selected = await waitPrescriptionCatalogSelection(item, popup);
     trace(3, selected);
@@ -969,8 +1075,10 @@ Output JSON compatto:
     const form = getPrescriptionListForm();
     const current = form?.accertamento;
     if (!current) return { success: false, exactOptionFound: true };
+    await waitPrescriptionExemption(item);
     dispatchLegacyKey(current, "keydown", "Tab", "Tab", 9);
     dispatchLegacyKey(current, "keyup", "Tab", "Tab", 9);
+    await waitPrescriptionExemption(item);
     try { eumedAction(form.exemption, "focus", { preventScroll: true }); } catch {}
     selected = await waitPrescriptionCatalogSelection(item, popup, 1800);
     trace(4, selected);
@@ -980,6 +1088,7 @@ Output JSON compatto:
     found = findOption();
     if (found.ranked.length === 1 && found.ranked[0] !== option) {
       option = found.ranked[0]; popup = getFilterSelectPopup(option);
+      await waitPrescriptionExemption(item);
       dispatchVaadinMouseSequence(option);
       selected = await waitPrescriptionCatalogSelection(item, popup);
       trace(5, selected);
@@ -987,13 +1096,15 @@ Output JSON compatto:
     return { success: selected.success, exactOptionFound: true };
   }
 
-  async function prescriptionTabTo(from, to, waitMs = 180) {
+  async function prescriptionTabTo(from, to, waitMs = 180, item) {
     if (!from || !to) return false;
     try { eumedAction(from, "focus", { preventScroll: true }); } catch { try { eumedAction(from, "focus"); } catch {} }
     dispatchLegacyKey(from, "keydown", "Tab", "Tab", 9);
     dispatchLegacyKey(from, "keyup", "Tab", "Tab", 9);
+    await waitPrescriptionExemption(item);
     try { eumedAction(from, "blur"); } catch {}
     await sleep(35);
+    await waitPrescriptionExemption(item);
     try { eumedAction(to, "focus", { preventScroll: true }); } catch { try { eumedAction(to, "focus"); } catch {} }
     await sleep(waitMs);
     return document.activeElement === to || document.activeElement !== from;
@@ -1009,6 +1120,7 @@ Output JSON compatto:
       return { success: false, item, field: "Pagina Accertamenti non riconosciuta" };
     }
 
+    await waitPrescriptionExemption(item);
     if (!(await choosePrescriptionCatalogEntry(form.accertamento, item))) {
       return { success: false, item, field: "Accertamento non selezionato dalla tendina" };
     }
@@ -1018,20 +1130,26 @@ Output JSON compatto:
     // TAB -> pulsante di conferma. Il click finale e' esplicito e locale.
     await sleep([550, 700, 900, 1100][Math.min(attemptIndex, 3)]);
 
+    await waitPrescriptionExemption(item);
     form = await waitForPrescriptionListForm(["accertamento", "exemption", "priority", "confirm"]);
     if (!form?.exemption || !form?.priority || !form?.confirm) {
       return { success: false, item, field: "Campi esenzione/priorità non disponibili" };
     }
 
-    await prescriptionTabTo(form.accertamento, form.exemption, 300);
+    await waitPrescriptionExemption(item);
+    await prescriptionTabTo(form.accertamento, form.exemption, 300, item);
+    await waitPrescriptionExemption(item);
 
     form = await waitForPrescriptionListForm(["exemption", "priority"]);
     if (!form) return { success: false, item, field: "Campi esenzione/priorità non disponibili dopo aggiornamento Eumed" };
-    await prescriptionTabTo(form.exemption, form.priority, 180);
+    await waitPrescriptionExemption(item);
+    await prescriptionTabTo(form.exemption, form.priority, 180, item);
+    await waitPrescriptionExemption(item);
 
     form = await waitForPrescriptionListForm(["priority", "confirm"]);
     if (!isCurrent()) return { success: false, item, field: "Cartella del paziente cambiata" };
     if (!form) return { success: false, item, field: "Priorità/conferma locale non disponibili dopo aggiornamento Eumed" };
+    await waitPrescriptionExemption(item);
     // Nessuna priorita': non selezioniamo alcuna voce.
     if (String(form.priority?.value || "").trim()) {
       try {
@@ -1043,11 +1161,21 @@ Output JSON compatto:
       } catch {}
     }
 
-    await prescriptionTabTo(form.priority, form.confirm, 160);
+    await waitPrescriptionExemption(item);
+    await prescriptionTabTo(form.priority, form.confirm, 160, item);
+    await waitPrescriptionExemption(item);
     form = await waitForPrescriptionListForm(["confirm"]);
     if (!isCurrent()) return { success: false, item, field: "Cartella del paziente cambiata" };
     if (!form?.confirm) return { success: false, item, field: "Conferma locale non trovata" };
 
+    await waitPrescriptionExemption(item);
+    if (item._exemptionHandled) {
+      const existing=findNewPrescriptionRow(before,item);
+      if (existing) return {success:true,item,row:existing};
+      form=getPrescriptionListForm();
+      if (!form?.confirm || !readPrescriptionCatalogSelection(item,null).success)
+        return {success:false,item,field:"Accertamento non verificato dopo l’esenzione. Controllare la riga."};
+    }
     item.prescriptionPendingSnapshot = before;
     vaadinClick(form.confirm);
     if (typeof recordDiagnosticEvent === "function") recordDiagnosticEvent("prescrizione_conferma", { rowIndex: item._diagnosticRow || 0, attempt: attemptIndex + 1, confirmationSent: true });
@@ -1100,7 +1228,15 @@ Output JSON compatto:
         await sleep([0, 650, 900, 1200][attemptIndex]);
       }
 
-      last = await writePrescriptionListItemAttempt(item, before, attemptIndex, isCurrent);
+      item._currentChart=isCurrent;
+      try {
+        last = await writePrescriptionListItemAttempt(item, before, attemptIndex, isCurrent);
+      } catch (error) {
+        return {success:false,item,field:error.message,confirmationSent:!!item.prescriptionPendingSnapshot};
+      } finally {
+        delete item._currentChart;
+        delete item._exemptionHandled;
+      }
       if (last.success) return { ...last, retries: attemptIndex };
       if (last.confirmationSent || last.field !== "Accertamento non selezionato dalla tendina") {
         return last;

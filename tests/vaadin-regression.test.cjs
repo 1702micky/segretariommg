@@ -112,7 +112,7 @@ function gridContext() {
   };
   const context = load(['normalizeExamName', 'prescriptionRowText', 'normalizePrescriptionRowText', 'getPrescriptionListRowCount',
     'sanitizeCreationCatalogAlias','prescriptionRowMatchesItem', 'isValidCalendarDateParts', 'normalizeDateValue', 'prescriptionListRowDate', 'getPrescriptionRowEvidence',
-    'getPrescriptionWriteSnapshot', 'findNewPrescriptionRow', 'waitForPrescriptionRowAdded',
+    'getPrescriptionWriteSnapshot', 'findNewPrescriptionRow', 'waitPrescriptionExemption','waitForPrescriptionRowAdded',
     'writePrescriptionListItem'], { getPrescriptionListGrid: () => grid });
   return { state, context };
 }
@@ -275,7 +275,7 @@ test('real writer retains pending state after a click and never clicks again on 
   const form = { accertamento: {}, exemption: {}, priority: { value: '' }, confirm: {} };
   const context = load(['normalizeExamName', 'prescriptionRowText', 'normalizePrescriptionRowText', 'getPrescriptionListRowCount',
     'sanitizeCreationCatalogAlias','prescriptionRowMatchesItem', 'isValidCalendarDateParts', 'normalizeDateValue', 'prescriptionListRowDate', 'getPrescriptionRowEvidence', 'getPrescriptionWriteSnapshot',
-    'findNewPrescriptionRow', 'waitForPrescriptionRowAdded',
+    'findNewPrescriptionRow', 'waitPrescriptionExemption','waitForPrescriptionRowAdded',
     'waitForPrescriptionListForm', 'writePrescriptionListItemAttempt', 'writePrescriptionListItem'], {
     getPrescriptionListGrid: () => ({
       querySelector: () => ({ getAttribute: () => state.total }),
@@ -826,7 +826,7 @@ function selectionContext({ multiple = false, tabCommits = true, optionsVisible 
   const form = { accertamento: input, exemption: { focus() {} } };
   const context = load(['normalizeExamName', 'significantTokens', 'filterSelectCandidateScore',
     'prescriptionRowText', 'normalizePrescriptionRowText', 'sanitizeCreationCatalogAlias','prescriptionRowMatchesItem',
-    'sanitizeCreationCatalogAlias', 'prescriptionCatalogOptionEvidence', 'readPrescriptionCatalogSelection', 'waitPrescriptionCatalogSelection', 'choosePrescriptionCatalogTarget'], {
+    'sanitizeCreationCatalogAlias', 'prescriptionCatalogOptionEvidence', 'readPrescriptionCatalogSelection', 'waitPrescriptionExemption','waitPrescriptionCatalogSelection', 'choosePrescriptionCatalogTarget'], {
     triggerNonPrescribedCatalogFilter: async () => { state.queries++; return true; },
     getPrescriptionCatalogOptions: () => state.popupVisible ? (multiple ? [
       { textContent: '90.27.1_3 -- GLUCOSIO [U] 24H' }, option,
@@ -3000,4 +3000,59 @@ test('prescription: urine culture variants preserve explicit collection and excl
   assert.equal(c.resolvePrescriptionListItems([{raw_label:'esame urine'}]).resolved[0].catalogCode,'90.44.3_0');
   for(const label of ['esame colturale feci','esame urine','urina','coltura del sedimento urinario'])
     assert.equal(c.prescriptionUrineCulture(label),null);
+});
+
+test('prescription bilirubin stays one serum reflex item and ignores unrelated variants',async()=>{
+  const c=resolverContext();
+  load(['splitPrescriptionAnalysisText','extractPrescriptionListWithQwenText'],{},c);
+  for(const name of ['bilirubina','bilirubinemia','bil tot','bilirubina totale e frazionata','bilirubina tot e fraz','bilirubina totale e diretta']){
+    const p=await c.extractPrescriptionListWithQwenText(name);
+    assert.deepEqual(Array.from(c.resolvePrescriptionListItems(p.items).resolved,x=>x.catalogCode),['90.10.5_3']);
+  }
+  for(const label of ['bilirubina diretta','bilirubina indiretta','bilirubina urinaria','bilirubina coniugata','frazionata'])
+    assert.equal(c.resolvePrescriptionListItems([{raw_label:label}]).resolved.length,0);
+});
+
+test('mixed list keeps bilirubin intact when Ollama handles a different label',async()=>{
+  const c=resolverContext();
+  load(['splitPrescriptionAnalysisText','extractPrescriptionListWithQwenText'],{},c);
+  c.extractPrescriptionListTextBatch=async text=>{
+    assert.equal(text,'protrombina');
+    return {items:[{raw_label:text}],uncertain:[]};
+  };
+  const p=await c.extractPrescriptionListWithQwenText('bilirubina totale e frazionata; protrombina');
+  const r=c.resolvePrescriptionListItems(p.items);
+  assert.deepEqual(Array.from(r.resolved,x=>x.catalogCode),['90.10.5_3']);
+  assert.equal(r.uncertain.length,1);
+});
+
+test('prescription variants do not depend on catalog order',()=>{
+  const c=resolverContext();
+  for(let i=0;i<2;i++){
+    c.labCatalog.reverse();
+    for(const [raw_label,code] of Object.entries({'proteinuria':'90.38.5_3','proteinuria 24h':'90.38.5_4',
+        'clearance creatinina':'90.16.4_0','cortisolo urinario 24 ore':'90.15.3_4','tampone auricolare sx':'90.93.8_3',
+        'CMV':'CMVAB','toxo':'TOXOPAB','emocromo':'90.62.2_2'}))
+      assert.equal(c.resolvePrescriptionListItems([{raw_label}]).resolved[0]?.catalogCode,code,raw_label);
+    for(const raw_label of ['emoglobina','protrombina','neutrofili','HCG','esame colturale essudato auricolare',
+        'cortisolo urinario','renina','aldosterone','cortisolo salivare','metanefrine','eosinofili'])
+      assert.equal(c.resolvePrescriptionListItems([{raw_label}]).uncertain.length,1,raw_label);
+  }
+});
+
+test('exemption window waits for a manual decision and aborts on dismissal or chart change',async()=>{
+  for(const action of ['Concedi','Non concedere','close','changed']){
+    let listener,visible=true,active=true,reads=0;
+    const buttons=['Concedi','Non concedere'].map(textContent=>({textContent,contains:t=>t===textContent}));
+    const dialog={textContent:"Selezionare un'esenzione tra le seguenti",querySelectorAll:()=>buttons,
+      addEventListener:(type,f)=>{listener=f;},removeEventListener:()=>{listener=null;}};
+    const c=load(['waitPrescriptionExemption','waitForPrescriptionRowAdded'],{
+      document:{querySelectorAll:()=>visible?[dialog]:[]},isActuallyVisibleInViewport:()=>true,
+      sleep:async()=>{if(!visible)return;listener({target:action,isTrusted:true});visible=false;active=action!=='changed';},
+      findNewPrescriptionRow:()=>{reads++;return 'row';}});
+    const run=c.waitForPrescriptionRowAdded({}, {_currentChart:()=>active},100);
+    if(buttons.some(b=>b.textContent===action))assert.equal(await run,'row');
+    else {await assert.rejects(run,/senza scelta|cambiata/);assert.equal(reads,0);}
+    assert.equal(listener,null);
+  }
 });
