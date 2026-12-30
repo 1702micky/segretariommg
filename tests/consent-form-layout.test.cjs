@@ -222,3 +222,15 @@ test("CT patient fields depend on the signer and never default to the represente
   assert.equal(filled.boxes[0].identity,undefined);
   assert.equal(filled.flat.length,0);
 });
+
+test("CI-DXI detects the two vector choices only together and protects prefilled marks",async()=>{
+  const items=[t("CI-DXI-01_03",14,19,100),t("QUESTIONARIO MDC",245,738,105),t("TIPO DI ESAME RICHIESTO:",14,655,111),
+    t("TC con MDC organo-iodato",314,655,110),t("RM con MDC paramagnetico",456.5,655,117)];
+  const blank=await readPage(page({items}),OPS);
+  assert.deepEqual(blank.boxes.map(b=>b.answer),["TC","RM"]);
+  assert.equal(blank.boxes[0].group,blank.boxes[1].group);
+  assert.ok(blank.boxes.every(b=>!b.locked));
+  const marked=await readPage(page({items,annotations:[{rect:[301,654,310,663]}]}),OPS);
+  assert.ok(marked.boxes.every(b=>b.locked));
+  assert.equal((await readPage(page({items:items.slice(0,-1)}),OPS)).boxes.length,0);
+});

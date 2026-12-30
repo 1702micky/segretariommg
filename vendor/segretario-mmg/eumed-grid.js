@@ -41,7 +41,8 @@
     if (!names.length) return [];
     const indices=names.map(h=>h.getAttribute("aria-colindex"));
     const cellIndices=cells.map(c=>c.getAttribute("aria-colindex"));
-    const byAria=indices.some(Boolean) && cellIndices.some(Boolean);
+    const byAria=indices.some(Boolean) || cellIndices.some(Boolean);
+    if (!byAria && [...names,...cells].some(c=>c.colSpan>1 || c.rowSpan>1)) return [];
     if (byAria && [indices,cellIndices].some(list=>!list.every(Boolean) || new Set(list).size!==list.length)) return [];
     if (!byAria && names.length!==cells.length) return [];
     const logical=[];

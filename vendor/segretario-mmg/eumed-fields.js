@@ -1,6 +1,11 @@
 "use strict";
 
-  function typeVaadinChar(input, char) {
+  function typeVaadinChar(input, char, verify = null) {
+    const guard=()=>{
+      if (verify) verify();
+      if (document.activeElement!==input) throw new Error("Focus cambiato durante la compilazione.");
+    };
+    guard();
     eumedAction(input, "dispatchEvent", new KeyboardEvent("keydown", {
       key: char,
       bubbles: true,
@@ -20,6 +25,7 @@
       cancelable: true
     }));
 
+    guard();
     eumedAction(document, "execCommand", "insertText", false, char);
 
     eumedAction(input, "dispatchEvent", new KeyboardEvent("keyup", {
@@ -62,58 +68,66 @@
     }));
   }
 
+  // Vaadin may put editors in an overlay outside the row. Bind only the
+  // unique visible control over this specific cell, never its DOM ordinal.
+  function examEditorForCell(row, examName, column) {
+    if (!row?.isConnected) return null;
+    const cells=examGridCells(row);
+    const cell=cells[column];
+    if (!cell || cells[CONFIG.examNameColumn]?.textContent.trim()!==examName) return null;
+    const grid=row.closest(".v-grid");
+    if (!grid) return null;
+    const selector=column===CONFIG.resultDateColumn
+      ? ".v-datefield input, input.v-datefield-textfield, input[class*='datefield']"
+      : column===CONFIG.resultColumn ? ".v-filterselect-input" : ".numeric-field input.v-textfield";
+    const rect=cell.getBoundingClientRect();
+    const rowCells=Array.from(row.querySelectorAll("td.v-grid-cell"));
+    if (!isVisibleElement(cell)) return null;
+    const matches=Array.from(grid.querySelectorAll(selector)).filter(input=>{
+      if (!input.isConnected || input.disabled || input.readOnly || input.closest(".v-grid")!==grid ||
+          input.classList.contains("v-filterselect-input-readonly") || !isVisibleElement(input)) return false;
+      const owner=input.closest("td.v-grid-cell");
+      if (owner && owner!==cell) return false;
+      const r=input.getBoundingClientRect();
+      const cx=(r.left+r.right)/2, cy=(r.top+r.bottom)/2;
+      if (!(cx>rect.left && cx<rect.right && cy>rect.top && cy<rect.bottom)) return false;
+      // A wide overlay spanning adjacent columns is ambiguous.
+      if (rowCells.some(other=>{
+        if (other===cell || !isVisibleElement(other)) return false;
+        const b=other.getBoundingClientRect();
+        return cx>b.left && cx<b.right && cy>b.top && cy<b.bottom;
+      })) return false;
+      const width=Math.min(rect.right,r.right)-Math.max(rect.left,r.left);
+      return width>=0.75*r.width;
+    });
+    return matches.length===1 ? matches[0] : null;
+  }
+
+  function assertExamEditor(row, examName, column, input) {
+    if (!input || examEditorForCell(row,examName,column)!==input) {
+      throw new Error("Editor non univoco o riga cambiata. Verifica la colonna in Eumed.");
+    }
+  }
+
   async function openGridEditorForExam(examName, preferredColumn, mode = "numeric") {
     await ensureExamRowVisible(examName);
-    for (let attempt = 0; attempt < 4; attempt++) {
-      const row = getPreferredExamRow(examName);
+    for (let attempt=0;attempt<4;attempt++) {
+      const row=getPreferredExamRow(examName);
       if (!row) return null;
-      const cells = examGridCells(row);
-      const preferred = cells[preferredColumn];
-      if (!preferred) return null;
-      if (mode==="numeric") {
-        // The numeric editor exposes three inputs in physical column order.
-        const numeric=[CONFIG.valueColumn,CONFIG.minColumn,CONFIG.maxColumn].map(i=>cells[i]);
-        if (numeric.some((cell,i)=>!cell || (i && cell.cellIndex<=numeric[i-1].cellIndex))) return null;
-      }
-      const examCell = cells[CONFIG.examNameColumn];
-      const target = attempt < 2 ? preferred : examCell;
-      if (!target) return null;
-      if (attempt % 2 === 0) vaadinClick(target); else vaadinDoubleClick(target);
-      if (mode === "result") {
-        const filter = await waitForWritableResultFilter();
-        if (filter) return { row: getPreferredExamRow(examName) || row, filter };
-      } else {
-        // In condizioni normali l'editor compare quasi subito. Il polling
-        // parte immediatamente e conserva i retry storici se non compare.
-        const fields = await waitForNumericEditor(900);
-        if (fields) return { row: getPreferredExamRow(examName) || row, fields };
-      }
+      const cells=examGridCells(row);
+      const preferred=cells[preferredColumn];
+      if (!preferred || cells[CONFIG.examNameColumn]?.textContent.trim()!==examName) return null;
+      const target=attempt<2 ? preferred : cells[CONFIG.examNameColumn];
+      if (attempt%2===0) vaadinClick(target); else vaadinDoubleClick(target);
+      const input=await pollUntil(()=>examEditorForCell(row,examName,preferredColumn),
+        mode==="result" ? CONFIG.editorWaitMs : 900,30);
+      if (input) return mode==="result" ? {row,filter:input} : {row,input};
       await sleep(40);
     }
     return null;
   }
 
-  async function waitForNumericEditor(timeoutMs = CONFIG.editorWaitMs) {
-    return await pollUntil(() => {
-      const fields = [
-        ...document.querySelectorAll(
-          ".v-customcomponent.numeric-field input.v-textfield"
-        )
-      ].filter(el => {
-        const r = el.getBoundingClientRect();
-
-        return (
-          r.width > 0 &&
-          r.height > 0 &&
-          getComputedStyle(el).visibility !== "hidden"
-        );
-      });
-
-      return fields.length === 3 ? fields : null;
-    }, timeoutMs, 30);
-  }
-
-  async function setExamField(examName, fieldIndex, gridColumn, value, fieldLabel) {
+  async function setExamField(examName, gridColumn, value, fieldLabel) {
     if (value === null || value === undefined || String(value).trim() === "") {
       return true;
     }
@@ -122,31 +136,29 @@
 
     const opened = await openGridEditorForExam(examName, gridColumn, "numeric");
 
-    if (!opened?.fields) {
+    if (!opened?.input) {
       console.error(`Segretario MMG: ${fieldLabel} "${examName}": editor numerico Vaadin non aperto.`);
       return false;
     }
 
-    const fields = opened.fields;
-    const input = fields[fieldIndex];
-
-    if (!input) {
-      console.error(`Segretario MMG: campo ${fieldLabel} non trovato.`);
-      return false;
-    }
+    const input=opened.input;
+    const verify=()=>assertExamEditor(opened.row,examName,gridColumn,input);
+    verify();
 
     vaadinClick(input);
     await sleep(80);
 
-    input.select();
+    verify();
+    selectWholeVaadinInput(input);
     await sleep(40);
 
     for (const char of value) {
-      typeVaadinChar(input, char);
+      typeVaadinChar(input, char, verify);
     }
 
     await sleep(80);
 
+    verify();
     if (!sameNumericValue(input.value, value)) {
       console.error(
         `Segretario MMG: STOP ${fieldLabel}, input="${input.value}", atteso="${value}".`
@@ -181,129 +193,8 @@
     return true;
   }
 
-  function isUsableDateInput(el) {
-    if (!el || el.tagName !== "INPUT") return false;
-
-    const r = el.getBoundingClientRect();
-    if (!(r.width > 0 && r.height > 0)) return false;
-
-    const style = getComputedStyle(el);
-    if (
-      style.visibility === "hidden" ||
-      style.display === "none" ||
-      el.disabled ||
-      el.readOnly
-    ) {
-      return false;
-    }
-
-    // Escludi gli editor che sappiamo non essere la data.
-    if (el.classList.contains("v-filterselect-input")) return false;
-
-    if (
-      el.closest(".numeric-field") ||
-      el.closest(".v-customcomponent.numeric-field")
-    ) {
-      return false;
-    }
-
-    return true;
-  }
-
-  function scoreDateInputForCell(input, dateCell) {
-    const ir = input.getBoundingClientRect();
-    const cr = dateCell.getBoundingClientRect();
-
-    const ix = ir.left + ir.width / 2;
-    const iy = ir.top + ir.height / 2;
-    const cx = cr.left + cr.width / 2;
-    const cy = cr.top + cr.height / 2;
-
-    let score = 0;
-
-    const classText = String(input.className || "");
-    const parentClass = String(input.parentElement?.className || "");
-
-    if (/datefield/i.test(classText)) score += 300;
-    if (/datefield/i.test(parentClass)) score += 220;
-    if (input.closest(".v-datefield")) score += 300;
-
-    // Sovrapposizione verticale con la riga e vicinanza alla colonna Data esito.
-    const verticalOverlap =
-      Math.max(0, Math.min(ir.bottom, cr.bottom) - Math.max(ir.top, cr.top));
-
-    const horizontalOverlap =
-      Math.max(0, Math.min(ir.right, cr.right) - Math.max(ir.left, cr.left));
-
-    if (verticalOverlap > 0) score += 120;
-    if (horizontalOverlap > 0) score += 180;
-
-    const distance =
-      Math.sqrt((ix - cx) ** 2 + (iy - cy) ** 2);
-
-    score -= Math.min(distance, 1000) / 5;
-
-    if (
-      /\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}/.test(
-        String(input.value || "")
-      )
-    ) {
-      score += 80;
-    }
-
-    return score;
-  }
-
-  async function waitForDateInput(dateCell, timeoutMs = CONFIG.editorWaitMs) {
-    return await pollUntil(() => {
-      // Se il click sulla cella ha portato direttamente il focus
-      // sull'input della data, questa è la fonte più affidabile.
-      const active = document.activeElement;
-
-      if (isUsableDateInput(active)) {
-        const activeScore =
-          scoreDateInputForCell(active, dateCell);
-
-        if (activeScore > 80) {
-          return active;
-        }
-      }
-
-      // Vaadin 8 DateField standard.
-      const direct = [
-        ...document.querySelectorAll(
-          ".v-datefield input, " +
-          "input.v-datefield-textfield, " +
-          "input[class*='datefield']"
-        )
-      ].filter(isUsableDateInput);
-
-      if (direct.length) {
-        direct.sort(
-          (a, b) =>
-            scoreDateInputForCell(b, dateCell) -
-            scoreDateInputForCell(a, dateCell)
-        );
-
-        return direct[0];
-      }
-
-      // Fallback: input testuale visibile realmente sovrapposto alla cella.
-      const allInputs = [
-        ...document.querySelectorAll("input")
-      ].filter(isUsableDateInput);
-
-      const scored = allInputs
-        .map(el => ({
-          el,
-          score: scoreDateInputForCell(el, dateCell)
-        }))
-        .sort((a, b) => b.score - a.score);
-
-      return scored[0]?.score > 100
-        ? scored[0].el
-        : null;
-    }, timeoutMs, 30);
+  async function waitForDateInput(row,examName,timeoutMs = CONFIG.editorWaitMs) {
+    return await pollUntil(()=>examEditorForCell(row,examName,CONFIG.resultDateColumn),timeoutMs,30);
   }
 
   function logDateEditorDiagnostics(dateCell) {
@@ -435,14 +326,21 @@
   async function replaceVaadinDateInputFast(
     input,
     target,
-    isoDate
+    isoDate,
+    verify = null
   ) {
+    const guard=()=>{
+      if (verify) verify();
+      if (document.activeElement!==input) throw new Error("Focus cambiato nel campo data.");
+    };
+    if (verify) verify();
     vaadinClick(input);
     await sleep(35);
 
     // FAST PATH: sostituisce l'intera data in un'unica operazione.
     selectWholeVaadinInput(input);
     await sleep(20);
+    guard();
 
     try {
       eumedAction(document, "execCommand",
@@ -460,6 +358,7 @@
 
     // Secondo fast path: setter nativo + evento input.
     selectWholeVaadinInput(input);
+    guard();
     setNativeInputValue(input, target);
     await sleep(35);
 
@@ -471,10 +370,12 @@
     // conservata per le build Vaadin/GWT che ignorano insertText.
     selectWholeVaadinInput(input);
 
+    guard();
     try {
       eumedAction(document, "execCommand", "delete", false);
     } catch {}
 
+    guard();
     if (String(input.value || "").trim()) {
       try {
         const setter =
@@ -495,7 +396,7 @@
     }
 
     for (const char of target) {
-      typeVaadinChar(input, char);
+      typeVaadinChar(input, char, verify);
     }
 
     await sleep(55);
@@ -560,14 +461,14 @@
     // È più affidabile che aprire la riga cliccando sul nome esame.
     vaadinClick(dateCell);
 
-    let input = await waitForDateInput(dateCell, 650);
+    let input = await waitForDateInput(row, examName, 650);
 
     // Alcune build Vaadin richiedono un secondo click sulla cella già
     // focalizzata prima di materializzare l'editor. Manteniamo il fallback
     // ma senza pagare 120 ms fissi quando il primo click è sufficiente.
     if (!input) {
       vaadinClick(dateCell);
-      input = await waitForDateInput(dateCell, CONFIG.editorWaitMs);
+      input = await waitForDateInput(row, examName, CONFIG.editorWaitMs);
     }
 
     if (!input) {
@@ -583,7 +484,8 @@
       await replaceVaadinDateInputFast(
         input,
         target,
-        isoDate
+        isoDate,
+        ()=>assertExamEditor(row,examName,CONFIG.resultDateColumn,input)
       );
 
     if (!replaced) {
@@ -669,7 +571,6 @@
 
   async function setExamFieldResilient(
     examName,
-    fieldIndex,
     gridColumn,
     value,
     label,
@@ -707,7 +608,6 @@
 
       const ok = await setExamField(
         examName,
-        fieldIndex,
         gridColumn,
         expected,
         label
@@ -791,21 +691,18 @@
       {
         key: "min",
         label: "Min",
-        fieldIndex: 1,
         gridColumn: CONFIG.minColumn,
         value: item.refMin
       },
       {
         key: "max",
         label: "Max",
-        fieldIndex: 2,
         gridColumn: CONFIG.maxColumn,
         value: item.refMax
       },
       {
         key: "value",
         label: "Valore",
-        fieldIndex: 0,
         gridColumn: CONFIG.valueColumn,
         value: item.value
       }
@@ -868,16 +765,20 @@
           "numeric"
         );
 
-      if (opened?.fields) {
-        for (const def of pending) {
-          const input =
-            opened.fields[def.fieldIndex];
-
-          if (!input) continue;
+      if (opened?.input) {
+        const targets=pending.map(def=>examEditorForCell(opened.row,item.exam,def.gridColumn));
+        if (targets.some(input=>!input) || new Set(targets).size!==pending.length) {
+          throw new Error("Campo numerico mancante o ambiguo. Controlla Valore, Minimo e Massimo.");
+        }
+        for (const [index,def] of pending.entries()) {
+          const input=targets[index];
+          const verify=()=>assertExamEditor(opened.row,item.exam,def.gridColumn,input);
+          verify();
 
           vaadinClick(input);
           await sleep(25);
 
+          verify();
           selectWholeVaadinInput(input);
           await sleep(15);
 
@@ -885,11 +786,12 @@
           // da GWT/Vaadin; il guadagno deriva dall'aprire/committare la riga
           // una sola volta, non dal forzare setter DOM più aggressivi.
           for (const char of def.expected) {
-            typeVaadinChar(input, char);
+            typeVaadinChar(input, char, verify);
           }
 
           await sleep(30);
 
+          verify();
           if (sameNumericValue(input.value, def.expected)) {
             eumedAction(input, "dispatchEvent",
               new Event("change", { bubbles: true })
@@ -986,7 +888,6 @@
         fieldResults[def.key] =
           await setExamFieldResilient(
             item.exam,
-            def.fieldIndex,
             def.gridColumn,
             def.expected,
             def.label,
@@ -1089,6 +990,17 @@
     // viene eseguito un unico rescue mirato prima del warning finale.
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
+      await ensureExamRowVisible(item.exam,2,item.reportDate || "");
+      const row=getPreferredExamRow(item.exam,item.reportDate || "");
+      const available=row && examGridCells(row);
+      if (available?.[CONFIG.examNameColumn]?.textContent.trim()!==item.exam)
+        throw new Error("Riga mancante o ambigua. Rileggi gli accertamenti.");
+      const required=[[item.reportDate,CONFIG.resultDateColumn,"Data esito"],[item.value,CONFIG.valueColumn,"Valore"],
+        [item.refMin,CONFIG.minColumn,"Minimo"],[item.refMax,CONFIG.maxColumn,"Massimo"]];
+      for (const [value,column,label] of required) {
+        if (String(value??"").trim() && !available?.[column])
+          throw new Error("Colonna mancante o ambigua per "+item.exam+" · "+label+". Riga non compilata.");
+      }
       let dateWasImmediatelyVerified = !item.reportDate;
 
       if (item.reportDate) {

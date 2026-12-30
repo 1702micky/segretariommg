@@ -2810,3 +2810,109 @@ test('ricerca griglia: distingue nome e risultato, mantiene le date separate e r
     assert.equal(c.findExamRows('ESAME A').length,0);
   }
 });
+
+// No connection to Eumed: the grid, focus and all input events are synthetic.
+function syntheticReportGrid(columns) {
+  const CONFIG={examNameColumn:2,prescriptionDateColumn:1,resultDateColumn:3,valueColumn:4,resultColumn:5,minColumn:6,maxColumn:7};
+  const rect=(left,top=40,width=80)=>({left,right:left+width,top,bottom:top+30,width,height:30});
+  const visible={getClientRects:()=>[1],getAttribute:()=>null,isConnected:true};
+  const headers=columns.map(textContent=>({...visible,textContent}));
+  const cells=columns.map((name,i)=>({...visible,name,textContent:name==='Accertamento'?'TEST':'',
+    getBoundingClientRect:()=>rect(i*80)}));
+  const controls=[],writes=[];
+  const grid={querySelector:()=>({querySelectorAll:()=>headers}),
+    querySelectorAll:selector=>controls.filter(c=>selector.includes(c.kind))};
+  const row={...visible,closest:()=>grid,querySelectorAll:()=>cells};
+  const document={activeElement:null};
+  for(const [i,cell] of cells.entries()){
+    if(cell.name==='Accertamento')continue;
+    const input={...visible,cell,value:'',classList:{contains:()=>false},
+      kind:cell.name.startsWith('Data')?'datefield':cell.name==='Risultato'?'filterselect':'numeric-field',
+      closest:s=>s==='.v-grid'?grid:null,getBoundingClientRect:()=>rect(i*80+4,42,70)};
+    controls.unshift(input);
+  }
+  const c=load(['examGridCells','examEditorForCell','assertExamEditor','openGridEditorForExam','setExamRecord',
+    'setExamRecords','waitForDateInput'],{CONFIG,document,isVisibleElement:el=>!el.hidden,
+    pollUntil:async fn=>fn(),ensureExamRowVisible:async()=>row,getPreferredExamRow:()=>row,
+    setPreferredReportDateForExam:()=>{},log:()=>{},vaadinClick:()=>{},vaadinDoubleClick:()=>{},
+    sameNumericValue:(a,b)=>a===b,selectWholeVaadinInput:input=>{document.activeElement=input;},
+    readExamRow:()=>c.examGridCells(row).map(cell=>cell.textContent),
+    typeVaadinChar:(input,ch,check)=>{check();input.value+=ch;input.cell.textContent=input.value;writes.push(input.cell.name);},
+    Event:class{},eumedAction:()=>{}});
+  return {c,CONFIG,cells,controls,row,writes,rect};
+}
+
+test('editor: reordered columns and reverse DOM input order never swap value, min and max',async()=>{
+  for(const names of [['Valore','Minimo','Massimo'],['Valore','Massimo','Minimo'],['Minimo','Valore','Massimo'],
+      ['Minimo','Massimo','Valore'],['Massimo','Minimo','Valore'],['Massimo','Valore','Minimo']]){
+    const {c,cells,row,CONFIG}=syntheticReportGrid(['Data prescriz.',names[0],'Risultato','Accertamento',names[1],'Data esito',names[2]]);
+    const result=await c.setExamRecord({exam:'TEST',value:'5',refMin:'2',refMax:'8'});
+    assert.ok(result.allVerified);
+    for(const cell of cells)assert.equal(cell.textContent,({Accertamento:'TEST',Valore:'5',Minimo:'2',Massimo:'8'})[cell.name]||'');
+    assert.equal((await c.waitForDateInput(row,'TEST')).cell.name,'Data esito');
+    assert.equal((await c.openGridEditorForExam('TEST',CONFIG.resultColumn,'result')).filter.cell.name,'Risultato');
+  }
+});
+
+test('missing requested columns block the row before writing, unrelated missing columns are optional',async()=>{
+  const all=['Accertamento','Valore','Minimo','Massimo','Data esito'];
+  for(const absent of all){
+    const {c,writes}=syntheticReportGrid(all.filter(x=>x!==absent));
+    await assert.rejects(c.setExamRecords([{exam:'TEST',value:'5',refMin:'2',refMax:'8',reportDate:'2026-03-01'}]),/mancante o ambigua/);
+    assert.deepEqual(writes,[]);
+  }
+  const {c,writes}=syntheticReportGrid(['Valore','Accertamento']);
+  assert.ok((await c.setExamRecord({exam:'TEST',value:'7'})).allVerified);
+  assert.deepEqual(writes,['Valore']);
+});
+
+test('editor refuses duplicate, displaced, stale and wrong-row controls before typing',async()=>{
+  const {c,controls,row,rect,writes,cells}=syntheticReportGrid(['Accertamento','Minimo','Massimo','Valore','Data prescriz.']);
+  assert.equal(await c.waitForDateInput(row,'TEST'),null);
+  const min=controls.find(t=>t.cell.name==='Minimo');
+  controls.push({...min});
+  await assert.rejects(c.setExamRecord({exam:'TEST',value:'5',refMin:'2'}),/ambiguo/);
+  assert.deepEqual(writes,[]);
+  controls.pop();
+  min.getBoundingClientRect=()=>rect(84,100,70);
+  assert.equal(c.examEditorForCell(row,'TEST',6),null);
+  min.getBoundingClientRect=()=>rect(84,40,140);
+  assert.equal(c.examEditorForCell(row,'TEST',6),null);
+  cells[0].textContent='ALTRA RIGA';
+  assert.equal(c.examEditorForCell(row,'TEST',4),null);
+  row.isConnected=false;
+  assert.equal(c.examEditorForCell(row,'ALTRA RIGA',4),null);
+});
+
+test('focus loss after beforeinput blocks execCommand',()=>{
+  const input={},document={activeElement:input};
+  let executed=false;
+  const c=load(['typeVaadinChar'],{document,KeyboardEvent:class{},InputEvent:class{},
+    eumedAction:(t,m)=>{if(m==='execCommand')executed=true;else document.activeElement={};}});
+  assert.throws(()=>c.typeVaadinChar(input,'7'),/Focus/);
+  assert.equal(executed,false);
+});
+
+test('non-prescribed controls must align with a unique caption and cannot be shared',()=>{
+  const rect=(left,top=0)=>({left,right:left+60,width:60,height:20,top,bottom:top+20});
+  const caption={getBoundingClientRect:()=>rect(80)};
+  const node=x=>({getBoundingClientRect:()=>rect(x,24)});
+  let controls=[node(0),node(160)];
+  const c=load(['nearestControlFromCaption'],{findCaptionTextElement:()=>caption,visibleElements:()=>controls});
+  assert.equal(c.nearestControlFromCaption('Valore','input'),null);
+  controls.push(node(80));
+  assert.equal(c.nearestControlFromCaption('Valore','input'),controls[2]);
+  controls.push(node(80));
+  assert.equal(c.nearestControlFromCaption('Valore','input'),null);
+  const form=load(['getNonPrescribedForm'],{nearestControlFromCaption:()=>controls[0]});
+  assert.throws(()=>form.getNonPrescribedForm(),/stesso campo/);
+});
+
+test('long report action cannot fall back to a button in a former column position',()=>{
+  const button=textContent=>({textContent,closest:()=>null,getAttribute:()=>null,querySelectorAll:()=>[]});
+  const unrelated=button('Allegati'), correct=button('Visualizza referto lungo');
+  const c=load(['longReportButton'],{isVisibleElement:()=>true});
+  assert.equal(c.longReportButton({querySelectorAll:()=>[unrelated]}),null);
+  assert.equal(c.longReportButton({querySelectorAll:()=>[correct,unrelated]}),correct);
+  assert.equal(c.longReportButton({querySelectorAll:()=>[correct,button('Referto lungo')]}),null);
+});

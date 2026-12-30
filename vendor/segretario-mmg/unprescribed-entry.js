@@ -14,10 +14,12 @@
       ".v-captiontext, .v-caption, label, span"
     );
 
-    return candidates.find(el => {
+    const matches=candidates.filter(el => {
       const text = normalizeExamName(el.textContent || "");
       return text === target || text === `${target} *`;
-    }) || null;
+    });
+    const leaves=matches.filter(el=>!matches.some(other=>other!==el && el.contains(other)));
+    return leaves.length===1 ? leaves[0] : null;
   }
 
   function nearestControlFromCaption(label, selector) {
@@ -34,16 +36,13 @@
     const cx = cr.left + cr.width / 2;
     const controls = visibleElements(selector).filter(el => !el.disabled && !el.readOnly);
 
-    let best = null;
-    let bestScore = Infinity;
+    const aligned=[];
 
     for (const el of controls) {
       const r = el.getBoundingClientRect();
       if (!(r.width > 0 && r.height > 0)) continue;
 
-      const ex = r.left + r.width / 2;
       const horizontalOverlap = Math.max(0, Math.min(cr.right, r.right) - Math.max(cr.left, r.left));
-      const dxCenter = Math.abs(ex - cx);
 
       // Caption sopra al controllo: distanza verticale dal bordo inferiore del
       // caption al bordo superiore del widget. Accettiamo anche piccoli overlap
@@ -55,17 +54,11 @@
 
       // Evita di saltare ad altri campi della riga: la distanza orizzontale pesa
       // molto piu' della larghezza del controllo (Accertamento e Referto sono larghi).
-      let score = dy * 5 + dxCenter * 1.8;
-      if (horizontalOverlap > 0) score -= Math.min(horizontalOverlap, 90) * 1.2;
-      if (r.top > cr.bottom + 140) score += 1000;
-
-      if (score < bestScore) {
-        best = el;
-        bestScore = score;
-      }
+      if (dy>70 || !horizontalOverlap) continue;
+      if (cx<r.left || cx>r.right) continue;
+      aligned.push(el);
     }
-
-    return best;
+    return aligned.length===1 ? aligned[0] : null;
   }
 
   function nonPrescribedConfirmTextLooksSafe(button) {
@@ -348,16 +341,20 @@
     const accertamento = nearestControlFromCaption("Accertamento", ".v-filterselect-input");
     const date =
       nearestControlFromCaption("Data", ".v-datefield input") ||
-      nearestControlFromCaption("Data", "input");
-    const value = nearestControlFromCaption("Valore", ".numeric-field input, input.v-textfield, input");
-    const min = nearestControlFromCaption("Minimo", ".numeric-field input, input.v-textfield, input") ||
-      nearestControlFromCaption("Min", ".numeric-field input, input.v-textfield, input");
-    const max = nearestControlFromCaption("Massimo", ".numeric-field input, input.v-textfield, input") ||
-      nearestControlFromCaption("Max", ".numeric-field input, input.v-textfield, input");
-    const result = nearestControlFromCaption("Risultato", ".v-filterselect-input, input");
+      nearestControlFromCaption("Data", "input.v-datefield-textfield");
+    const numeric=".numeric-field input, input.v-textfield:not(.v-filterselect-input):not(.v-datefield-textfield)";
+    const value = nearestControlFromCaption("Valore", numeric);
+    const min = nearestControlFromCaption("Minimo", numeric) ||
+      nearestControlFromCaption("Min", numeric);
+    const max = nearestControlFromCaption("Massimo", numeric) ||
+      nearestControlFromCaption("Max", numeric);
+    const result = nearestControlFromCaption("Risultato", ".v-filterselect-input");
     const report = nearestControlFromCaption("Referto", "textarea.v-textarea, textarea");
 
-    return { accertamento, date, value, min, max, result, report };
+    const form={accertamento,date,value,min,max,result,report};
+    const controls=Object.values(form).filter(Boolean);
+    if (new Set(controls).size!==controls.length) throw new Error("Due etichette indicano lo stesso campo. Controlla il modulo Eumed.");
+    return form;
   }
 
   function getNonPrescribedGrid() {
@@ -394,6 +391,7 @@
     vaadinClick(input);
     await sleep(25);
     selectWholeVaadinInput(input);
+    if (!input.isConnected || document.activeElement!==input) return false;
 
     try { eumedAction(document, "execCommand", "insertText", false, target); } catch {}
     await sleep(25);
@@ -896,6 +894,10 @@
     await sleep([180, 450, 750, 1100][Math.min(attemptIndex, 3)]);
 
     form = getNonPrescribedForm();
+    if (!form.date || (item.complexKind ? !form.result :
+        !form.value || (item.refMin && !form.min) || (item.refMax && !form.max))) {
+      return {success:false,item,field:"Campo richiesto mancante o ambiguo"};
+    }
     if (!(await setNonPrescribedDate(form.date, item.reportDate))) {
       return { success: false, item, field: "Data" };
     }

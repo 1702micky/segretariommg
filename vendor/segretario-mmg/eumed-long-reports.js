@@ -17,31 +17,6 @@
     );
   }
 
-  async function waitForWritableResultFilter() {
-    const loops = Math.ceil(CONFIG.editorWaitMs / 100);
-
-    for (let i = 0; i < loops; i++) {
-      await sleep(100);
-
-      const inputs = [
-        ...document.querySelectorAll(".v-filterselect-input")
-      ].filter(el =>
-        isVisibleElement(el) &&
-        !el.disabled &&
-        !el.readOnly &&
-        !el.classList.contains("v-filterselect-input-readonly")
-      );
-
-      if (inputs.length === 1) return inputs[0];
-
-      // Nell'editor noto ci sono due filterselect:
-      // il primo editabile = Risultato, il secondo readonly = Eseguito presso.
-      if (inputs.length > 1) return inputs[0];
-    }
-
-    return null;
-  }
-
   function dispatchLegacyKey(input, type, key, code, keyCode) {
     const event = new KeyboardEvent(type, {
       key,
@@ -166,20 +141,21 @@
     return null;
   }
 
-  async function typeFilterText(input, targetText) {
+  async function typeFilterText(input, targetText, verify) {
     vaadinClick(input);
     await sleep(80);
     input.select();
     await sleep(30);
 
     for (const char of targetText) {
-      typeVaadinChar(input, char);
+      typeVaadinChar(input, char, verify);
     }
 
     await sleep(220);
   }
 
-  async function chooseFilterSelectOption(input, targetText) {
+  async function chooseFilterSelectOption(input, targetText, verify = null) {
+    verify?.();
     const wrapper = input.closest(".v-filterselect");
     const dropButton = wrapper?.querySelector(".v-filterselect-button");
 
@@ -195,6 +171,7 @@
     let option = await waitForFilterSelectOption(targetText, 1000);
 
     if (option) {
+      verify?.();
       vaadinClick(option);
       await sleep(300);
 
@@ -204,10 +181,12 @@
     }
 
     // 2) Filtra digitando e clicca la proposta reale.
-    await typeFilterText(input, targetText);
+    verify?.();
+    await typeFilterText(input, targetText, verify);
     option = await waitForFilterSelectOption(targetText, 1200);
 
     if (option) {
+      verify?.();
       vaadinClick(option);
       await sleep(300);
       return true;
@@ -216,6 +195,7 @@
     // 3) Fallback GWT: testo filtrato + ArrowDown + Enter con keyCode/which.
     // È importante usare gli eventi legacy perché Vaadin 8/GWT spesso
     // non legge soltanto KeyboardEvent.key.
+    verify?.();
     dispatchLegacyKey(input, "keydown", "ArrowDown", "ArrowDown", 40);
     dispatchLegacyKey(input, "keyup", "ArrowDown", "ArrowDown", 40);
     await sleep(100);
@@ -257,7 +237,7 @@
       }
 
       const input = opened.filter;
-      await chooseFilterSelectOption(input, "Vedi referto");
+      await chooseFilterSelectOption(input, "Vedi referto",()=>assertExamEditor(opened.row,examName,CONFIG.resultColumn,input));
       await sleep(250);
 
       // Forza la chiusura/commit dell'editor cliccando una cella non editabile.
@@ -315,7 +295,9 @@
         ...document.querySelectorAll(".v-window[role='dialog'], .v-window")
       ].filter(isVisibleElement);
 
-      for (const popup of windows.reverse()) {
+      const reports=windows.filter(w=>normalizeExamName(w.querySelector(".v-window-header")?.textContent || "")==="REFERTO");
+      if (reports.length!==1) continue;
+      for (const popup of reports) {
         const header =
           popup.querySelector(".v-window-header")?.textContent?.trim() || "";
 
@@ -335,6 +317,17 @@
     return null;
   }
 
+  function longReportButton(row) {
+    const buttons=Array.from(row.querySelectorAll("td.v-grid-cell button, td.v-grid-cell .v-nativebutton, td.v-grid-cell .v-button, td.v-grid-cell [role='button']"));
+    const matches=buttons.filter(button=>{
+      if (!isVisibleElement(button) || button.disabled) return false;
+      const label=[button,button.closest("td"),...button.querySelectorAll("[title],[aria-label],[alt]")].filter(Boolean)
+        .flatMap(el=>["title","aria-label","alt"].map(k=>el.getAttribute(k))).filter(Boolean);
+      return [...label,button.textContent].some(v=>/^(?:(?:visualizza|apri|modifica|inserisci) )?referto lungo$/i.test(v.trim()));
+    });
+    return matches.length===1 ? matches[0] : null;
+  }
+
   async function openLongReportPopup(examName) {
     await ensureExamRowVisible(examName);
 
@@ -346,29 +339,8 @@
       );
       return null;
     }
-    const cells = [...row.querySelectorAll("td.v-grid-cell")];
-    const logical=examGridCells(row);
-    const original=[CONFIG.examNameColumn,CONFIG.prescriptionDateColumn,CONFIG.resultDateColumn,
-      CONFIG.valueColumn,CONFIG.resultColumn,CONFIG.minColumn,CONFIG.maxColumn].every(i=>logical[i] && logical[i]===cells[i]);
-    const labeled=cells.filter(c=>c.querySelector('[title*="referto lungo" i], [aria-label*="referto lungo" i]'));
-    const cell=labeled.length===1 ? labeled[0] : original && !labeled.length ? cells[CONFIG.longReportButtonColumn] : null;
-
-    if (!cell) {
-      console.error(
-        `Segretario MMG: cella referto lungo ${CONFIG.longReportButtonColumn} assente.`
-      );
-      return null;
-    }
-
-    const button = cell.querySelector(
-      "button, .v-nativebutton, .v-button, [role='button']"
-    );
-
-    if (!button) {
-      console.error("Segretario MMG: pulsante Visualizza referto lungo non trovato.");
-      return null;
-    }
-
+    const button=longReportButton(row);
+    if (!button) return null;
     vaadinClick(button);
 
     const found = await waitForLongReportPopup();
@@ -424,6 +396,7 @@
     textarea.select();
     await sleep(40);
 
+    if (!popup.contains(textarea) || !textarea.isConnected || document.activeElement!==textarea) return false;
     let inserted = false;
 
     try {
@@ -533,6 +506,12 @@
       return status;
     }
 
+    const row=getPreferredExamRow(item.exam,item.reportDate || "");
+    const cells=row && examGridCells(row);
+    if (!cells?.[CONFIG.resultColumn] || (item.reportDate && !cells[CONFIG.resultDateColumn])) {
+      status.warnings.push({exam:item.exam,field:"Risultato o Data esito non identificabile"});
+      return status;
+    }
     // Anche per i referti lunghi la Data esito è la PRIMA modifica
     // effettuata sulla riga.
     if (item.reportDate) {

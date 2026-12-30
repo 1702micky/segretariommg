@@ -476,6 +476,22 @@
     const contrast=contrastQuestionnaire(text,printed,occupied,result.warnings);
     result.boxes=printedBoxes(text,occupied,contrast);
     if (ct) ctForm(text,occupied,result,printed);
+    // CI-DXI: the modality boxes are vector squares, not text glyphs.
+    // Require both printed anchors and the measured spacing of this edition.
+    if (contrast) {
+      const tc=text.filter(t=>/^TC con MDC organo-iodato$/i.test(t.text));
+      const rm=text.filter(t=>/^RM con MDC paramagnetico$/i.test(t.text));
+      if (tc.length===1 && rm.length===1 && Math.abs(tc[0].rect[1]-rm[0].rect[1])<1 &&
+          Math.abs(rm[0].rect[0]-tc[0].rect[0]-142.5)<2 &&
+          text.some(t=>/^TIPO DI ESAME RICHIESTO:/i.test(t.text) && Math.abs(t.rect[1]-tc[0].rect[1])<1)) {
+        const pair=[tc[0],rm[0]].map(t=>{
+          const [x,y]=t.rect;
+          return {rect:[x-13.4,y,x-3.5,y+10], answer:t.text.slice(0,2),group:result.boxes.length};
+        });
+        const locked=pair.some(b=>occupied.some(r=>overlap(b.rect,r)) || text.some(t=>overlap(b.rect,t.rect)));
+        for (const b of pair) result.boxes.push({...b,locked});
+      }
+    }
     if (contrast && result.boxes.length && result.boxes.filter(b=>!b.answer).length===2) {
       const pair=result.boxes.filter(b=>!b.answer);
       if (Math.abs(pair[0].rect[1]-pair[1].rect[1])<1) {

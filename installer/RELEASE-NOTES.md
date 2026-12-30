@@ -1,4 +1,6 @@
-Segretario MMG 0.16.105
+Segretario MMG 0.16.106
+
+Referti. Verifica della corrispondenza tra riga, intestazione ed editor prima della scrittura. Se il campo richiesto manca o è ambiguo, la compilazione viene fermata. Nel questionario CI-DXI sono selezionabili anche le due caselle TC e RM. Le scelte restano manuali.
 
 Accertamenti. La ricerca usa il nome della colonna anche con intestazioni riordinate o dati facoltativi assenti. Le date di prescrizione, esito e prelievo restano distinte. Una colonna di destinazione non identificabile non viene usata per la compilazione.
 
