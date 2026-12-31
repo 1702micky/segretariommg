@@ -403,7 +403,17 @@
         /^[PSU]-/i.test(line)
     );
 
-    return cleanupKnownLongReportLines(section)
+    // Al cambio di pagina riprendi solo da una voce ematologica riconoscibile.
+    let header=false;
+    const body=section.filter(line=>{
+      if (/^(?:=== PAGINA|Pag(?:ina)?\.?\s*\d+)|Codice\s*Fiscale|ASSIPCA|[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z]\b/i.test(line)) {
+        header=true;
+        return false;
+      }
+      if (/^(?:[B8][- ]?(?:LEUCOCITI|ERITROCITI|EMOGLOBINA|EMATOCRITO|MCV|MCHC?|RDW|PIASTRINE|NEUTROFILI|LINFOCITI|MONOCITI|EOSINOFILI|BASOFILI)|Conteggio Differenziale)\b/i.test(line)) header=false;
+      return !header && !/^Costituente\b/i.test(line);
+    });
+    return cleanupKnownLongReportLines(body)
       .join("\n")
       .trim();
   }
@@ -669,6 +679,17 @@
       out.push(line);
     }
     return cleanupKnownLongReportLines(out).join("\n").trim();
+  }
+
+  function aouToxoPair(text) {
+    const lines=cleanReportLines(text);
+    const rows=lines.flatMap((line,i)=>/Toxoplasma.*\b[Il]g[MG]\b/i.test(line)?[i]:[]);
+    if (rows.length!==2 || rows[1]-rows[0]>5 ||
+        lines.slice(rows[0],rows[1]).some(line=>/^=== PAGINA/.test(line))) return "";
+    const pair=rows.map(i=>lines[i]);
+    const m=pair.find(line=>/^Ac\.?\s*anti[- ]*Toxoplasma gondii? IgM (?:Negativo|Positivo|Dubbio|Non reattivo|Reattivo)$/i.test(line));
+    const g=pair.find(line=>/^Ac\.?\s*anti[- ]*Toxoplasma gondii? IgG [<>≤≥]?\s*\d+(?:[.,]\d+)? (?:UI|IU|U)\/mL(?:$| (?:Negativo|Dubbio|Positivo):)/i.test(line));
+    return m && g ? m+"\n"+g.replace(/\s+(?:Negativo|Dubbio|Positivo):.*$/i,"") : "";
   }
 
   function extractKnownLongReportText(layout,kind,reportText){

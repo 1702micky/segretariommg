@@ -386,6 +386,61 @@
     } finally { image.close(); }
   }
 
+  // L'inclinazione del foglio può allineare IgG con la soglia "Positivo".
+  // Rileggere solo le prime colonne, se entrambe le righe sono identificabili.
+  async function retryToxoOcr(blob, layout) {
+    const items=layout.items;
+    const one=rows=>rows.length===1 && rows[0].score>=.8 ? rows[0] : null;
+    const label=/^Ac\.?\s*anti[- ]*Toxoplasma gondii?\s+[Il]g[MG]$/i;
+    const labels=items.filter(x=>label.test(x.text));
+    const m=one(labels.filter(x=>/M$/i.test(x.text)));
+    const g=one(labels.filter(x=>/G$/i.test(x.text)));
+    if (!m || !g || g.cy<=m.cy) return layout.text;
+    const gap=g.cy-m.cy;
+    if (gap<Math.max(m.h,g.h) || gap>4*Math.max(m.h,g.h)) return layout.text;
+    const near=(row,x)=>x.x1>Math.max(m.x2,g.x2) && Math.abs(x.cy-row.cy)<gap*.49;
+    const status=one(items.filter(x=>near(m,x) && /^(?:Negativo|Positivo|Dubbio|Non reattivo|Reattivo)$/i.test(x.text)));
+    const value=one(items.filter(x=>near(g,x) && /^[<>≤≥]?\s*\d+(?:[.,]\d+)?$/.test(x.text)));
+    const unit=one(items.filter(x=>near(g,x) && /^(?:UI|IU|U)\/mL$/i.test(x.text)));
+    if (!status || !value || !unit || Math.abs(value.x1-status.x1)>gap ||
+        unit.x1<=value.x2 || items.some(x=>x.x1<unit.x2 && (near(m,x)||near(g,x)) &&
+        /^(Negativo|Positivo|Dubbio)\s*:/i.test(x.text))) return layout.text;
+    const lines=layout.text.split("\n");
+    const start=lines.findIndex(l=>l.includes(m.text)), end=lines.findIndex(l=>l.includes(g.text));
+    if (start<0 || end<=start || end-start>5 || !lines[start].includes(status.text) ||
+        !lines.slice(start+1,end+1).some(l=>l.includes(value.text) && l.includes(unit.text))) return layout.text;
+    if (lines.slice(start+1,end).some(l=>!/^\s*(?:\(Met\.|[<>≤≥]?\d|Negativo:|Dubbio:)/i.test(l))) return layout.text;
+
+    const image=await createImageBitmap(blob);
+    try {
+      const read=async (left,top,right,bottom,prompt,fields)=>{
+        const canvas=document.createElement("canvas");
+        canvas.width=Math.ceil(right-left);
+        canvas.height=Math.ceil(bottom-top);
+        canvas.getContext("2d").drawImage(image,-Math.floor(left),-Math.floor(top));
+        const schema={type:"object",properties:Object.fromEntries(fields.map(k=>[k,{type:"string"}])),required:fields};
+        const messages=[{role:"user",content:prompt,images:[await canvasToJpegBase64(canvas,.98)]}];
+        return extractJSONObject(await ollamaChat(messages,null,120,schema,{temperature:0,num_ctx:4096}));
+      };
+      const result=await read(Math.min(m.x1,g.x1)-gap*.4,Math.min(m.y1,status.y1)-gap*.25,
+        unit.x2+gap*.6,Math.max(g.y2,value.y2)+gap*.25,
+        "Trascrivi solo i risultati Toxoplasma. IgM esito letterale, IgG numero con eventuale segno, unita come stampata. Non interpretare. Se illeggibile usa stringa vuota.",
+        ["IgM","IgG","unita"]);
+      const exact=x=>String(x||"").replace(/\s/g,"").replace(",",".").toLowerCase();
+      if (exact(result.IgM)!==exact(status.text) || ![exact(value.text),exact(value.text)+exact(result.unita)].includes(exact(result.IgG)) ||
+          !/^(?:UI|IU|U)\/mL$/i.test(result.unita)) return layout.text;
+      if (exact(unit.text)!==exact(result.unita)) {
+        if (!/^U\/mL$/i.test(unit.text) || !/^UI\/mL$/i.test(result.unita)) return layout.text;
+        const check=await read(unit.x1-gap*.8,unit.cy-gap*.7,unit.x2+gap*.8,unit.cy+gap*.7,
+          "Trascrivi la sola unità di misura, distinguendo la lettera I dalla barra. Non aggiungere lettere.",["unita"]);
+        if (exact(check.unita)!==exact(result.unita)) return layout.text;
+      }
+      lines.splice(start,end-start+1,"Ac anti-Toxoplasma gondii IgM\t"+status.text,
+        "Ac anti-Toxoplasma gondii IgG\t"+value.text+"\t"+result.unita);
+      return lines.join("\n");
+    } finally {image.close();}
+  }
+
   async function paddleOcrImageBase64(imageBase64, label, progressCallback=null) {
     progressCallback?.({phase:"paddle_ocr_start",label});
     const started=performance.now();
@@ -405,6 +460,10 @@
       averageScore:layout.averageScore,elapsedMs:elapsed,
       model:"PP-OCRv6 tiny · browser"
     });
+    if (/Toxoplasma/i.test(layout.text)) {
+      try { layout.text=await retryToxoOcr(blob,layout); }
+      catch { /* Senza conferma visiva il testo originale resta in revisione. */ }
+    }
     try { return await retryAouOcrRanges(blob,ocr,layout.text); }
     catch { return layout.text; }
   }

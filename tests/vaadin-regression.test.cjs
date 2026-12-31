@@ -3176,3 +3176,51 @@ test('AOU misto: separa firme, esito preliminare e colturale, dati storici e TSH
   assert.equal(get(report+'\nEsame colturale Negativo'),'');
   assert.equal(get(report.replace('Esame colturale','=== PAGINA 3 ===\nEsame colturale')),'');
 });
+
+test('AOU Toxoplasma: una coppia sulla stessa pagina, senza soglie, conserva il comparatore',()=>{
+  const c=load(['cleanReportLines','aouToxoPair']);
+  const m='Ac anti-Toxoplasma gondii IgM Dubbio';
+  const g='Ac anti-Toxoplasma gondii IgG <5 UI/mL';
+  assert.equal(c.aouToxoPair(m+'\n'+g+' Negativo: <10'),m+'\n'+g);
+  for (const text of [m,g,m+'\n=== PAGINA 2 ===\n'+g,m+'\n'+g+'\n'+g,
+    m+'\nAc anti-Toxoplasma gondii IgG Positivo: >=10',m+'\n'+g.replace('UI/mL','')]) {
+    assert.equal(c.aouToxoPair(text),'');
+  }
+});
+
+test('seconda lettura Toxoplasma: servono conferma di valore, operatore e unità',async()=>{
+  const m='Ac anti-Toxoplasma gondii IgM', g='Ac anti-Toxoplasma gondi lgG';
+  const text=m+'\tNegativo\n(Met. Test)\t<5\tU/mL\tNegativo: <8\n'+g+'\tPositivo: >=10';
+  const items=[[m,10,90,100],[g,10,90,180],['Negativo',120,155,90],['<5',120,130,170],['U/mL',200,220,165]]
+    .map(([text,x1,x2,cy])=>({text,x1,x2,cy,y1:cy-15,y2:cy+15,h:30,score:1}));
+  const c=load(['retryToxoOcr'],{createImageBitmap:async()=>({close(){}}),
+    document:{createElement:()=>({getContext:()=>({drawImage(){}})})},
+    canvasToJpegBase64:async()=>'synthetic',extractJSONObject:JSON.parse});
+  const read=async(value,unit)=>{
+    const answers=[{IgM:'Negativo',IgG:value,unita:'UI/mL'},{unita:unit}];
+    c.ollamaChat=async()=>JSON.stringify(answers.shift());
+    return c.retryToxoOcr({},{text,items});
+  };
+  assert.equal(await read('5','UI/mL'),text);
+  assert.equal(await read('<5','U/mL'),text);
+  assert.equal(await read('<5 UI/mL','UI/mL'),m+'\tNegativo\nAc anti-Toxoplasma gondii IgG\t<5\tUI/mL');
+});
+
+test('emocromo AOU: nessuna intestazione della seconda pagina nel testo trasferito',()=>{
+  const c=load(['buildAouCbcLongReport','sliceKnownSection','cleanupKnownLongReportLines','cleanReportLines']);
+  const text=['PROFILO EMATOLOGICO','B-LEUCOCITI 5','=== PAGINA 2 - OCR LETTURA RAPIDA ===',
+    'Intestazione sintetica','ovenienza : Codice Fiscale ASSIPCA :TEST','Costituente Risultato',
+    'B-BASOFILI 0,1','1,0 %','P-ALT 27 U/L'].join('\n');
+  assert.equal(c.buildAouCbcLongReport(text),'PROFILO EMATOLOGICO\nB-LEUCOCITI 5\nB-BASOFILI 0,1\n1,0 %');
+});
+
+test('pulsante referto lungo con etichetta associata, escluso Salva',()=>{
+  const node={textContent:'Visualizza il referto lungo'};
+  const btn={textContent:'',getAttribute:k=>k==='aria-labelledby'?'name':null,
+    ownerDocument:{getElementById:()=>node},closest:()=>null,querySelectorAll:()=>[]};
+  const row={querySelectorAll:()=>[btn]};
+  const c=load(['longReportButton'],{isVisibleElement:()=>true});
+  assert.equal(c.longReportButton(row),btn);
+  btn.textContent='Salva';
+  assert.equal(c.longReportButton(row),null);
+});

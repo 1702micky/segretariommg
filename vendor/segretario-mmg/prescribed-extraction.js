@@ -118,10 +118,12 @@
         normalizeExamName(line).startsWith(normalizeExamName(label)+" ")));
       return matches.length===1 ? matches[0].date : "";
     };
-    const ambiguousToxo = aou && /Toxoplasma[^\n]*[Il]gG\s+(?:Positivo|Negativo|Dubbio)\s*:/i.test(reportText);
+    const toxoTargets=availableExams.filter(exam=>getLongReportKind(exam)==="TOXO_PAIR");
+    const toxo=aou && toxoTargets.length===1 ? aouToxoPair(reportText) : "";
+    const ambiguousToxo = aou && !toxo && /Toxoplasma.*\b[Il]g[MG]\b/i.test(reportText);
     if (ambiguousToxo) {
-      for (const target of availableExams.filter(exam=>/TOXOPLASMA/.test(normalizeExamName(exam)))) {
-        uncertain.push({text:target,reason:"Verificare IgM e IgG sul documento originale. La lettura OCR ha affiancato le soglie di riferimento al nome dell’esame.",_manualQualitativeTarget:target});
+      for (const target of toxoTargets) {
+        uncertain.push({text:target,reason:"Verificare IgM e IgG sul documento originale. Coppia di esiti, unità o riga Eumed non univoche.",_manualQualitativeTarget:target});
       }
     }
 
@@ -135,7 +137,8 @@
       rawResults.push(...extractAouPadovaResults(reportText));
       const acr=extractAcrResult(reportText,"AOU_PADOVA"); if(acr)rawResults.push(acr);
     } else if(knownLayout==="AOU_PADOVA_SEROLOGY"){
-      uncertain.push(...extractAouSerologyManualResults(reportText,availableExams));
+      uncertain.push(...extractAouSerologyManualResults(reportText,availableExams)
+        .filter(x=>!toxoTargets.includes(x._manualQualitativeTarget)));
     } else if(knownLayout==="ULSS6_SCHIAVONIA"){
       rawResults.push(...extractSpecimenAnchoredResults(reportText));
       rawResults.push(...extractUlss6DirectResults(reportText));
@@ -414,6 +417,7 @@
       }
     }
 
+    if (toxo) longReportGroups.set("TOXO_PAIR",[{kind:"TOXO_PAIR",exam:toxoTargets[0]}]);
     const detectedLongKinds = new Set(longReportGroups.keys());
     const longReports = [];
 
@@ -460,6 +464,8 @@
 
       let text = knownLayout === "ULSS6_SCHIAVONIA" && ["EMOCROMO","TIPIZZAZIONE_LINFOCITARIA","PROTIDOGRAMMA"].includes(kind)
         ? extractKnownLongReportText(knownLayout,kind,reportText) : "";
+      if (kind==="TOXO_PAIR" && toxo) text=toxo;
+      if (kind==="EMOCROMO" && knownLayout==="AOU_PADOVA") text=buildAouCbcLongReport(reportText);
       let usedLongReportAi = false;
 
       const skipLongReportAi =
@@ -551,7 +557,8 @@
         exam: resolution.exam,
         text,
         reportDate: separateDates && kind==="URINE_CULTURE"
-          ? dateFor("Esame colturale") : reportDateInfo.date,
+          ? dateFor("Esame colturale")
+          : separateDates && kind==="TOXO_PAIR" && toxo ? pages.find(page=>aouToxoPair(page.lines.join("\n"))===toxo)?.date || "" : reportDateInfo.date,
         evidence: "",
         aiFallback: usedLongReportAi
       });
@@ -564,6 +571,7 @@
     const nonUrineKinds = new Set(detectedLongKinds);
     nonUrineKinds.delete("URINE");
     for (const item of rawResults) {
+      if (aou && toxoTargets.length && /Toxoplasma/i.test(item.raw_label || item.exam || "")) continue;
       const itemLongKinds = item._outsideUrinePanel ? nonUrineKinds : detectedLongKinds;
       let aiExam = cleanModelLabLabel(item.exam ?? "");
       let rawLabel = cleanModelLabLabel(item.raw_label ?? "");

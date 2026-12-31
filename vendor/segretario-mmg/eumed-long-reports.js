@@ -295,7 +295,7 @@
         ...document.querySelectorAll(".v-window[role='dialog'], .v-window")
       ].filter(isVisibleElement);
 
-      const reports=windows.filter(w=>normalizeExamName(w.querySelector(".v-window-header")?.textContent || "")==="REFERTO");
+      const reports=windows.filter(w=>/^REFERTO(?: LUNGO)?$/.test(normalizeExamName(w.querySelector(".v-window-header")?.textContent || "")));
       if (reports.length!==1) continue;
       for (const popup of reports) {
         const header =
@@ -305,7 +305,7 @@
         const textarea = textareas.length === 1 ? textareas[0] : null;
 
         if (
-          normalizeExamName(header) === "REFERTO" &&
+          /^REFERTO(?: LUNGO)?$/.test(normalizeExamName(header)) &&
           textarea &&
           isVisibleElement(textarea)
         ) {
@@ -323,12 +323,19 @@
       if (!isVisibleElement(button) || button.disabled) return false;
       const label=[button,button.closest("td"),...button.querySelectorAll("[title],[aria-label],[alt]")].filter(Boolean)
         .flatMap(el=>["title","aria-label","alt"].map(k=>el.getAttribute(k))).filter(Boolean);
-      return [...label,button.textContent].some(v=>/^(?:(?:visualizza|apri|modifica|inserisci) )?referto lungo$/i.test(v.trim()));
+      const ids=(button.getAttribute("aria-labelledby") || "").split(/\s+/).filter(Boolean);
+      for (const id of ids) {
+        const node=button.ownerDocument?.getElementById(id);
+        if (node) label.push(node.textContent);
+      }
+      const names=[...label,button.textContent].filter(Boolean).map(v=>v.trim().replace(/\s+/g," "));
+      if (button.getAttribute("aria-disabled")==="true" || names.some(v=>/\b(?:salva|save|elimina|allegati)\b/i.test(v))) return false;
+      return names.some(v=>/^(?:(?:visualizza|apri|modifica|inserisci|vedi) (?:il )?)?referto lungo[.:…]*$/i.test(v));
     });
     return matches.length===1 ? matches[0] : null;
   }
 
-  async function openLongReportPopup(examName) {
+  async function openLongReportPopup(examName, failure = {}) {
     await ensureExamRowVisible(examName);
 
     const row = getPreferredExamRow(examName);
@@ -339,10 +346,12 @@
       );
       return null;
     }
+    failure.step="pulsante del referto lungo assente o ambiguo";
     const button=longReportButton(row);
     if (!button) return null;
     vaadinClick(button);
 
+    failure.step="finestra Referto o campo di testo non riconosciuto";
     const found = await waitForLongReportPopup();
 
     if (!found) {
@@ -379,7 +388,7 @@
     return !isVisibleElement(popup);
   }
 
-  async function writeLongReportText(examName, text) {
+  async function writeLongReportText(examName, text, failure = {}) {
     const target = normalizeLongReportText(text);
 
     if (!target) {
@@ -387,9 +396,10 @@
       return false;
     }
 
-    let opened = await openLongReportPopup(examName);
+    let opened = await openLongReportPopup(examName, failure);
     if (!opened) return false;
 
+    failure.step="campo del referto non attivo";
     const { popup, textarea } = opened;
 
     vaadinClick(textarea);
@@ -425,11 +435,13 @@
 
     await sleep(250);
 
+    failure.step="testo non confermato nel campo";
     if (normalizeLongReportText(textarea.value) !== target) {
       console.error("Segretario MMG: testo del referto non presente nel textarea dopo la scrittura.");
       return false;
     }
 
+    failure.step="chiusura finestra Referto non verificata";
     if (!(await closeLongReportPopup(popup))) {
       console.error("Segretario MMG: impossibile chiudere il popup Referto.");
       return false;
@@ -438,9 +450,10 @@
     await sleep(300);
 
     // Verifica forte: riapri e controlla che Vaadin abbia mantenuto il testo.
-    opened = await openLongReportPopup(examName);
+    opened = await openLongReportPopup(examName, failure);
     if (!opened) return false;
 
+    failure.step="testo diverso alla riapertura";
     const persisted =
       normalizeLongReportText(opened.textarea.value) === target;
 
@@ -466,9 +479,9 @@
     return false;
   }
 
-  async function writeLongReportTextResilient(examName, text, attempts = 2) {
+  async function writeLongReportTextResilient(examName, text, attempts = 2, failure = {}) {
     for (let attempt = 1; attempt <= attempts; attempt++) {
-      const ok = await writeLongReportText(examName, text);
+      const ok = await writeLongReportText(examName, text, failure);
       if (ok) return true;
       await resetGridEditorForFieldRetry(examName);
       await sleep(220);
@@ -549,17 +562,13 @@
 
     await sleep(180);
 
-    status.textVerified =
-      await writeLongReportTextResilient(
-        item.exam,
-        item.text,
-        2
-      );
+    const failure={step:"riga non disponibile"};
+    status.textVerified = await writeLongReportTextResilient(item.exam,item.text,2,failure);
 
     if (!status.textVerified) {
       status.warnings.push({
         exam: item.exam,
-        field: "Testo referto lungo"
+        field: "Testo referto lungo — "+failure.step
       });
       return status;
     }
