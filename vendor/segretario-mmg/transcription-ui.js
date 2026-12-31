@@ -27,7 +27,7 @@
       formatAll.disabled=invalid||!ended||!rows.length;
       filter.disabled=invalid||!ended||!rows.length;
       draft.readOnly=invalid||!draft.value||!!summaryPort;
-      draftReview.disabled=invalid||!bound||!draft.value||!!summaryPort;
+      draftReview.disabled=!canReview||!review.checked||!draft.value||!!summaryPort;
       copy.disabled=draftReview.disabled||!draftReview.checked;
       for(const select of roles.querySelectorAll('select'))select.disabled=invalid||!ended;
       for(const view of rowViews){view.input.readOnly=invalid||!ended;view.restore.disabled=invalid||!ended||view.row.text===view.row.original;}
@@ -112,7 +112,7 @@
         else if(m.state==='recording')status('MICROFONO ATTIVO · Registrazione in corso',true);
         else if(m.state==='loading')status('Caricamento e verifica modelli, microfono non ancora attivo.');
         else if(m.state==='stopping')status('Microfono fermo. Completamento dell’ultima frase…');
-      }else if(m?.type==='segment'&&!ended&&attempted&&m.seq===lastSeq+1&&typeof m.text==='string'&&total+m.text.length<=MAX_TRANSCRIPT&&(m.speaker===null||(Number.isInteger(m.speaker)&&m.speaker>=1&&m.speaker<=8))){
+      }else if(m?.type==='segment'&&bound&&!ended&&attempted&&m.seq===lastSeq+1&&typeof m.text==='string'&&total+m.text.length<=MAX_TRANSCRIPT&&(m.speaker===null||(Number.isInteger(m.speaker)&&m.speaker>=1&&m.speaker<=8))){
         total+=m.text.length;lastSeq=m.seq;addSpeaker(m.speaker);
         rows.push({id:'S'+m.seq,seq:m.seq,speaker:m.speaker,original:m.text,text:m.text});
         transcript.value+=(transcript.value?'\n':'')+'[S'+m.seq+' · Voce '+(m.speaker??'?')+'] '+m.text;
@@ -123,17 +123,18 @@
         try{binding.postMessage({type:'cancel'});}catch{}
         wipe('Flusso di trascrizione non valido. Testo cancellato.');
         try{binding.disconnect();}catch{}
-      }else if(m?.type==='error'){running=false;failed=true;complete=false;status(errors[m.code]||'Errore del modulo locale.');}
-      else if(m?.type==='ended'&&!ended){
+      }else if(m?.type==='error'){running=false;failed=true;complete=false;review.checked=false;clearSummary();status(errors[m.code]||'Errore del modulo locale.');}
+      else if(m?.type==='ended'&&bound&&attempted&&!ended){
         running=false;ended=true;complete=m.complete===true&&!failed;renderReview();
         if(complete)status(rows.length?'Registrazione conclusa. Confronta ogni segmento con l’originale, verifica informazioni critiche e voci.':'Registrazione conclusa senza testo utilizzabile.');
         else status('Registrazione incompleta. Nessuna bozza automatica: confronta il testo parziale manualmente.');
-      }else if(m?.type==='invalidated'){wipe('Cartella cambiata o collegamento chiuso. Testo cancellato.');}
+      }else if(m?.type==='ended'){wipe('Fine sessione non valida. Testo cancellato.');try{binding.disconnect();}catch{}}
+      else if(m?.type==='invalidated'){wipe('Cartella cambiata o collegamento chiuso. Testo cancellato.');}
       sync();
     });
     binding.onDisconnect.addListener(()=>{void chrome.runtime.lastError;wipe('Collegamento alla cartella concluso. Testo cancellato.');});
     try{binding.postMessage({type:'attach',id:window.location.hash.slice(1)});}catch{wipe('Collegamento alla cartella non disponibile.');}
-    consent.addEventListener('change',sync);review.addEventListener('change',sync);draftReview.addEventListener('change',sync);
+    consent.addEventListener('change',sync);review.addEventListener('change',()=>{if(!review.checked)clearSummary();sync();});draftReview.addEventListener('change',sync);
     filter.addEventListener('change',refreshRows);
     formatAll.addEventListener('click',()=>{if(formatAll.disabled)return;let changed=false;for(const view of rowViews){const next=formatOnly(view.row.text);if(next!==view.row.text){view.row.text=next;view.input.value=next;changed=true;}}if(changed)reviewedTextChanged();});
     model.addEventListener('change',()=>{clearSummary();sync();});
@@ -179,7 +180,7 @@
       try{p.postMessage({type:'OLLAMA_CHAT',requestId,payload:prepared.payload});}catch{clearSummary();status('Generazione interrotta.');sync();}
     });
     copy.addEventListener('click',async()=>{
-      if(copy.disabled)return;
+      if(copy.disabled||invalid||!bound||!complete||!review.checked||!draftReview.checked)return;
       try{await window.navigator.clipboard.writeText(draft.value);if(!invalid)el('copyStatus').textContent='Copiata: incolla e salva tu nella cartella corretta.';}
       catch{if(!invalid){el('copyStatus').textContent='Copia manualmente il testo selezionandolo.';draft.focus();draft.select();}}
     });

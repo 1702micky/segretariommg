@@ -89,6 +89,13 @@ test('popup enforces reviewed transcript and reviewed draft, wipes on chart exit
  assert.match(el('draft').value,/prima frase/);
  assert.equal(el('copy').disabled,true);el('draftReview').checked=true;el('draftReview').fire('change');
  assert.equal(el('copy').disabled,false);
+ // Revoking transcript review must revoke a previously verified draft.
+ el('review').checked=false;el('review').fire('change');
+ assert.equal(el('copy').disabled,true);assert.equal(el('draft').value,'');
+ el('review').checked=true;el('review').fire('change');el('chronological').fire('click');
+ el('draftReview').checked=true;el('draftReview').fire('change');assert.equal(el('copy').disabled,false);
+ ui.onMessage.emit({type:'error',code:'host_interrotto'});
+ assert.equal(el('review').checked,false);assert.equal(el('draft').value,'');assert.equal(el('copy').disabled,true);
  // Chart changes while popup remains open: wipe without persisting or copying.
  ui.onMessage.emit({type:'segment',seq:2,speaker:2,text:'segmento tardivo'});assert.equal(el('transcript').value,'');assert.equal(el('draft').value,'');assert.equal(el('reviewRows').children.length,0);assert.equal(el('draftBaseline').value,'');assert.equal(el('copy').disabled,true);assert.equal(clipboard,'');
 });

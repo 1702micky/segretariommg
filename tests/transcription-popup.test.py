@@ -79,6 +79,15 @@ async function run(){
  if(el('copy').disabled||copied.length||writes.length)return;
  el('draft').value+='\nTesto manuale';input(el('draft'));
  if(!el('copy').disabled||el('draftBaseline').value.includes('Testo manuale'))return;
+ el('draftReview').checked=true;change(el('draftReview'));
+ if(el('copy').disabled)return;
+ el('review').checked=false;change(el('review'));
+ if(!el('copy').disabled||el('draft').value||el('draftBaseline').value||el('draftEvidence').textContent)return;
+ el('review').checked=true;change(el('review'));el('chronological').click();
+ el('draftReview').checked=true;change(el('draftReview'));
+ if(el('copy').disabled)return;
+ native.onMessage.emit({type:'error',code:'host_interrotto'});
+ if(!el('copy').disabled||el('draft').value||el('review').checked||el('review').disabled===false)return;
  native.onMessage.emit({type:'invalidated'});
  if(el('reviewRows').children.length||el('transcript').value||source.textContent||edited.value||el('draft').value||el('draftBaseline').value||el('draftEvidence').textContent||copied.length||writes.length||errors.length)return;
  document.title='MMG_TRANSCRIPTION_POPUP_OK';

@@ -253,3 +253,14 @@ test('native error followed by anomalous complete does not unlock review',async(
  assert.equal(u.el('review').disabled,true);assert.equal(u.el('generate').disabled,true);assert.equal(u.el('chronological').disabled,true);
  await f.cancel(u);
 });
+test('revoking reviewed transcript aborts delayed classification and prevents late draft',async()=>{
+ const f=fixture({mode:'delayed'}),u=await f.start(),sid=f.session();
+ await f.send({type:'segment',session:sid,seq:1,speaker:2,text:'Solo prova'});
+ u.el('stop').fire('click');await drain();await f.send({type:'ended',session:sid,complete:true});
+ u.el('review').checked=true;u.el('review').fire('change');u.el('generate').fire('click');await drain();
+ assert.ok(f.chatSignal);assert.equal(f.chatSignal.aborted,false);
+ u.el('review').checked=false;u.el('review').fire('change');await drain();
+ assert.equal(f.chatSignal.aborted,true);assert.equal(u.el('copy').disabled,true);
+ await f.finishDelayed();assert.equal(u.el('draft').value,'');assert.equal(f.clipboard.length,0);
+ await f.cancel(u);
+});
