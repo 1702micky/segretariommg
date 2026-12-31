@@ -1,0 +1,98 @@
+{
+  "note": "Measured summary copied from actual benchmark log, not raw result JSON; cloud disconnected at final save.",
+  "engine": "faster-whisper-small-int8",
+  "raw_wer_legacy": "32/111",
+  "wer_v2": "31/111",
+  "rtf": 0.668484187568157,
+  "peak_rss_mib": 1066.9,
+  "speaker": {
+    "labeled_single_speaker": 15,
+    "correct_one_to_one": 15,
+    "single_speaker_segments": 21,
+    "unknown": 9,
+    "total": 29
+  },
+  "complete_unique": 8,
+  "results": [
+    {
+      "case": "01_date_clean",
+      "wer_v2": 0.3333,
+      "rtf": 0.8015,
+      "transcript": "Da quando è iniziato? Ho iniziato martedì martedì non giochi di non matteri",
+      "complete": true,
+      "source_audio_coverage": 1
+    },
+    {
+      "case": "02_negazioni_noise",
+      "wer_v2": 0.8,
+      "rtf": 0.7958,
+      "transcript": "Non ho fa il brene di smetto Alla via! Nessuna allergia noto",
+      "complete": true,
+      "source_audio_coverage": 1
+    },
+    {
+      "case": "03_dosi_fast",
+      "wer_v2": 0.3125,
+      "rtf": 0.6573,
+      "transcript": "Chi forma copriende? Prendo pizza van 5mg due volte al giorno Cinque. No, 2,5.",
+      "complete": true,
+      "source_audio_coverage": 1
+    },
+    {
+      "case": "04_lateral_overlap",
+      "wer_v2": 0.1176,
+      "rtf": 0.6243,
+      "transcript": "Dove sente dolore? Dolore a destra, scusi a sinistra. A sinistra? Sì, rassinista, non a destra.",
+      "complete": true,
+      "source_audio_coverage": 1
+    },
+    {
+      "case": "05_decimali",
+      "wer_v2": 0.2,
+      "rtf": 0.5869,
+      "transcript": "Il valore è 1,2, non 2,1. Qual è data? I 12 dicembre",
+      "complete": true,
+      "source_audio_coverage": 1
+    },
+    {
+      "case": "06_dato_assente",
+      "wer_v2": 0,
+      "rtf": 0.6706,
+      "transcript": "Non ricordo la data. Non abbiamo il dato. Conosce il peso? No, non lo so.",
+      "complete": true,
+      "source_audio_coverage": 1
+    },
+    {
+      "case": "07_frequenza_noise",
+      "wer_v2": 0.2941,
+      "rtf": 0.3831,
+      "transcript": "ma sono letto a 1500mg la mattina tutti i giorni? non tutti i giorni, tre volte a settimana",
+      "complete": true,
+      "source_audio_coverage": 1
+    },
+    {
+      "case": "08_stop_no",
+      "wer_v2": 0.4444,
+      "rtf": 0.8472,
+      "transcript": "Avuto tossa? Non ho avuto tosser... Febure No.",
+      "complete": true,
+      "source_audio_coverage": 1
+    },
+    {
+      "case": "02_negazioni_noise_clean_control",
+      "wer_v2": 0.7,
+      "rtf": 0.7165,
+      "transcript": "Io non fa il brene di smee. Allergia! Nessuna allergia nota.",
+      "complete": true,
+      "source_audio_coverage": 1
+    },
+    {
+      "case": "07_frequenza_noise_clean_control",
+      "wer_v2": 0.3529,
+      "rtf": 0.4101,
+      "transcript": "Assumo un'etfomina a 500 mili grammi la mattina. Tutti i giorni? Non tutti i giorni, te volte a settimana.",
+      "complete": true,
+      "source_audio_coverage": 1
+    }
+  ]
+}

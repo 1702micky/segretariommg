@@ -1,0 +1,265 @@
+[
+  {
+    "id": "02_negazioni_noise_voice_medium",
+    "condition": "background noise 15 dB SNR, normal",
+    "snr": 15,
+    "turns": [
+      [
+        "B",
+        "Non ho febbre né dispnea.",
+        1.0
+      ],
+      [
+        "A",
+        "Ha allergie?",
+        1.0
+      ],
+      [
+        "B",
+        "Nessuna allergia nota.",
+        1.0
+      ]
+    ],
+    "critical": [
+      "negazione febbre",
+      "negazione dispnea",
+      "nessuna allergia nota"
+    ],
+    "positions": [
+      {
+        "speaker": "B",
+        "text": "Non ho febbre né dispnea.",
+        "start": 19200,
+        "end": 39851
+      },
+      {
+        "speaker": "A",
+        "text": "Ha allergie?",
+        "start": 55531,
+        "end": 67333
+      },
+      {
+        "speaker": "B",
+        "text": "Nessuna allergia nota.",
+        "start": 83013,
+        "end": 102847
+      }
+    ],
+    "audio_seconds": 6.428
+  },
+  {
+    "id": "03_dosi_fast_voice_medium",
+    "condition": "accelerated speech, final correction",
+    "turns": [
+      [
+        "A",
+        "Che farmaco prende?",
+        0.86
+      ],
+      [
+        "B",
+        "Prendo apixaban cinque milligrammi due volte al giorno.",
+        0.8
+      ],
+      [
+        "A",
+        "Cinque?",
+        0.83
+      ],
+      [
+        "B",
+        "No, due virgola cinque.",
+        0.8
+      ]
+    ],
+    "critical": [
+      "apixaban",
+      "dose iniziale cinque milligrammi",
+      "frequenza due volte al giorno",
+      "dose corretta due virgola cinque"
+    ],
+    "positions": [
+      {
+        "speaker": "A",
+        "text": "Che farmaco prende?",
+        "start": 19200,
+        "end": 33943
+      },
+      {
+        "speaker": "B",
+        "text": "Prendo apixaban cinque milligrammi due volte al giorno.",
+        "start": 49623,
+        "end": 85710
+      },
+      {
+        "speaker": "A",
+        "text": "Cinque?",
+        "start": 101390,
+        "end": 108677
+      },
+      {
+        "speaker": "B",
+        "text": "No, due virgola cinque.",
+        "start": 124357,
+        "end": 144571
+      }
+    ],
+    "audio_seconds": 9.036
+  },
+  {
+    "id": "07_frequenza_noise_voice_medium",
+    "condition": "noise 10 dB SNR, rushed, close pauses",
+    "snr": 10,
+    "gaps": [
+      0.18,
+      0.18
+    ],
+    "turns": [
+      [
+        "B",
+        "Assumo metformina cinquecento milligrammi la mattina.",
+        0.84
+      ],
+      [
+        "A",
+        "Tutti i giorni?",
+        0.86
+      ],
+      [
+        "B",
+        "Non tutti i giorni. Tre volte a settimana.",
+        0.85
+      ]
+    ],
+    "critical": [
+      "metformina",
+      "cinquecento milligrammi",
+      "la mattina",
+      "negazione tutti i giorni",
+      "tre volte a settimana"
+    ],
+    "positions": [
+      {
+        "speaker": "B",
+        "text": "Assumo metformina cinquecento milligrammi la mattina.",
+        "start": 19200,
+        "end": 58313
+      },
+      {
+        "speaker": "A",
+        "text": "Tutti i giorni?",
+        "start": 61193,
+        "end": 73234
+      },
+      {
+        "speaker": "B",
+        "text": "Non tutti i giorni. Tre volte a settimana.",
+        "start": 76114,
+        "end": 107437
+      }
+    ],
+    "audio_seconds": 6.715
+  },
+  {
+    "id": "02_negazioni_noise_voice_medium_clean_control",
+    "condition": "paired clean control, identical TTS",
+    "snr": 15,
+    "turns": [
+      [
+        "B",
+        "Non ho febbre né dispnea.",
+        1.0
+      ],
+      [
+        "A",
+        "Ha allergie?",
+        1.0
+      ],
+      [
+        "B",
+        "Nessuna allergia nota.",
+        1.0
+      ]
+    ],
+    "critical": [
+      "negazione febbre",
+      "negazione dispnea",
+      "nessuna allergia nota"
+    ],
+    "positions": [
+      {
+        "speaker": "B",
+        "text": "Non ho febbre né dispnea.",
+        "start": 19200,
+        "end": 39851
+      },
+      {
+        "speaker": "A",
+        "text": "Ha allergie?",
+        "start": 55531,
+        "end": 67333
+      },
+      {
+        "speaker": "B",
+        "text": "Nessuna allergia nota.",
+        "start": 83013,
+        "end": 102847
+      }
+    ],
+    "audio_seconds": 6.428
+  },
+  {
+    "id": "07_frequenza_noise_voice_medium_clean_control",
+    "condition": "paired clean control, identical TTS",
+    "snr": 10,
+    "gaps": [
+      0.18,
+      0.18
+    ],
+    "turns": [
+      [
+        "B",
+        "Assumo metformina cinquecento milligrammi la mattina.",
+        0.84
+      ],
+      [
+        "A",
+        "Tutti i giorni?",
+        0.86
+      ],
+      [
+        "B",
+        "Non tutti i giorni. Tre volte a settimana.",
+        0.85
+      ]
+    ],
+    "critical": [
+      "metformina",
+      "cinquecento milligrammi",
+      "la mattina",
+      "negazione tutti i giorni",
+      "tre volte a settimana"
+    ],
+    "positions": [
+      {
+        "speaker": "B",
+        "text": "Assumo metformina cinquecento milligrammi la mattina.",
+        "start": 19200,
+        "end": 58313
+      },
+      {
+        "speaker": "A",
+        "text": "Tutti i giorni?",
+        "start": 61193,
+        "end": 73234
+      },
+      {
+        "speaker": "B",
+        "text": "Non tutti i giorni. Tre volte a settimana.",
+        "start": 76114,
+        "end": 107437
+      }
+    ],
+    "audio_seconds": 6.715
+  }
+]

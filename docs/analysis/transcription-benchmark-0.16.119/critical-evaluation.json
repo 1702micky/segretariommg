@@ -1,0 +1,75 @@
+{
+  "method": "Manual semantic review, explicit concepts, wrong drug/dose fails, no invented corrections. Strict spelling of Febbra would subtract one from Cohere.",
+  "cases": [
+    {
+      "id": "01_date_clean",
+      "expected": 3,
+      "Q4": 3,
+      "Q8": 3,
+      "whisper": 1,
+      "reason": "Whisper loses Thursday/negation Tuesday."
+    },
+    {
+      "id": "02_negazioni_noise",
+      "expected": 3,
+      "Q4": 1,
+      "Q8": 1,
+      "whisper": 1,
+      "reason": "Explicit fever and dyspnea negations lost."
+    },
+    {
+      "id": "03_dosi_fast",
+      "expected": 4,
+      "Q4": 3,
+      "Q8": 3,
+      "whisper": 3,
+      "reason": "Apixaban incorrect."
+    },
+    {
+      "id": "04_lateral_overlap",
+      "expected": 3,
+      "Q4": 3,
+      "Q8": 3,
+      "whisper": 3,
+      "reason": "Initial right, correction left, negation right retained."
+    },
+    {
+      "id": "05_decimali",
+      "expected": 3,
+      "Q4": 3,
+      "Q8": 3,
+      "whisper": 3
+    },
+    {
+      "id": "06_dato_assente",
+      "expected": 3,
+      "Q4": 3,
+      "Q8": 3,
+      "whisper": 3
+    },
+    {
+      "id": "07_frequenza_noise",
+      "expected": 5,
+      "Q4": 3,
+      "Q8": 3,
+      "whisper": 3,
+      "reason": "Drug and dose wrong."
+    },
+    {
+      "id": "08_stop_no",
+      "expected": 2,
+      "Q4": 2,
+      "Q8": 2,
+      "whisper": 1,
+      "reason": "Final No retained all; Whisper Febure unclear."
+    }
+  ],
+  "total": {
+    "expected": 26,
+    "Q4": 21,
+    "Q8": 21,
+    "whisper": 18,
+    "Q4_strict": 20,
+    "Q8_strict": 20
+  }
+}

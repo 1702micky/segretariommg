@@ -1,0 +1,842 @@
+[
+  {
+    "case": "02_negazioni_noise_voice_medium",
+    "condition": "background noise 15 dB SNR, normal",
+    "quant": "Q4_K_M",
+    "reference": "Non ho febbre né dispnea. Ha allergie? Nessuna allergia nota.",
+    "transcript": "Non ho febbre né dispnea. Allergia Nessuna allergia nota.",
+    "segments": [
+      {
+        "speaker": 1,
+        "text": "Non ho febbre né dispnea.",
+        "seq": 1
+      },
+      {
+        "speaker": 1,
+        "text": "Allergia",
+        "seq": 2
+      },
+      {
+        "speaker": 1,
+        "text": "Nessuna allergia nota.",
+        "seq": 3
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 51200,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Non ho febbre né dispnea."
+          ]
+        ],
+        "inference_seconds": 0.20740671599997995,
+        "audio_seconds": 2.2
+      },
+      {
+        "start": 51200,
+        "end": 78400,
+        "reference_speakers": [
+          "A"
+        ],
+        "turns": [
+          [
+            1,
+            "Allergia"
+          ]
+        ],
+        "inference_seconds": 0.17336368399998037,
+        "audio_seconds": 1.7
+      },
+      {
+        "start": 78400,
+        "end": 104000,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Nessuna allergia nota."
+          ]
+        ],
+        "inference_seconds": 0.16860906300001943,
+        "audio_seconds": 1.6
+      }
+    ],
+    "word_errors": 2,
+    "reference_words": 10,
+    "wer": 0.2,
+    "speaker": {
+      "single_speaker_segments": 3,
+      "labeled_single_speaker": 3,
+      "correct_one_to_one": 2,
+      "unknown_segments": 0,
+      "total_segments": 3,
+      "ambiguous_multi_or_none": 0
+    },
+    "audio_seconds": 6.428,
+    "load_seconds": 0.131,
+    "inference_seconds": 0.549,
+    "rtf": 0.0855,
+    "wall_seconds": 2.127,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  },
+  {
+    "case": "03_dosi_fast_voice_medium",
+    "condition": "accelerated speech, final correction",
+    "quant": "Q4_K_M",
+    "reference": "Che farmaco prende? Prendo apixaban cinque milligrammi due volte al giorno. Cinque? No, due virgola cinque.",
+    "transcript": "Che forma comprenda? Prendo a pizza ban 5 mg due volte al giorno. Cinque. No, 2,5.",
+    "segments": [
+      {
+        "speaker": null,
+        "text": "Che forma comprenda?",
+        "seq": 1
+      },
+      {
+        "speaker": 1,
+        "text": "Prendo a pizza ban 5 mg due volte al giorno.",
+        "seq": 2
+      },
+      {
+        "speaker": null,
+        "text": "Cinque.",
+        "seq": 3
+      },
+      {
+        "speaker": 1,
+        "text": "No, 2,5.",
+        "seq": 4
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 46400,
+        "reference_speakers": [
+          "A"
+        ],
+        "turns": [
+          [
+            null,
+            "Che forma comprenda?"
+          ]
+        ],
+        "inference_seconds": 0.15422865099998262,
+        "audio_seconds": 1.9
+      },
+      {
+        "start": 46400,
+        "end": 99200,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Prendo a pizza ban 5 mg due volte al giorno."
+          ]
+        ],
+        "inference_seconds": 0.23274918100003106,
+        "audio_seconds": 3.3
+      },
+      {
+        "start": 99200,
+        "end": 121600,
+        "reference_speakers": [
+          "A"
+        ],
+        "turns": [
+          [
+            null,
+            "Cinque."
+          ]
+        ],
+        "inference_seconds": 0.1562458870000114,
+        "audio_seconds": 1.4
+      },
+      {
+        "start": 121600,
+        "end": 145600,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "No, 2,5."
+          ]
+        ],
+        "inference_seconds": 0.16684309000004305,
+        "audio_seconds": 1.5
+      }
+    ],
+    "word_errors": 5,
+    "reference_words": 16,
+    "wer": 0.3125,
+    "speaker": {
+      "single_speaker_segments": 4,
+      "labeled_single_speaker": 2,
+      "correct_one_to_one": 2,
+      "unknown_segments": 2,
+      "total_segments": 4,
+      "ambiguous_multi_or_none": 0
+    },
+    "audio_seconds": 9.036,
+    "load_seconds": 0.072,
+    "inference_seconds": 0.71,
+    "rtf": 0.0786,
+    "wall_seconds": 2.721,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  },
+  {
+    "case": "07_frequenza_noise_voice_medium",
+    "condition": "noise 10 dB SNR, rushed, close pauses",
+    "quant": "Q4_K_M",
+    "reference": "Assumo metformina cinquecento milligrammi la mattina. Tutti i giorni? Non tutti i giorni. Tre volte a settimana.",
+    "transcript": "Assumo me 4500 mg la mattina. Tutti i giorni? Non tutti i giorni, tre volte a settimana.",
+    "segments": [
+      {
+        "speaker": 1,
+        "text": "Assumo me 4500 mg la mattina. Tutti i giorni? Non tutti i giorni, tre volte a settimana.",
+        "seq": 1
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 108800,
+        "reference_speakers": [
+          "A",
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Assumo me 4500 mg la mattina. Tutti i giorni? Non tutti i giorni, tre volte a settimana."
+          ]
+        ],
+        "inference_seconds": 0.49473890699999856,
+        "audio_seconds": 5.8
+      }
+    ],
+    "word_errors": 2,
+    "reference_words": 17,
+    "wer": 0.1176,
+    "speaker": {
+      "single_speaker_segments": 0,
+      "labeled_single_speaker": 0,
+      "correct_one_to_one": 0,
+      "unknown_segments": 0,
+      "total_segments": 1,
+      "ambiguous_multi_or_none": 1
+    },
+    "audio_seconds": 6.715,
+    "load_seconds": 0.081,
+    "inference_seconds": 0.495,
+    "rtf": 0.0737,
+    "wall_seconds": 2.478,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  },
+  {
+    "case": "02_negazioni_noise_voice_medium_clean_control",
+    "condition": "paired clean control, identical TTS",
+    "quant": "Q4_K_M",
+    "reference": "Non ho febbre né dispnea. Ha allergie? Nessuna allergia nota.",
+    "transcript": "Non ho febbre né dispnea. Alergia Nessuna allergia nota.",
+    "segments": [
+      {
+        "speaker": 1,
+        "text": "Non ho febbre né dispnea.",
+        "seq": 1
+      },
+      {
+        "speaker": null,
+        "text": "Alergia",
+        "seq": 2
+      },
+      {
+        "speaker": 1,
+        "text": "Nessuna allergia nota.",
+        "seq": 3
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 52800,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Non ho febbre né dispnea."
+          ]
+        ],
+        "inference_seconds": 0.1643683270000338,
+        "audio_seconds": 2.3
+      },
+      {
+        "start": 52800,
+        "end": 80000,
+        "reference_speakers": [
+          "A"
+        ],
+        "turns": [
+          [
+            null,
+            "Alergia"
+          ]
+        ],
+        "inference_seconds": 0.1463107339999965,
+        "audio_seconds": 1.7
+      },
+      {
+        "start": 80000,
+        "end": 104000,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Nessuna allergia nota."
+          ]
+        ],
+        "inference_seconds": 0.1671505219999858,
+        "audio_seconds": 1.5
+      }
+    ],
+    "word_errors": 2,
+    "reference_words": 10,
+    "wer": 0.2,
+    "speaker": {
+      "single_speaker_segments": 3,
+      "labeled_single_speaker": 2,
+      "correct_one_to_one": 2,
+      "unknown_segments": 1,
+      "total_segments": 3,
+      "ambiguous_multi_or_none": 0
+    },
+    "audio_seconds": 6.428,
+    "load_seconds": 0.246,
+    "inference_seconds": 0.478,
+    "rtf": 0.0743,
+    "wall_seconds": 2.237,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  },
+  {
+    "case": "07_frequenza_noise_voice_medium_clean_control",
+    "condition": "paired clean control, identical TTS",
+    "quant": "Q4_K_M",
+    "reference": "Assumo metformina cinquecento milligrammi la mattina. Tutti i giorni? Non tutti i giorni. Tre volte a settimana.",
+    "transcript": "Assumo metformina 500 mg la mattina. Tutti i giorni? Non tutti i giorni, tre volte a settimana.",
+    "segments": [
+      {
+        "speaker": 1,
+        "text": "Assumo metformina 500 mg la mattina.",
+        "seq": 1
+      },
+      {
+        "speaker": null,
+        "text": "Tutti i giorni?",
+        "seq": 2
+      },
+      {
+        "speaker": 1,
+        "text": "Non tutti i giorni, tre volte a settimana.",
+        "seq": 3
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 108800,
+        "reference_speakers": [
+          "A",
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Assumo metformina 500 mg la mattina."
+          ],
+          [
+            null,
+            "Tutti i giorni?"
+          ],
+          [
+            1,
+            "Non tutti i giorni, tre volte a settimana."
+          ]
+        ],
+        "inference_seconds": 0.41214478099999496,
+        "audio_seconds": 5.8
+      }
+    ],
+    "word_errors": 0,
+    "reference_words": 17,
+    "wer": 0.0,
+    "speaker": {
+      "single_speaker_segments": 0,
+      "labeled_single_speaker": 0,
+      "correct_one_to_one": 0,
+      "unknown_segments": 1,
+      "total_segments": 3,
+      "ambiguous_multi_or_none": 3
+    },
+    "audio_seconds": 6.715,
+    "load_seconds": 0.072,
+    "inference_seconds": 0.412,
+    "rtf": 0.0614,
+    "wall_seconds": 2.378,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  },
+  {
+    "case": "02_negazioni_noise_voice_medium",
+    "condition": "background noise 15 dB SNR, normal",
+    "quant": "Q8_0",
+    "reference": "Non ho febbre né dispnea. Ha allergie? Nessuna allergia nota.",
+    "transcript": "Non ho febbre né dispnea. Allergia Nessuna allergia nota.",
+    "segments": [
+      {
+        "speaker": 1,
+        "text": "Non ho febbre né dispnea.",
+        "seq": 1
+      },
+      {
+        "speaker": 1,
+        "text": "Allergia",
+        "seq": 2
+      },
+      {
+        "speaker": 1,
+        "text": "Nessuna allergia nota.",
+        "seq": 3
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 51200,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Non ho febbre né dispnea."
+          ]
+        ],
+        "inference_seconds": 0.21310802300001797,
+        "audio_seconds": 2.2
+      },
+      {
+        "start": 51200,
+        "end": 78400,
+        "reference_speakers": [
+          "A"
+        ],
+        "turns": [
+          [
+            1,
+            "Allergia"
+          ]
+        ],
+        "inference_seconds": 0.17149433500003397,
+        "audio_seconds": 1.7
+      },
+      {
+        "start": 78400,
+        "end": 104000,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Nessuna allergia nota."
+          ]
+        ],
+        "inference_seconds": 0.20609769199995753,
+        "audio_seconds": 1.6
+      }
+    ],
+    "word_errors": 2,
+    "reference_words": 10,
+    "wer": 0.2,
+    "speaker": {
+      "single_speaker_segments": 3,
+      "labeled_single_speaker": 3,
+      "correct_one_to_one": 2,
+      "unknown_segments": 0,
+      "total_segments": 3,
+      "ambiguous_multi_or_none": 0
+    },
+    "audio_seconds": 6.428,
+    "load_seconds": 0.065,
+    "inference_seconds": 0.591,
+    "rtf": 0.0919,
+    "wall_seconds": 2.096,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  },
+  {
+    "case": "03_dosi_fast_voice_medium",
+    "condition": "accelerated speech, final correction",
+    "quant": "Q8_0",
+    "reference": "Che farmaco prende? Prendo apixaban cinque milligrammi due volte al giorno. Cinque? No, due virgola cinque.",
+    "transcript": "Che farmaco prenda? Prendo a Pizza Ban 5 mg due volte al giorno. Cinque. No, 2,5.",
+    "segments": [
+      {
+        "speaker": null,
+        "text": "Che farmaco prenda?",
+        "seq": 1
+      },
+      {
+        "speaker": 1,
+        "text": "Prendo a Pizza Ban 5 mg due volte al giorno.",
+        "seq": 2
+      },
+      {
+        "speaker": null,
+        "text": "Cinque.",
+        "seq": 3
+      },
+      {
+        "speaker": 1,
+        "text": "No, 2,5.",
+        "seq": 4
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 46400,
+        "reference_speakers": [
+          "A"
+        ],
+        "turns": [
+          [
+            null,
+            "Che farmaco prenda?"
+          ]
+        ],
+        "inference_seconds": 0.2783208299999842,
+        "audio_seconds": 1.9
+      },
+      {
+        "start": 46400,
+        "end": 99200,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Prendo a Pizza Ban 5 mg due volte al giorno."
+          ]
+        ],
+        "inference_seconds": 0.2883459290000019,
+        "audio_seconds": 3.3
+      },
+      {
+        "start": 99200,
+        "end": 121600,
+        "reference_speakers": [
+          "A"
+        ],
+        "turns": [
+          [
+            null,
+            "Cinque."
+          ]
+        ],
+        "inference_seconds": 0.1780116329999828,
+        "audio_seconds": 1.4
+      },
+      {
+        "start": 121600,
+        "end": 145600,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "No, 2,5."
+          ]
+        ],
+        "inference_seconds": 0.22770727099998567,
+        "audio_seconds": 1.5
+      }
+    ],
+    "word_errors": 4,
+    "reference_words": 16,
+    "wer": 0.25,
+    "speaker": {
+      "single_speaker_segments": 4,
+      "labeled_single_speaker": 2,
+      "correct_one_to_one": 2,
+      "unknown_segments": 2,
+      "total_segments": 4,
+      "ambiguous_multi_or_none": 0
+    },
+    "audio_seconds": 9.036,
+    "load_seconds": 0.103,
+    "inference_seconds": 0.972,
+    "rtf": 0.1076,
+    "wall_seconds": 2.811,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  },
+  {
+    "case": "07_frequenza_noise_voice_medium",
+    "condition": "noise 10 dB SNR, rushed, close pauses",
+    "quant": "Q8_0",
+    "reference": "Assumo metformina cinquecento milligrammi la mattina. Tutti i giorni? Non tutti i giorni. Tre volte a settimana.",
+    "transcript": "Assumo mefor 1500 mg la mattina. Tutti i giorni? Non tutti i giorni, che a volte a settimana.",
+    "segments": [
+      {
+        "speaker": 1,
+        "text": "Assumo mefor 1500 mg la mattina. Tutti i giorni? Non tutti i giorni, che a volte a settimana.",
+        "seq": 1
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 108800,
+        "reference_speakers": [
+          "A",
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Assumo mefor 1500 mg la mattina. Tutti i giorni? Non tutti i giorni, che a volte a settimana."
+          ]
+        ],
+        "inference_seconds": 0.6473471589999917,
+        "audio_seconds": 5.8
+      }
+    ],
+    "word_errors": 4,
+    "reference_words": 17,
+    "wer": 0.2353,
+    "speaker": {
+      "single_speaker_segments": 0,
+      "labeled_single_speaker": 0,
+      "correct_one_to_one": 0,
+      "unknown_segments": 0,
+      "total_segments": 1,
+      "ambiguous_multi_or_none": 1
+    },
+    "audio_seconds": 6.715,
+    "load_seconds": 0.072,
+    "inference_seconds": 0.647,
+    "rtf": 0.0964,
+    "wall_seconds": 2.623,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  },
+  {
+    "case": "02_negazioni_noise_voice_medium_clean_control",
+    "condition": "paired clean control, identical TTS",
+    "quant": "Q8_0",
+    "reference": "Non ho febbre né dispnea. Ha allergie? Nessuna allergia nota.",
+    "transcript": "Non ho febbre né dispnea. Alergia Nessuna allergia nota.",
+    "segments": [
+      {
+        "speaker": 1,
+        "text": "Non ho febbre né dispnea.",
+        "seq": 1
+      },
+      {
+        "speaker": null,
+        "text": "Alergia",
+        "seq": 2
+      },
+      {
+        "speaker": 1,
+        "text": "Nessuna allergia nota.",
+        "seq": 3
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 52800,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Non ho febbre né dispnea."
+          ]
+        ],
+        "inference_seconds": 0.2763038659999779,
+        "audio_seconds": 2.3
+      },
+      {
+        "start": 52800,
+        "end": 80000,
+        "reference_speakers": [
+          "A"
+        ],
+        "turns": [
+          [
+            null,
+            "Alergia"
+          ]
+        ],
+        "inference_seconds": 0.1780148989999475,
+        "audio_seconds": 1.7
+      },
+      {
+        "start": 80000,
+        "end": 104000,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Nessuna allergia nota."
+          ]
+        ],
+        "inference_seconds": 0.21946409600002426,
+        "audio_seconds": 1.5
+      }
+    ],
+    "word_errors": 2,
+    "reference_words": 10,
+    "wer": 0.2,
+    "speaker": {
+      "single_speaker_segments": 3,
+      "labeled_single_speaker": 2,
+      "correct_one_to_one": 2,
+      "unknown_segments": 1,
+      "total_segments": 3,
+      "ambiguous_multi_or_none": 0
+    },
+    "audio_seconds": 6.428,
+    "load_seconds": 0.068,
+    "inference_seconds": 0.674,
+    "rtf": 0.1048,
+    "wall_seconds": 2.111,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  },
+  {
+    "case": "07_frequenza_noise_voice_medium_clean_control",
+    "condition": "paired clean control, identical TTS",
+    "quant": "Q8_0",
+    "reference": "Assumo metformina cinquecento milligrammi la mattina. Tutti i giorni? Non tutti i giorni. Tre volte a settimana.",
+    "transcript": "Assumo metformina 500 mg la mattina. Tutti i giorni? Non tutti i giorni, tre volte a settimana.",
+    "segments": [
+      {
+        "speaker": 1,
+        "text": "Assumo metformina 500 mg la mattina.",
+        "seq": 1
+      },
+      {
+        "speaker": null,
+        "text": "Tutti i giorni?",
+        "seq": 2
+      },
+      {
+        "speaker": 1,
+        "text": "Non tutti i giorni, tre volte a settimana.",
+        "seq": 3
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 108800,
+        "reference_speakers": [
+          "A",
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Assumo metformina 500 mg la mattina."
+          ],
+          [
+            null,
+            "Tutti i giorni?"
+          ],
+          [
+            1,
+            "Non tutti i giorni, tre volte a settimana."
+          ]
+        ],
+        "inference_seconds": 0.572693442000002,
+        "audio_seconds": 5.8
+      }
+    ],
+    "word_errors": 0,
+    "reference_words": 17,
+    "wer": 0.0,
+    "speaker": {
+      "single_speaker_segments": 0,
+      "labeled_single_speaker": 0,
+      "correct_one_to_one": 0,
+      "unknown_segments": 1,
+      "total_segments": 3,
+      "ambiguous_multi_or_none": 3
+    },
+    "audio_seconds": 6.715,
+    "load_seconds": 0.084,
+    "inference_seconds": 0.573,
+    "rtf": 0.0853,
+    "wall_seconds": 2.559,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  }
+]
