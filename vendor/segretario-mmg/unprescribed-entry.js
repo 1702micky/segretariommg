@@ -10,14 +10,11 @@
 
   function findCaptionTextElement(label) {
     const target = normalizeExamName(label);
-    const candidates = visibleElements(
-      ".v-captiontext, .v-caption, label, span"
-    );
-
-    const matches=candidates.filter(el => {
-      const text = normalizeExamName(el.textContent || "");
-      return text === target || text === `${target} *`;
-    });
+    // Le intestazioni della tabella degli esiti ripetono i nomi del modulo.
+    const candidates = visibleElements(".v-captiontext, .v-caption, label, span")
+      .filter(el => !el.closest('.v-grid, .v-table, [role="columnheader"], th'));
+    const matches = candidates.filter(el =>
+      normalizeExamName(el.textContent || "").replace(/\s*\*$/, "") === target);
     const leaves=matches.filter(el=>!matches.some(other=>other!==el && el.contains(other)));
     return leaves.length===1 ? leaves[0] : null;
   }
@@ -34,7 +31,9 @@
     // immediatamente sotto (o sulla stessa riga) del proprio caption.
     const cr = caption.getBoundingClientRect();
     const cx = cr.left + cr.width / 2;
-    const controls = visibleElements(selector).filter(el => !el.disabled && !el.readOnly);
+    const grid = caption.closest?.(".v-gridlayout");
+    const controls = visibleElements(selector, grid || undefined).filter(el =>
+      !el.disabled && !el.readOnly && (!grid || el.closest(".v-gridlayout") === grid));
 
     const aligned=[];
 
@@ -868,10 +867,16 @@
   async function writeNonPrescribedItemAttempt(item, beforeCount, attemptIndex = 0) {
     let form = getNonPrescribedForm();
 
+    for (let retry = 0; retry < 10 && (!form.accertamento || !form.date); retry++) {
+      await sleep(150);
+      form = getNonPrescribedForm();
+    }
     if (!form.accertamento || !form.date) {
+      const missing = [!form.accertamento && "Accertamento", !form.date && "Data"].filter(Boolean);
       throw new Error(
         "Schermata 'Inserimento senza prescrizioni' non riconosciuta. " +
-        "Apri quella sezione di Eumed prima di avviare l'inserimento."
+        `Campi mancanti o ambigui (${missing.join(", ")}). ` +
+        "Verifica che Registrazione esiti → Inserimento senza prescrizioni sia aperta e pronta."
       );
     }
 

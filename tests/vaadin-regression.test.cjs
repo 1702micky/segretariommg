@@ -3056,3 +3056,41 @@ test('exemption window waits for a manual decision and aborts on dismissal or ch
     assert.equal(listener,null);
   }
 });
+
+test('non-prescribed form ignores grid headings but rejects duplicate editable captions',()=>{
+  const grid={};
+  const rect=top=>({left:0,right:80,width:80,height:20,top,bottom:top+20});
+  const label=(textContent,header=false)=>({
+    textContent,contains:()=>false,getBoundingClientRect:()=>rect(0),
+    closest:selector=>selector==='.v-gridlayout'?grid:header
+  });
+  const labels=[label('Data',true),label('Data*'),label('Accertamento',true),label('Accertamento')];
+  const control={closest:()=>grid,getBoundingClientRect:()=>rect(24)};
+  const c=load(['normalizeExamName','findCaptionTextElement','nearestControlFromCaption'],{
+    visibleElements:(selector,root)=>{
+      if(selector!=='input') return labels;
+      assert.equal(root,grid);
+      return [control,{...control,closest:()=>({})}];
+    }
+  });
+  assert.equal(c.nearestControlFromCaption('Data','input'),control);
+  assert.equal(c.findCaptionTextElement('Accertamento'),labels[3]);
+  labels.push(label('Data *'));
+  assert.equal(c.nearestControlFromCaption('Data','input'),null);
+});
+
+test('non-prescribed entry waits for redraw and stops before catalog if date stays absent',async()=>{
+  let ready=false, waits=0, selections=0;
+  const c=load(['writeNonPrescribedItemAttempt'],{
+    sleep:async()=>{waits++;},
+    getNonPrescribedForm:()=>({accertamento:{},date:ready && waits>=2?{}:null}),
+    chooseNonPrescribedAccertamento:async()=>{selections++;return false;}
+  });
+  await assert.rejects(c.writeNonPrescribedItemAttempt({},0),/ambigui \(Data\)/);
+  assert.equal(selections,0);
+  ready=true;
+  waits=0;
+  await c.writeNonPrescribedItemAttempt({},0);
+  assert.equal(waits,2);
+  assert.equal(selections,1);
+});
