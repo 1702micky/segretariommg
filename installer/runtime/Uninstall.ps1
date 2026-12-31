@@ -71,6 +71,12 @@ try {
         . $protocolHelpers
         Remove-SegretarioUpdateProtocol (Join-Path $Root 'installer\runtime\Update.ps1')
     }
+    $transcriptionHelper=Join-Path $PSScriptRoot 'Transcription.Helpers.ps1'
+    if(Test-Path -LiteralPath $transcriptionHelper -PathType Leaf){
+        Assert-NoReparsePoint $transcriptionHelper
+        . $transcriptionHelper
+        Remove-TranscriptionRegistration
+    }
     $cachedInstaller=Join-Path $State 'OllamaSetup.exe'
     Assert-NoReparsePoint $cachedInstaller
     if((Test-Path -LiteralPath $cachedInstaller) -and -not (Get-Item -LiteralPath $cachedInstaller).PSIsContainer){

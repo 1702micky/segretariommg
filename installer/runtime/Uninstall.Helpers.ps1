@@ -16,7 +16,7 @@ function Get-OwnedFilePaths {
     Assert-NoReparsePoint $base
     $extensionFixed=@('manifest.json','segretario.js','background.js','lab_catalog.json','paddle_sandbox.html','paddle_sandbox.js','README.txt','VERIFICA_PADDLEOCR_BROWSER.ps1')
     $fixed=$extensionFixed+@('COME-INIZIARE.txt','installation-defaults.json',
-        'installer/runtime/Startup.ps1','installer/runtime/Update.ps1','installer/runtime/settings.json','installer/runtime/Aggiorna-Segretario.bat','installer/runtime/Update.Console.Helpers.ps1','installer/runtime/Update.Protocol.Helpers.ps1','installer/runtime/Download.Helpers.ps1','installer/runtime/Uninstall.Helpers.ps1','installer/runtime/Uninstall.ps1','installer/runtime/Repair.ChromeRegistration.ps1')
+        'installer/runtime/Startup.ps1','installer/runtime/Update.ps1','installer/runtime/settings.json','installer/runtime/Aggiorna-Segretario.bat','installer/runtime/Update.Console.Helpers.ps1','installer/runtime/Update.Protocol.Helpers.ps1','installer/runtime/Download.Helpers.ps1','installer/runtime/Uninstall.Helpers.ps1','installer/runtime/Uninstall.ps1','installer/runtime/Repair.ChromeRegistration.ps1','installer/runtime/Transcription.Helpers.ps1')
     $seen=@{}
     foreach($relative in $RelativePaths){
         if($relative -notmatch '^[A-Za-z0-9_./-]+$' -or $relative -match '(^/|(^|/)\.\.(/|$))'){throw 'Percorso di disinstallazione non valido'}

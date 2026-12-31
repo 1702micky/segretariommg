@@ -1,0 +1,4 @@
+# Live Transcribe – sorgenti upstream
+
+Autore: Alberto Cenzato. Origine: <https://github.com/AlbertoCenzato/live_transcribe>, tag v0.1.0, commit `38d3d13566e212bbe3faa77c42639de11048d3f6`.
+Import del sorgente su richiesta di Michele, che conferma l'accordo con l'autore. Il tag upstream non contiene un file LICENSE; non si attribuiscono qui condizioni ulteriori o una licenza pubblica non dichiarata. Le condizioni della redistribuzione binaria vanno conservate insieme alla distribuzione autorizzata. I sorgenti upstream sono conservati invariati; non sono eseguiti durante l'uso clinico. L'adattamento per Segretario MMG è in `local_transcription`, che usa esclusivamente file modello locali verificati e un protocollo Native Messaging. Nessun EXE upstream, modello, dato audio o credenziale è importato. I modelli e le librerie hanno licenze distinte (vedi manifest e documentazione locale).

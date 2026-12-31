@@ -1,0 +1,17 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Segretario MMG – Trascrizione visita</title><link rel="stylesheet" href="transcription.css"></head><body>
+<main>
+<h1>Trascrizione visita</h1><p class="lead">Modulo opzionale locale. Questa finestra è collegata alla cartella Eumed aperta. Non registra fino al tuo avvio esplicito.</p>
+<p id="status" role="status" aria-live="polite">Verifica modulo locale…</p>
+<div id="setup" hidden><p>Il modulo o i modelli verificati non risultano installati. Usa il nuovo Setup ufficiale (opzione Trascrizione locale) oppure il pacchetto opzionale della stessa release. Il normale updater dell’estensione non installa il motore. Chiudi Chrome prima del Setup e riapri la visita.</p></div>
+<section><h2>1. Registrazione</h2><label><input id="consent" type="checkbox"> Ho informato il paziente e ottenuto l’autorizzazione alla trascrizione della visita in corso.</label>
+<label>Motore <select id="device"><option value="cpu">CPU (predefinito)</option><option value="intel">Intel Vulkan (se compatibile)</option></select></label>
+<label><input id="diarize" type="checkbox" checked> Distingui le voci (etichette da verificare)</label>
+<div class="buttons"><button id="start" disabled>Avvia microfono</button><button id="stop" disabled>Ferma e completa trascrizione</button><button id="cancel">Annulla e chiudi</button></div>
+<p class="hint">Solo italiano · max 30 min per sessione; la chiusura o il cambio cartella interrompe e cancella. Nessun file audio salvato. Parole brevissime (meno di due blocchi da 100 ms sopra soglia) o coperte dal rumore potrebbero mancare: controlla soprattutto negazioni, dosi e unità.</p></section>
+<section><h2>2. Rivedi il dialogo</h2><textarea id="transcript" rows="9" readonly placeholder="Le frasi compaiono dopo una pausa."></textarea><div id="roles"></div>
+<label><input id="review" type="checkbox" disabled> Ho controllato il testo e le attribuzioni delle voci; le etichette incerte rimangono non attribuite.</label></section>
+<section><h2>3. Bozza della visita con Ollama locale</h2><label>Modello installato <select id="model" disabled><option value="">Ricerca…</option></select></label>
+<button id="generate" disabled>Crea bozza dal testo rivisto</button><textarea id="draft" rows="8" readonly placeholder="Bozza editabile: nessun dato è inserito automaticamente in Eumed."></textarea>
+<label><input id="draftReview" type="checkbox" disabled> Ho verificato la bozza, inclusi negazioni, dosi e misure.</label>
+<button id="copy" disabled>Copia bozza verificata</button><small id="copyStatus" role="status"></small><p class="hint">Incolla nella cartella corretta e salva tu. Nessuna prescrizione, diagnosi o salvataggio clinico automatico.</p></section>
+</main><script src="transcription-ui.js"></script></body></html>

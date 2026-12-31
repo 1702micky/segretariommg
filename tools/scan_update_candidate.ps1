@@ -40,9 +40,9 @@ try {
     $assets=@(Get-ChildItem -LiteralPath $out -File -ErrorAction SilentlyContinue |
       Where-Object { $_.Extension -in '.exe','.zip' })
     $version=(Get-Content -LiteralPath (Join-Path $root 'manifest.json') -Raw | ConvertFrom-Json).version
-    $expected=@("SegretarioMMG-Setup-$version.exe",'segretario-mmg-update.zip',"SegretarioMMG-Aggiorna-$version.zip")
+    $expected=@("SegretarioMMG-Setup-$version.exe",'segretario-mmg-update.zip',"SegretarioMMG-Aggiorna-$version.zip","SegretarioMMG-Trascrizione-$version.zip")
     if ($assets.Count -ne $expected.Count -or @(Compare-Object -ReferenceObject $expected -DifferenceObject @($assets.Name) -CaseSensitive).Count -ne 0) {
-      throw 'Expected Setup, update ZIP and manual update ZIP; unexpected or missing assets.'
+      throw 'Expected Setup, update ZIP and manual update ZIP and optional transcription ZIP; unexpected or missing assets.'
     }
     $package=Join-Path $root 'work\installer-package.zip'
     if (-not (Test-Path -LiteralPath $package -PathType Leaf)) { throw 'Installer package missing.' }
