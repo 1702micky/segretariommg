@@ -3137,3 +3137,42 @@ test('sierologie senza prescrizione: conserva esiti e dettagli con metodo interp
   const ambiguous=await run(source+'\nConcentrazione: 8 mg/L');
   assert.ok(ambiguous.uncertain.some(x=>x.text==='Concentrazione'));
 });
+
+test('AOU OCR: conferma limiti su una seconda lettura, mai il dato storico',()=>{
+  const c=load(['reconcileAouOcrRanges']);
+  const line='P-AST\t29\tU/L\t8\t41\t10/02/25';
+  const row=['P-AST','29','U/L','8','37','41','10/02/25'].map((text,i)=>({
+    text,score:.98,cy:40,h:15,x1:[50,445,536,615,688,772,855][i]
+  }));
+  assert.equal(c.reconcileAouOcrRanges(line,row,1000),line.replace('8\t41','8 - 37\t41'));
+  for(const bad of [{score:.5},{x1:770},{cy:62},{text:'5'}]){
+    const items=row.map((x,i)=>i===4?{...x,...bad}:x);
+    assert.equal(c.reconcileAouOcrRanges(line,items,1000),line);
+  }
+  assert.equal(c.reconcileAouOcrRanges(line,row.slice(0,6),1000),line);
+  assert.equal(c.reconcileAouOcrRanges(line.replace('29','27'),row,1000),line.replace('29','27'));
+});
+
+test('AOU misto: separa firme, esito preliminare e colturale, dati storici e TSH',async()=>{
+  const c=inlineLabContext();
+  load(['aouSignedPages','extractKnownLongReportText'],{},c);
+  const chemistry=['=== PAGINA 1 - OCR LETTURA RAPIDA ===','Medicina di Laboratorio Padova','Costituente','Profilo ematologico',
+    'P-AST 29 U/L 8 - 37 41 10/02/25','P-TSH 2,24 mlU/L 0,25- 4,10 1,33 10/02/25',
+    'Referto firmato digitalmente da: TEST il 05/03/2026 10:15'].join('\n');
+  const culture=['=== PAGINA 2 - OCR LETTURA RAPIDA ===','Urina - Check-in 05/03/2026',
+    'Esame microbiologico delle urine Positivo','Esame colturale Negativo',
+    'Documento firmato digitalmente da TEST','il06/03/2026 12:34'].join('\n');
+  const report=chemistry+'\n'+culture;
+  assert.equal(c.detectKnownLabLayout(report),'AOU_PADOVA');
+  assert.deepEqual(Array.from(c.aouSignedPages(report),p=>p.date),['2026-03-05','2026-03-06']);
+  assert.equal(c.aouSignedPages(culture.replace('06/03','31/02'))[0].date,'');
+  assert.equal(c.aouSignedPages(culture+'\nFirmato digitalmente il 07/03/2026 14:50')[0].date,'');
+  const results=c.extractAouPadovaResults(chemistry);
+  assert.equal(results[0].ref_max,'37');
+  assert.equal(results[1].unit,'mIU/L');
+  const get=t=>c.extractKnownLongReportText('AOU_PADOVA','URINE_CULTURE',t);
+  assert.equal(get(report),'Esame microbiologico delle urine Positivo\nEsame colturale Negativo');
+  assert.equal(get(report.replace('Negativo','Positivo')),'');
+  assert.equal(get(report+'\nEsame colturale Negativo'),'');
+  assert.equal(get(report.replace('Esame colturale','=== PAGINA 3 ===\nEsame colturale')),'');
+});

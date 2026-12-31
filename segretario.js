@@ -3949,6 +3949,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
 
             ${conversionHtml}
             ${rangeHtml}
+            ${item.reportDate && !extraction.reportDate ? `<span class="small">Data esito → ${escapeHtml(formatDateForGrid(item.reportDate))}</span>` : ""}
 
             ${
               item.comparatorOriginalWithUnit
@@ -4000,6 +4001,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
 
             <div class="main-value">
               Referto lungo → <b>Vedi referto</b>
+            ${item.reportDate && !extraction.reportDate ? `<span class="small">Data esito → ${escapeHtml(formatDateForGrid(item.reportDate))}</span>` : ""}
             </div>
 
             <span class="small">
@@ -4089,6 +4091,8 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
 
       const reportDateHtml = extraction.reportDate
         ? `Data referto → <b>${escapeHtml(formatDateForGrid(extraction.reportDate))}</b>`
+        : [...validated,...validatedLongReports].some(item=>item.reportDate)
+          ? "Date per singola prestazione. Dove manca una data verificata, Data esito rimane invariata."
         : `<span style="color:#8a5b00">Data referto non trovata con certezza: Data esito non verrà modificata.</span>`;
 
       const rangesCount =
@@ -5334,6 +5338,19 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       if (aiFirstLayout) {
         residualTargets.push(exam);
         continue;
+      }
+      if (knownLayout==="AOU_PADOVA") {
+        const name=normalizeExamName(exam);
+        const anchor=[
+          [/\bTREPONEMA\b/,/\b(?:TREPONEMA|TPHA|TPPA|VDRL|SIFILIDE)\b/],
+          [/\bPARVOVIRUS\b/,/\b(?:PARVOVIRUS|PARVO|B19)\b/],
+          [/\b(?:FOLLITROPINA|FSH)\b/,/\b(?:FSH|FOLLITROPINA|FOLLICOLOSTIMOLANTE)\b/],
+          [/CARIOTIP|CITOGEN|CITOG POSTNAT/,/CARIOTIP|CITOGEN|CROMOSOM/]
+        ].find(([test])=>test.test(name));
+        if (anchor && !anchor[1].test(normalizeExamName(reportText))) {
+          skippedNoEvidenceTargets.push(exam);
+          continue;
+        }
       }
       const gate = shouldSendResidualTargetToQwen(
         reportText,

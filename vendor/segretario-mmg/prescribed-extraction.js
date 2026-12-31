@@ -79,6 +79,20 @@
     return results;
   }
 
+  function aouSignedPages(reportText) {
+    return String(reportText).split(/^=== PAGINA \d+ - [^\n]+===\s*$/m).slice(1).map(text=>{
+      const lines=cleanReportLines(text);
+      const dates=new Set();
+      for (let i=0;i<lines.length;i++) {
+        if (!/firmato\s+digitalmente/i.test(lines[i])) continue;
+        const stamp=lines[i].match(/\bil\s+(\d{2}\/\d{2}\/\d{4})\s+\d{1,2}[:.]\d{2}\b/i) ||
+          (lines[i+1]||"").match(/^(?:[il1][il1]?\s*)?(\d{2}\/\d{2}\/\d{4})\s+\d{1,2}[:.]\d{2}\b/i);
+        if (stamp) dates.add(normalizeDateValue(stamp[1]));
+      }
+      return {lines, date:dates.size===1?[...dates][0]:""};
+    });
+  }
+
   async function extractFromReport(reportText, progressCallback = null, options = {}) {
     const deterministicOnly=!!options.deterministicOnly;
     const availableExams=getAvailableExams();
@@ -94,6 +108,22 @@
     const reportDateCandidates=[];
     const longReportSourceChunks=new Map();
     const explicitReportDate=parseExplicitReportDateText(reportText);
+
+    const aou = /^AOU_PADOVA/.test(knownLayout);
+    const pages = aou ? aouSignedPages(reportText) : [];
+    const separateDates = pages.length>1 && pages.some(p=>p.date && p.date!==explicitReportDate?.date);
+    const dateFor = label => {
+      if (!separateDates || !label) return "";
+      const matches=pages.filter(page=>page.lines.some(line=>
+        normalizeExamName(line).startsWith(normalizeExamName(label)+" ")));
+      return matches.length===1 ? matches[0].date : "";
+    };
+    const ambiguousToxo = aou && /Toxoplasma[^\n]*[Il]gG\s+(?:Positivo|Negativo|Dubbio)\s*:/i.test(reportText);
+    if (ambiguousToxo) {
+      for (const target of availableExams.filter(exam=>/TOXOPLASMA/.test(normalizeExamName(exam)))) {
+        uncertain.push({text:target,reason:"Verificare IgM e IgG sul documento originale. La lettura OCR ha affiancato le soglie di riferimento al nome dell’esame.",_manualQualitativeTarget:target});
+      }
+    }
 
     progressCallback?.({phase:"grid_first_parse",layout:knownLayout});
 
@@ -318,7 +348,9 @@
 
     let reportDateInfo;
 
-    if (explicitReportDate?.date) {
+    if (separateDates) {
+      reportDateInfo={date:"",evidence:""};
+    } else if (explicitReportDate?.date) {
       reportDateInfo = {
         date: explicitReportDate.date,
         evidence: explicitReportDate.evidence || ""
@@ -386,6 +418,12 @@
     const longReports = [];
 
     for (const [kind, items] of longReportGroups.entries()) {
+      if (ambiguousToxo && kind==="TOXO_PAIR") continue;
+      if (aou && kind==="URINE_CULTURE" && /Esame microbiologico delle urine/i.test(reportText) &&
+          !extractKnownLongReportText(knownLayout,kind,reportText)) {
+        uncertain.push({text:"Urinocoltura",reason:"Verificare manualmente il risultato colturale completo, distinto dal preliminare."});
+        continue;
+      }
       const examHint =
         items.map(x => String(x?.exam || "").trim()).find(Boolean) || "";
 
@@ -512,7 +550,8 @@
         kind,
         exam: resolution.exam,
         text,
-        reportDate: reportDateInfo.date,
+        reportDate: separateDates && kind==="URINE_CULTURE"
+          ? dateFor("Esame colturale") : reportDateInfo.date,
         evidence: "",
         aiFallback: usedLongReportAi
       });
@@ -635,6 +674,12 @@
           );
 
       let resolution = resolvedModel.resolution;
+      if (aou && item._deterministic && /^P-APTT Ratio$/i.test(rawLabel) &&
+          !resolution.success && resolution.reason==="not_found" &&
+          !availableExams.some(exam=>getExamConcept(exam)==="APTT")) {
+        const entry=findCatalogEntryByCode("90.76.1_0");
+        if (entry) resolution={success:false,reason:"known_not_in_grid",catalogEntry:entry};
+      }
 
       if (
         resolution.success &&
@@ -807,7 +852,8 @@
             ? `${comparatorOriginal}${unit ? " " + unit : ""}`
             : "",
 
-        reportDate: item.reportDate || reportDateInfo.date
+        reportDate: item.reportDate || (separateDates && item._deterministic
+          ? dateFor(rawLabel) : reportDateInfo.date)
       });
     }
 

@@ -10,11 +10,14 @@
     if (n.includes("AREA SERVIZI") && n.includes("ESAME RISULTATO UNITA DI MISURA INTERVALLI DI RIFERIMENTO") &&
         n.includes("SG ESAME EMOCROMOCITOMETRICO") && n.includes("LEGENDA S SIERO U URINE")) return "EEC_LAB";
     if (n.includes("BUTTERFLY LAB") && n.includes("VALORI DI RIFERIMENTO") && n.includes("RISULTATI")) return "BUTTERFLY_LAB";
+    if (n.includes("MEDICINA DI LABORATORIO") && n.includes("PADOVA") &&
+        n.includes("COSTITUENTE") && n.includes("PROFILO EMATOLOGICO") &&
+        datedLines.some(line=>/^P-(AST|ALT|FT4|TSH)\b/i.test(line))) return "AOU_PADOVA";
+    if ((n.includes("AZIENDA OSPEDALE UNIVERSITA DI PADOVA") || n.includes("U O C MEDICINA DI LABORATORIO")) && n.includes("COSTITUENTE") && n.includes("INT DI RIFERIMENTO")) return "AOU_PADOVA";
     if (/AZIENDA OSPEDALE UNIVERSITA (?:DI )?PADOVA/.test(n) &&
         n.includes("MICROBIOLOGIA E VIROLOGIA") &&
         n.includes("INDAGINE SIEROIMMUNOLOGICA") &&
         n.includes("ESAME RISULTATO")) return "AOU_PADOVA_SEROLOGY";
-    if ((n.includes("AZIENDA OSPEDALE UNIVERSITA DI PADOVA") || n.includes("U O C MEDICINA DI LABORATORIO")) && n.includes("COSTITUENTE") && n.includes("INT DI RIFERIMENTO")) return "AOU_PADOVA";
     // Schiavonia può comparire come Azienda ULSS 6 Euganea oppure con il nome
     // esplicito del presidio. Manteniamo un unico parser/layout per entrambi.
     if (
@@ -133,6 +136,9 @@
 
       if (inlineMeasurement) {
         label = inlineMeasurement.label;
+        if (/^TSH$/i.test(label) && inlineMeasurement.unit==="mlU/L") inlineMeasurement.unit="mIU/L";
+        // Il valore precedente e la sua data non sono limiti di riferimento.
+        inlineMeasurement.tail=inlineMeasurement.tail.replace(/(?:^|\s)[<>]?\d+(?:[.,]\d+)?\s+\d{2}\/\d{2}\/\d{2}(?:\d{2})?$/, "").trim();
 
         const sameRange =
           parseBilateralRangeFromTail(inlineMeasurement.tail);
@@ -666,6 +672,20 @@
   }
 
   function extractKnownLongReportText(layout,kind,reportText){
+    if (/^AOU_PADOVA/.test(layout) && kind==="URINE_CULTURE") {
+      const lines=cleanReportLines(reportText);
+      const starts=lines.flatMap((line,i)=>/^Esame microbiologico delle urine\s+(?:Positivo|Negativo)$/i.test(line)?[i]:[]);
+      if (starts.length!==1 || lines.filter(line=>/^Esame colturale\b/i.test(line)).length!==1) return "";
+      const start=starts[0];
+      const block=[lines[start]];
+      for (const line of lines.slice(start+1,start+6)) {
+        if (/^Esame colturale\s+(?:Negativ[oa]|Nessuno sviluppo)$/i.test(line)) return [...block,line].join("\n");
+        if (!line) continue;
+        if (!/^(?:Il risultato preliminare (?:positivo|negativo) va completato con esame colturale per escludere o(?: confermare un.eventuale infezione\.?)?|confermare un.eventuale infezione\.?)$/i.test(line)) break;
+        block.push(line);
+      }
+      return "";
+    }
     if (layout === "INLINE_CBC_CHEMISTRY" && kind === "EMOCROMO") return extractExplicitCbcSection(reportText);
     if(kind==="PSA_REFLEX")return buildPsaReflexLongReport(reportText);
     if(kind==="IGE_SPECIFICHE" && layout==="SYNLAB_DATA_MEDICA")return buildSynlabSpecificIgeReport(reportText);

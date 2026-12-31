@@ -1979,7 +1979,9 @@ ${sourceText}
       if (seen.has(key)) continue;
       seen.add(key);
 
-      out.push({ text, reason });
+      out.push(item._manualQualitativeTarget
+        ? {text,reason,_manualQualitativeTarget:item._manualQualitativeTarget}
+        : {text,reason});
     }
 
     return out;

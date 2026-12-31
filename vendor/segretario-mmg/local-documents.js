@@ -346,6 +346,46 @@
     };
   }
 
+  // Una riga senza trattino può contenere un precedente datato. Il secondo
+  // passaggio deve confermare anche la posizione distinta delle tre colonne.
+  function reconcileAouOcrRanges(text, items, width) {
+    const rows = text.split("\n");
+    const number = /^\d+(?:[.,]\d+)?$/;
+    return rows.map(line => {
+      const cells = line.split("\t");
+      if (!/^P-(AST|ALT)$/i.test(cells[0]) || !/^U\/L$/i.test(cells[2]) ||
+          ![6,7].includes(cells.length) || !/^\d\d\/\d\d\/\d\d(?:\d\d)?$/.test(cells.at(-1)) ||
+          !cells.slice(3,-1).every(v=>number.test(v))) return line;
+      const anchors = items.filter(x=>x.text===cells[0]);
+      if (anchors.length!==1) return line;
+      const a=anchors[0];
+      const row=items.filter(x=>Math.abs(x.cy-a.cy)<=Math.max(7,a.h*.55) && x.text!=="-")
+        .sort((x,y)=>x.x1-y.x1);
+      if (row.length!==7 || row.some(x=>x.score<.8) ||
+          ![0,1,2,3].every(i=>row[i].text===cells[i]) ||
+          row[5].text!==cells.at(-2) || row[6].text!==cells.at(-1) ||
+          !number.test(row[4].text) || (cells.length===7 && cells[4]!==row[4].text)) return line;
+      const [min,max,old]=row.slice(3,6).map(x=>x.x1/width);
+      if (!(min>.58 && min<.65 && max>.65 && max<.73 && old>.73 && old<.83 &&
+          Number(row[3].text.replace(",","."))<Number(row[4].text.replace(",",".")))) return line;
+      return [...cells.slice(0,3),row[3].text+" - "+row[4].text,...cells.slice(-2)].join("\t");
+    }).join("\n");
+  }
+
+  async function retryAouOcrRanges(blob, ocr, text) {
+    if (!/^P-(AST|ALT)\t\d+(?:[.,]\d+)?\tU\/L(?:\t\d+(?:[.,]\d+)?){2,3}\t\d\d\/\d\d\/\d\d(?:\d\d)?$/im.test(text)) return text;
+    const image=await createImageBitmap(blob);
+    try {
+      const canvas=document.createElement("canvas");
+      canvas.width=image.width;
+      canvas.height=Math.floor(image.height*.33);
+      canvas.getContext("2d").drawImage(image,0,-Math.round(image.height*.29));
+      const crop=base64ToBlob(await canvasToJpegBase64(canvas,.97));
+      const [result]=await ocr.predict(crop,{textRecScoreThresh:CONFIG.paddleOcrMinScore,textDetLimitSideLen:1800,textDetLimitType:"max"});
+      return reconcileAouOcrRanges(text,paddleItemsToLayoutText(result.items).items,canvas.width);
+    } finally { image.close(); }
+  }
+
   async function paddleOcrImageBase64(imageBase64, label, progressCallback=null) {
     progressCallback?.({phase:"paddle_ocr_start",label});
     const started=performance.now();
@@ -365,7 +405,8 @@
       averageScore:layout.averageScore,elapsedMs:elapsed,
       model:"PP-OCRv6 tiny · browser"
     });
-    return layout.text;
+    try { return await retryAouOcrRanges(blob,ocr,layout.text); }
+    catch { return layout.text; }
   }
 
   async function qwenVisionOcrImageBase64(imageBase64,label,progressCallback=null,documentType="laboratorio"){
