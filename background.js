@@ -12,6 +12,7 @@ const OLLAMA_URL = "http://127.0.0.1:11434/api/chat";
 const REQUEST_TIMEOUT_MS = 6 * 60 * 1000; // 6 minuti per blocco/pagina
 const modelInfoCache = new Map();
 const modelProbeCache = new Map();
+let activeChats = 0, previewController = null;
 
 async function verifyLocalModel(name) {
   const info = await getLocalOllamaModelInfo(name);
@@ -42,7 +43,7 @@ async function ollamaMetadata(path, body) {
   const response = await fetch(`http://127.0.0.1:11434/api/${path}`, {
     method: body ? "POST" : "GET",
     ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
-    signal: AbortSignal.timeout(12000)
+    redirect: "error", signal: AbortSignal.timeout(12000)
   });
   if (!response.ok) throw new Error(`Ollama: richiesta non riuscita (HTTP ${response.status}).`);
   return response.json();
@@ -180,13 +181,27 @@ function startKeepAlive() {
 }
 
 async function ollamaStreamChat(payload, port, requestId, controller) {
+  const preview=payload.transcriptionPreview===true;
+  if(!preview&&previewController)previewController.abort('foreground_priority');
+  activeChats++;
+  if(preview)previewController=controller;
   const keepAliveTimer = startKeepAlive();
-  const timeoutTimer = setTimeout(() => controller.abort("timeout"), REQUEST_TIMEOUT_MS);
+  const timeoutTimer = setTimeout(() => controller.abort("timeout"), preview ? 20000 : REQUEST_TIMEOUT_MS);
 
   let response;
   let reader;
 
   try {
+    if(preview){
+      if(activeChats!==1||!Number.isSafeInteger(globalThis.navigator?.hardwareConcurrency)||navigator.hardwareConcurrency<4)
+        throw new Error('Analisi durante la visita rinviata.');
+      // Do not load a model while audio is active: only one already-resident small model.
+      const data=await ollamaMetadata("ps");
+      const models=Array.isArray(data.models)?data.models:[];
+      if(models.length!==1||models[0].name!==payload.model||isRemoteOllamaModel(models[0])||
+         !(Number(models[0].size)>0&&Number(models[0].size)<=4_000_000_000)||controller.signal.aborted)
+        throw new Error('Modello piccolo non già residente: analisi rinviata.');
+    }
     const modelInfo = await getLocalOllamaModelInfo(payload.model || "qwen3.5:4b");
     if (modelInfo.thinkingOnly) throw new Error('Questo modello richiede ragionamento esteso. Scegli una variante Instruct compatibile con think: false.');
     if (modelInfo.completion === false) throw new Error("Il modello selezionato non supporta l’analisi del testo. Scegli un modello di conversazione.");
@@ -198,14 +213,14 @@ async function ollamaStreamChat(payload, port, requestId, controller) {
       headers: {
         "Content-Type": "application/json"
       },
-      signal: controller.signal,
+      signal: controller.signal, redirect: "error",
       body: JSON.stringify((() => {
         const body = {
           model: payload.model || "qwen3.5:4b",
           messages: payload.messages || [],
           stream: true,
           think: false,
-          keep_alive: payload.keep_alive || "30m",
+          keep_alive: preview ? "5m" : payload.keep_alive || "30m",
           options: {
             temperature: 0,
             num_predict: payload.num_predict || 900,
@@ -216,9 +231,10 @@ async function ollamaStreamChat(payload, port, requestId, controller) {
         // Il numero di thread riguarda solo questa richiesta a Ollama.
         const processors = globalThis.navigator?.hardwareConcurrency;
         if (Number.isSafeInteger(processors) && processors > 0) {
-          body.options.num_thread = Math.max(1, processors - 2);
+          body.options.num_thread = preview ? 1 : Math.max(1, processors - 2);
         }
 
+        if(preview){body.options.num_predict=Math.min(512,body.options.num_predict);}
         // Per l'estrazione dei laboratori v0.8.4 usiamo un protocollo
         // tabellare, non JSON. OCR e altre chiamate possono invece
         // continuare a richiedere structured output esplicitamente.
@@ -398,6 +414,8 @@ async function ollamaStreamChat(payload, port, requestId, controller) {
     } catch {}
 
   } finally {
+    activeChats--;
+    if(previewController===controller)previewController=null;
     clearInterval(keepAliveTimer);
     clearTimeout(timeoutTimer);
     try { await reader?.cancel(); } catch {}
@@ -410,7 +428,8 @@ chrome.runtime.onConnect.addListener((port) => {
   const controllers = new Map();
 
   port.onMessage.addListener((message) => {
-    if (message?.type !== "OLLAMA_CHAT" || !message.requestId) return;
+    if (message?.type !== "OLLAMA_CHAT" || !message.requestId || controllers.has(message.requestId)) return;
+    if(message.payload?.transcriptionPreview===true && port.sender?.url?.split('#')[0]!==chrome.runtime.getURL('vendor/segretario-mmg/transcription.html'))return;
 
     const controller = new AbortController();
     controllers.set(message.requestId, controller);

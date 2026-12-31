@@ -32,9 +32,11 @@ function pair(name,sender,log=[]){
  }
  return [a,b];
 }
-function fixture({mode='normal',modelDraft=null}={}){
+function fixture({mode='normal',modelDraft=null,resident=true,modelSize=2_000_000_000}={}){
  let time=100,n=0,opened=null,chart='A',canOpen=true,observer=null,clipboard=[],nativePeer=null,uiClient=null,chartClient=null,lateResolve=null,chatSignal=null;
- const timers=new Map(),log=[],fetches=[],writes=[];
+ const timers=new Map(),previewTimers=new Map(),log=[],fetches=[],writes=[];
+ let previewTime=100;
+ const clock={now:()=>previewTime,set:(f,ms)=>{previewTimers.set(++n,{f,at:previewTime+ms});return n},clear:i=>previewTimers.delete(i)};
  const onConnect=event(),onMessage=event(),onRemoved=event();
  const sender={id:ID,tab:{id:5},frameId:0,url:'https://medici.eumedweb.com/patient'};
  const set=(f)=>{timers.set(++n,f);return n};
@@ -58,7 +60,8 @@ function fixture({mode='normal',modelDraft=null}={}){
  const mockFetch=async(url,init={})=>{
   assert.match(url,/^http:\/\/127\.0\.0\.1:11434\/api\//,'network boundary');
   fetches.push([url,init.body?JSON.parse(init.body):null]);
-  if(url.endsWith('/tags'))return {ok:true,json:async()=>({models:[{name:'local-test'},{name:'foo:cloud'},{name:'remote',remote_host:'cloud.example'}]})};
+  if(url.endsWith('/tags'))return {ok:true,json:async()=>({models:[{name:'local-test',size:modelSize},{name:'foo:cloud'},{name:'remote',remote_host:'cloud.example'}]})};
+  if(url.endsWith('/ps'))return {ok:true,json:async()=>({models:resident?[{name:'local-test',size:modelSize}]:[]})};
   if(url.endsWith('/show'))return {ok:true,json:async()=>({capabilities:['completion']})};
   if(url.endsWith('/chat')){
     chatSignal=init.signal;
@@ -95,7 +98,7 @@ function fixture({mode='normal',modelDraft=null}={}){
   const el=id=>document.getElementById(id);
   el('device').value='cpu';el('diarize').checked=true;
   const window={location:{hash:opened.slice(opened.indexOf('#'))},navigator:{clipboard:{writeText:async t=>clipboard.push(t)}},addEventListener(){},close(){}};
-  attachUi(document,chrome,window);return {el,document,window}
+  attachUi(document,chrome,window,clock);return {el,document,window}
  }
  async function start({consent=true}={}){
   button.fire('click');await drain();assert.ok(opened);
@@ -108,6 +111,7 @@ function fixture({mode='normal',modelDraft=null}={}){
  const send=async(m)=>{nativePeer.postMessage(m);await drain()};
  const session=()=>log.filter(x=>x[0]===HOST&&x[1]==='client'&&x[2].type==='start').at(-1)?.[2].session;
  return {start,session,send,log,fetches,writes,clipboard,bridge,cb,button,finishDelayed:async()=>{lateResolve?.();await drain();await drain()},get chatSignal(){return chatSignal},advance:async(ms,heartbeat=true)=>{time+=ms;for(const f of [...timers.values()]){if(heartbeat)f()}await drain()},
+ previewAdvance:async(ms)=>{previewTime+=ms;for(const [id,t] of [...previewTimers])if(t.at<=previewTime){previewTimers.delete(id);t.f()}await drain();await drain()},
  switch:async(next)=>{chart=next;observer?.();await drain()},disconnect:async()=>{nativePeer.disconnect();await drain()},get port(){return uiClient}, cancel:async u=>{u.el('cancel').fire('click');await drain()}};
 }
 const cases=[
@@ -263,4 +267,57 @@ test('revoking reviewed transcript aborts delayed classification and prevents la
  assert.equal(f.chatSignal.aborted,true);assert.equal(u.el('copy').disabled,true);
  await f.finishDelayed();assert.equal(u.el('draft').value,'');assert.equal(f.clipboard.length,0);
  await f.cancel(u);
+});
+
+test('incremental opt-in: one quiet block after two minutes, exact reuse and final flush after review',async()=>{
+ const f=fixture(),u=await f.start(),sid=f.session();
+ u.el('incremental').checked=true;u.el('incremental').fire('change');
+ await f.send({type:'state',session:sid,state:'recording'});
+ await f.send({type:'segment',session:sid,seq:1,speaker:2,text:'No, non martedì.'});
+ await f.previewAdvance(119999);assert.equal(f.fetches.filter(x=>x[0].endsWith('/chat')).length,0);
+ await f.previewAdvance(1);const calls=()=>f.fetches.filter(x=>x[0].endsWith('/chat'));
+ assert.equal(calls().length,1);assert.equal(calls()[0][1].options.num_thread,1);
+ assert.match(u.el('incrementalStatus').textContent,/1 segmenti/);
+ assert.equal(u.el('draft').value,'');assert.equal(u.el('copy').disabled,true);
+ await f.send({type:'segment',session:sid,seq:2,speaker:2,text:'Giovedì, non martedì.'});
+ u.el('stop').fire('click');await drain();await f.send({type:'ended',session:sid,complete:true});
+ u.el('review').checked=true;u.el('review').fire('change');u.el('generate').fire('click');await drain();await drain();
+ assert.equal(calls().length,2);
+ const second=JSON.parse(calls()[1][1].messages[1].content);assert.deepEqual(second.segmenti_rivisti.map(x=>x.id),['S2']);assert.deepEqual(second.contesto_precedente.map(x=>x.id),['S1']);
+ assert.match(u.el('draft').value,/No, non martedì.[\s\S]*Giovedì, non martedì./);assert.equal(u.el('copy').disabled,true);
+ await f.cancel(u);
+});
+test('incremental model not resident defers with backoff; edit invalidates, no preview copied',async()=>{
+ const f=fixture({resident:false}),u=await f.start(),sid=f.session();
+ u.el('incremental').checked=true;u.el('incremental').fire('change');
+ await f.send({type:'state',session:sid,state:'recording'});await f.send({type:'segment',session:sid,seq:1,speaker:1,text:'500 mg.'});
+ await f.previewAdvance(120000);
+ assert.equal(f.fetches.filter(x=>x[0].endsWith('/chat')).length,0);assert.match(u.el('incrementalStatus').textContent,/rinviata/);
+ await f.previewAdvance(120000);assert.equal(f.fetches.filter(x=>x[0].endsWith('/ps')).length,1);
+ u.el('stop').fire('click');await drain();await f.send({type:'ended',session:sid,complete:true});
+ u.el('reviewRows').querySelectorAll('textarea')[0].value='Non 500 mg.';u.el('reviewRows').querySelectorAll('textarea')[0].fire('input');
+ assert.match(u.el('incrementalStatus').textContent,/azzerata/);assert.equal(u.el('copy').disabled,true);
+ await f.cancel(u);
+});
+test('incremental new segment aborts slow preview and chart switch wipes all',async()=>{
+ const f=fixture({mode:'delayed'}),u=await f.start(),sid=f.session();
+ u.el('incremental').checked=true;u.el('incremental').fire('change');
+ await f.send({type:'state',session:sid,state:'recording'});await f.send({type:'segment',session:sid,seq:1,speaker:1,text:'Pichavan 2500 mg.'});
+ await f.previewAdvance(120000);assert.ok(f.chatSignal);
+ await f.send({type:'segment',session:sid,seq:2,speaker:2,text:'No, 500.'});assert.equal(f.chatSignal.aborted,true);
+ await f.switch('B');await f.finishDelayed();assert.equal(u.el('draft').value,'');assert.equal(u.el('transcript').value,'');assert.equal(u.el('copy').disabled,true);
+});
+
+test('continuous conversation skips preview; final reviewed classification still includes all segments',async()=>{
+ const f=fixture(),u=await f.start(),sid=f.session();
+ u.el('incremental').checked=true;u.el('incremental').fire('change');await f.send({type:'state',session:sid,state:'recording'});
+ await f.previewAdvance(119000);
+ await f.send({type:'segment',session:sid,seq:1,speaker:2,text:'Riferisco dolore a destra.'});
+ await f.previewAdvance(1000);
+ assert.equal(f.fetches.filter(x=>x[0].endsWith('/chat')).length,0);assert.match(u.el('incrementalStatus').textContent,/attesa/);
+ await f.previewAdvance(119000);await f.send({type:'segment',session:sid,seq:2,speaker:2,text:'Scusi, a sinistra.'});await f.previewAdvance(1000);
+ assert.equal(f.fetches.filter(x=>x[0].endsWith('/chat')).length,0);
+ u.el('stop').fire('click');await drain();await f.send({type:'ended',session:sid,complete:true});
+ u.el('review').checked=true;u.el('review').fire('change');u.el('generate').fire('click');await drain();await drain();
+ assert.match(u.el('draft').value,/destra.[\s\S]*sinistra/);assert.equal(u.el('copy').disabled,true);await f.cancel(u);
 });
