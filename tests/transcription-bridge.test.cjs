@@ -48,22 +48,23 @@ test('no consent; stale binding; mixed sessions fail closed',async()=>{
  f.native.onMessage.emit({type:'segment',session:'foreign',seq:1,speaker:null,text:'x'});assert.ok(ui.closed);
 });
 test('draft payload contains only reviewed text and explicit roles',()=>{
- const p=buildPayload('testo sintetico',{'1':'unknown','2':'medico','9':'paziente'},'test');
- assert.deepEqual(JSON.parse(p.messages[1].content),{trascrizione_rivista:'testo sintetico',ruoli_assegnati_dal_medico:{'Voce 2':'medico'}});
- assert.throws(()=>buildPayload('x',{},'test:cloud'));
- assert.throws(()=>buildPayload('x'.repeat(24001),{},'test'));
+ const rows=[{id:'S1',seq:1,speaker:2,original:'originale',text:'testo sintetico'}];
+ const {payload:p}=buildPayload(rows,{'1':'unknown','2':'medico','9':'paziente'},'test');
+ assert.deepEqual(JSON.parse(p.messages[1].content).segmenti_rivisti,[{id:'S1',voce:2,ruolo:'medico',testo:'testo sintetico',sezioni_consentite:['anamnesi','contesto','da_verificare']}]);
+ assert.throws(()=>buildPayload(rows,{},'test:cloud'));
+ assert.throws(()=>buildPayload([{...rows[0],text:'x'.repeat(24001)}],{},'test'));
 });
 test('popup enforces reviewed transcript and reviewed draft, wipes on chart exit',()=>{
  const {attach}=require('../vendor/segretario-mmg/transcription-ui.js');
  class Element {
-   constructor(){this.value='';this.checked=false;this.disabled=false;this.dataset={};this.children=[];this.handlers={};this.textContent='';}
-   append(child){this.children.push(child);if(!this.value&&child.value)this.value=child.value;}
+   constructor(tag=''){this.tag=tag;this.value='';this.checked=false;this.disabled=false;this.dataset={};this.children=[];this.handlers={};this.textContent='';}
+   append(...cs){for(const child of cs){this.children.push(child);if(this.tag==='select'&&!this.value&&child.value)this.value=child.value;}}
    replaceChildren(){this.children=[];this.value='';}
    addEventListener(name,fn){this.handlers[name]=fn;}
    fire(name){return this.handlers[name]?.();}
-   querySelectorAll(){return this.children.flatMap(n=>n.children.filter(c=>c instanceof Element));}
+   querySelectorAll(tag){return this.children.flatMap(n=>[...(n.tag===tag?[n]:[]),...n.querySelectorAll(tag)]);}
  }
- const elements={};const document={getElementById(id){return elements[id]??=new Element()},createElement(){return new Element()}};
+ const elements={};const document={getElementById(id){return elements[id]??=new Element(id==='model'?'select':id)},createElement(tag){return new Element(tag)}};
  document.getElementById('device').value='cpu';
  document.getElementById('diarize').checked=true;
  const ui=port(UI),summary=port('segretario-mmg-ollama');
@@ -84,9 +85,10 @@ test('popup enforces reviewed transcript and reviewed draft, wipes on chart exit
  ui.onMessage.emit({type:'ended',complete:true});
  assert.equal(el('generate').disabled,true);el('review').checked=true;el('review').fire('change');
  assert.equal(el('generate').disabled,false);el('generate').fire('click');
- const id=summary.sent.at(-1).requestId;summary.onMessage.emit({type:'OLLAMA_RESULT',requestId:id,content:'bozza sintetica'});
+ const id=summary.sent.at(-1).requestId;summary.onMessage.emit({type:'OLLAMA_RESULT',requestId:id,content:JSON.stringify({items:[{id:'S1',sezione:'da_verificare'}]})});
+ assert.match(el('draft').value,/prima frase/);
  assert.equal(el('copy').disabled,true);el('draftReview').checked=true;el('draftReview').fire('change');
  assert.equal(el('copy').disabled,false);
  // Chart changes while popup remains open: wipe without persisting or copying.
- ui.onMessage.emit({type:'invalidated'});assert.equal(el('transcript').value,'');assert.equal(el('draft').value,'');assert.equal(el('copy').disabled,true);assert.equal(clipboard,'');
+ ui.onMessage.emit({type:'segment',seq:2,speaker:2,text:'segmento tardivo'});assert.equal(el('transcript').value,'');assert.equal(el('draft').value,'');assert.equal(el('reviewRows').children.length,0);assert.equal(el('draftBaseline').value,'');assert.equal(el('copy').disabled,true);assert.equal(clipboard,'');
 });

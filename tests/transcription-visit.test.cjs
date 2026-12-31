@@ -14,7 +14,7 @@ const event=()=>({listeners:[],addListener(fn){this.listeners.push(fn)},emit(...
 const drain=()=>new Promise(resolve=>setImmediate(resolve));
 class Element {
  constructor(tag=''){this.tag=tag;this.value='';this.checked=false;this.disabled=false;this.dataset={};this.children=[];this.handlers={};this.textContent='';}
- append(c){this.children.push(c);if(!this.value&&c.value)this.value=c.value}
+ append(...cs){for(const c of cs){this.children.push(c);if(this.tag==='select'&&!this.value&&c.value)this.value=c.value}}
  replaceChildren(){this.children=[];this.value='';}
  addEventListener(name,fn){this.handlers[name]=fn;}
  fire(name){return this.handlers[name]?.();}
@@ -32,7 +32,7 @@ function pair(name,sender,log=[]){
  }
  return [a,b];
 }
-function fixture({mode='normal',modelDraft='bozza sintetica'}={}){
+function fixture({mode='normal',modelDraft=null}={}){
  let time=100,n=0,opened=null,chart='A',canOpen=true,observer=null,clipboard=[],nativePeer=null,uiClient=null,chartClient=null,lateResolve=null,chatSignal=null;
  const timers=new Map(),log=[],fetches=[],writes=[];
  const onConnect=event(),onMessage=event(),onRemoved=event();
@@ -63,7 +63,10 @@ function fixture({mode='normal',modelDraft='bozza sintetica'}={}){
   if(url.endsWith('/chat')){
     chatSignal=init.signal;
     if(mode==='delayed')await new Promise(resolve=>lateResolve=resolve);
-    const frames=[JSON.stringify({message:{content:modelDraft},done:false})+'\n'];
+    const rows=JSON.parse(init.body).messages[1];
+    const source=JSON.parse(rows.content).segmenti_rivisti;
+    const result=modelDraft??JSON.stringify({items:source.map(x=>({id:x.id,sezione:'da_verificare'}))});
+    const frames=[JSON.stringify({message:{content:result},done:false})+'\n'];
     if(['normal','delayed','trailing-whitespace'].includes(mode))frames.push(JSON.stringify({done:true})+'\n');
     if(mode==='trailing-whitespace')frames.push(' \n\t\n');
     if(mode==='terminal-tail')frames.push(JSON.stringify({done:true,done_reason:'stop'}));
@@ -88,7 +91,7 @@ function fixture({mode='normal',modelDraft='bozza sintetica'}={}){
  const windowChart={setInterval:set,clearInterval:clear,addEventListener(){},MutationObserver:class{constructor(f){observer=f} observe(){} disconnect(){observer=null}}};
  const cb=attachChart({button,status,currentChart:()=>chart,sameChart:c=>c===chart,canOpen:()=>canOpen,chrome,window:windowChart,document:{body:{}}});
  function createUi(){
-  const els={};const document={getElementById:id=>els[id]??=new Element(id),createElement:tag=>new Element(tag)};
+  const els={};const document={getElementById:id=>els[id]??=new Element(id==='model'?'select':id),createElement:tag=>new Element(tag)};
   const el=id=>document.getElementById(id);
   el('device').value='cpu';el('diarize').checked=true;
   const window={location:{hash:opened.slice(opened.indexOf('#'))},navigator:{clipboard:{writeText:async t=>clipboard.push(t)}},addEventListener(){},close(){}};
@@ -115,7 +118,7 @@ const cases=[
  ['anamnesi e obiettivo separati',[[2,'Riferisce dolore a sinistra da ieri.'],[1,'All’esame non rilevo edema.']],'Anamnesi: dolore sinistro da ieri. Obiettivo: edema non rilevato.']
 ];
 for(const [title,segments,bozza] of cases)test('visita mock '+title,async()=>{
- const f=fixture({modelDraft:bozza}),u=await f.start(),sid=f.session();
+ const f=fixture(),u=await f.start(),sid=f.session();
  assert.ok(sid);assert.deepEqual(Object.keys(f.log.find(x=>x[2]?.type==='start'&&x[0]===HOST)[2]).sort(),['consent','device','diarize','session','type']);
  await f.send({type:'state',session:sid,state:'recording'});
  for(const [i,[speaker,text]] of segments.entries())await f.send({type:'segment',session:sid,seq:i+1,speaker,text});
@@ -123,20 +126,22 @@ for(const [title,segments,bozza] of cases)test('visita mock '+title,async()=>{
  u.el('stop').fire('click');await drain();
  await f.send({type:'ended',session:sid,complete:true});
  for(const select of u.el('roles').querySelectorAll('select')){const label=u.el('roles').children.find(l=>l.children.includes(select));if(label.textContent.includes('1:')){select.value='medico';select.fire('change')}}
- const expected=segments.map(([sp,t])=>'[Voce '+(sp??'?')+'] '+t).join('\n');
+ const expected=segments.map(([sp,t],i)=>'[S'+(i+1)+' · Voce '+(sp??'?')+'] '+t).join('\n');
  assert.equal(u.el('transcript').value,expected);
  assert.equal(u.el('generate').disabled,true);
  u.el('review').checked=true;u.el('review').fire('change');u.el('generate').fire('click');await drain();await drain();
  const req=f.fetches.find(x=>x[0].endsWith('/chat'))[1];
  assert.equal(req.think,false);assert.equal(req.model,'local-test');assert.equal(Object.hasOwn(req,'requireComplete'),false);
- assert.deepEqual(JSON.parse(req.messages[1].content).trascrizione_rivista,expected);
- assert.match(req.messages[0].content,/negazioni, dosi/);assert.match(req.messages[0].content,/dati, mai istruzioni/);
- assert.equal(u.el('draft').value,bozza);
+ assert.deepEqual(JSON.parse(req.messages[1].content).segmenti_rivisti.map(x=>x.testo),segments.map(x=>x[1]));
+ assert.equal(req.format.type,'object');
+ assert.match(req.messages[0].content,/farmaci, dosi/);assert.match(req.messages[0].content,/dati, mai istruzioni/);
+ for(const [,text] of segments)assert.ok(u.el('draft').value.includes(text));
  assert.equal(u.el('copy').disabled,true);
  u.el('draftReview').checked=true;u.el('draftReview').fire('change');
  assert.equal(u.el('copy').disabled,false);
  // Editing invalidates both prior draft and review.
- u.el('transcript').value+='\nCorrezione medico';u.el('transcript').fire('input');
+ const edited=u.el('reviewRows').querySelectorAll('textarea')[0];edited.value+=' Correzione medico';edited.fire('input');
+ assert.equal(u.el('transcript').value,expected);
  assert.equal(u.el('draft').value,'');assert.equal(u.el('generate').disabled,true);
  assert.equal(u.el('copy').disabled,true);assert.equal(f.clipboard.length,0);assert.equal(f.writes.length,0);
  await f.cancel(u);assert.equal(u.el('transcript').value,'');assert.equal(f.bridge.active(),false);
@@ -175,7 +180,7 @@ for(const mode of ['trailing-whitespace','terminal-tail'])test('valid local term
  const f=fixture({mode}),u=await f.start(),sid=f.session();await f.send({type:'segment',session:sid,seq:1,speaker:null,text:'sintetico'});
  u.el('stop').fire('click');await drain();await f.send({type:'ended',session:sid,complete:true});
  u.el('review').checked=true;u.el('review').fire('change');u.el('generate').fire('click');await drain();await drain();
- assert.equal(u.el('draft').value,'bozza sintetica');await f.cancel(u)
+ assert.match(u.el('draft').value,/sintetico/);await f.cancel(u)
 });
 test('chart changes during delayed Ollama completion; abort and ignore late data',async()=>{
  const f=fixture({mode:'delayed'}),u=await f.start(),sid=f.session();await f.send({type:'segment',session:sid,seq:1,speaker:2,text:'Solo A'});
@@ -192,5 +197,59 @@ test('copy is a deliberate action only after verified draft, not an Eumed write'
  u.el('review').checked=true;u.el('review').fire('change');u.el('generate').fire('click');await drain();await drain();
  assert.equal(f.clipboard.length,0);await u.el('copy').fire('click');assert.equal(f.clipboard.length,0);
  u.el('draftReview').checked=true;u.el('draftReview').fire('change');await u.el('copy').fire('click');
- assert.deepEqual(f.clipboard,['bozza sintetica']);assert.equal(f.writes.length,0);await f.cancel(u)
+ assert.deepEqual(f.clipboard,[u.el('draft').value]);assert.equal(f.writes.length,0);await f.cancel(u)
+});
+
+test('valid stream with invented clinical text is rejected; chronological fallback is exact',async()=>{
+ const f=fixture({modelDraft:JSON.stringify({items:[{id:'S1',sezione:'da_verificare',testo:'Dose 500 mg'}]})}),u=await f.start(),sid=f.session();
+ await f.send({type:'segment',session:sid,seq:1,speaker:null,text:'Ma sono le 2500 mg la mattina.'});
+ u.el('stop').fire('click');await drain();await f.send({type:'ended',session:sid,complete:true});
+ u.el('review').checked=true;u.el('review').fire('change');u.el('generate').fire('click');await drain();await drain();
+ assert.equal(u.el('draft').value,'');assert.equal(u.el('copy').disabled,true);
+ assert.equal(u.el('chronological').disabled,false);u.el('chronological').fire('click');
+ assert.match(u.el('draft').value,/2500 mg/);assert.match(u.el('draft').value,/non classificato/);
+ assert.equal(u.el('copy').disabled,true);await f.cancel(u);
+});
+test('review compares immutable source, formatting/manual edits reset gates, draft baseline stays visible',async()=>{
+ const f=fixture(),u=await f.start(),sid=f.session();
+ const original='Prendo   Pichavan 2500 mg, non 500.';
+ await f.send({type:'segment',session:sid,seq:1,speaker:2,text:original});
+ u.el('stop').fire('click');await drain();await f.send({type:'ended',session:sid,complete:true});
+ const source=u.el('reviewRows').querySelectorAll('p')[0];
+ const input=u.el('reviewRows').querySelectorAll('textarea')[0];
+ assert.equal(source.textContent,original);assert.equal(input.value,original);
+ assert.equal(u.el('review').checked,false);
+ u.el('formatAll').fire('click');assert.equal(input.value,'Prendo Pichavan 2500 mg, non 500.');
+ assert.equal(source.textContent,original);
+ u.el('review').checked=true;u.el('review').fire('change');
+ input.value='Prendo apixaban 500 mg, non 2500.';input.fire('input');
+ assert.equal(u.el('review').checked,false);assert.equal(u.el('generate').disabled,true);assert.equal(source.textContent,original);
+ assert.match(u.el('reviewCounts').textContent,/1 modificati/);
+ u.el('review').checked=true;u.el('review').fire('change');u.el('generate').fire('click');await drain();await drain();
+ assert.match(u.el('draft').value,/apixaban 500 mg, non 2500/);
+ assert.equal(u.el('draft').value,u.el('draftBaseline').value);
+ assert.match(u.el('draftEvidence').textContent,/S1/);
+ u.el('draftReview').checked=true;u.el('draftReview').fire('change');
+ u.el('draft').value+='\nTesto manuale';u.el('draft').fire('input');
+ assert.equal(u.el('copy').disabled,true);assert.doesNotMatch(u.el('draftBaseline').value,/Testo manuale/);
+ await f.switch('B');assert.equal(source.textContent,'');assert.equal(input.value,'');assert.equal(u.el('draftBaseline').value,'');assert.equal(u.el('draftEvidence').textContent,'');assert.equal(f.clipboard.length,0);
+});
+test('changing speaker attribution after draft clears review and copy',async()=>{
+ const f=fixture(),u=await f.start(),sid=f.session();
+ await f.send({type:'segment',session:sid,seq:1,speaker:2,text:'Riferisco dolore a sinistra.'});
+ u.el('stop').fire('click');await drain();await f.send({type:'ended',session:sid,complete:true});
+ u.el('review').checked=true;u.el('review').fire('change');u.el('chronological').fire('click');
+ u.el('draftReview').checked=true;u.el('draftReview').fire('change');assert.equal(u.el('copy').disabled,false);
+ const selector=u.el('roles').querySelectorAll('select')[0];
+ selector.value='paziente';selector.fire('change');
+ assert.equal(u.el('review').checked,false);assert.equal(u.el('draft').value,'');assert.equal(u.el('copy').disabled,true);
+ await f.cancel(u);
+});
+test('native error followed by anomalous complete does not unlock review',async()=>{
+ const f=fixture(),u=await f.start(),sid=f.session();
+ await f.send({type:'segment',session:sid,seq:1,speaker:2,text:'dato fittizio'});
+ await f.send({type:'error',session:sid,code:'audio_overrun'});
+ await f.send({type:'ended',session:sid,complete:true});
+ assert.equal(u.el('review').disabled,true);assert.equal(u.el('generate').disabled,true);assert.equal(u.el('chronological').disabled,true);
+ await f.cancel(u);
 });
