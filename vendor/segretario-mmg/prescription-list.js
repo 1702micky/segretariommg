@@ -724,33 +724,35 @@ Output JSON compatto:
   }
 
   function getPrescriptionListForm() {
-    const exemptionSlot = [...document.querySelectorAll(".v-slot-esenzione-prescrizione")]
-      .find(isVisibleElement);
-    if (!exemptionSlot) return null;
-
-    const row = exemptionSlot.closest(".v-horizontallayout.v-layout.v-horizontal");
+    const unique = items => items.length===1 ? items[0] : null;
+    const exemptionSlot = unique([...document.querySelectorAll(".v-slot-esenzione-prescrizione")].filter(isVisibleElement));
+    const row = exemptionSlot?.closest(".v-horizontallayout.v-layout.v-horizontal");
     if (!row || !isVisibleElement(row)) return null;
 
-    const filterInputs = [...row.querySelectorAll("input.v-filterselect-input")].filter(isVisibleElement);
-    const priority = filterInputs.find(input => String(input.placeholder || "").toLowerCase().includes("priorit")) || null;
-    const exemption = exemptionSlot.querySelector("input.v-filterselect-input") || null;
-    const accertamento = filterInputs.find(input =>
-      input !== priority &&
-      input !== exemption &&
-      !input.readOnly &&
-      !input.classList.contains("v-filterselect-input-readonly")
-    ) || null;
-
-    const confirm = row.querySelector(
-      ".v-slot-friendly .v-button-friendly.icon-only[role='button'], " +
-      ".v-slot-friendly [role='button'].v-button-friendly"
-    );
-
+    const fields = [...row.querySelectorAll("input.v-filterselect-input")].filter(isVisibleElement);
+    const label = input => [
+      input.placeholder, input.getAttribute("aria-label"), input.title,
+      ...Array.from(input.labels || [], el=>el.textContent),
+      ...(input.getAttribute("aria-labelledby") || "").split(/\s+/).filter(Boolean)
+        .map(id=>document.getElementById(id)?.textContent)
+    ].filter(Boolean).join(" ");
+    const exemption = unique(fields.filter(input => exemptionSlot.contains(input)));
+    const priorities = fields.filter(input => /priorit/i.test(label(input)));
+    if (priorities.length>1) return null;
+    const priority = unique(priorities);
+    const candidates = fields.filter(input => input!==priority && !exemptionSlot.contains(input) &&
+      !input.disabled && !input.readOnly && !input.classList.contains("v-filterselect-input-readonly"));
+    const named = candidates.filter(input => /accertamento|prestazione|esame/i.test(label(input)));
+    const accertamento = unique(named.length ? named : candidates);
+    const confirm = unique([...row.querySelectorAll(".v-slot-friendly [role='button'].v-button-friendly")]
+      .filter(button=>isVisibleElement(button) && !button.disabled &&
+        !/\b(?:salva|save)\b/i.test([button.textContent,button.title,button.getAttribute("aria-label")].join(" "))));
     return { row, accertamento, exemption, priority, confirm };
   }
 
   function getPrescriptionListGrid() {
-    return [...document.querySelectorAll(".v-treegrid.prescrizione")].find(isVisibleElement) || null;
+    const grids=[...document.querySelectorAll(".v-treegrid.prescrizione")].filter(isVisibleElement);
+    return grids.length===1 ? grids[0] : null;
   }
 
   async function waitForPrescriptionListForm(fields, timeoutMs = 2200) {

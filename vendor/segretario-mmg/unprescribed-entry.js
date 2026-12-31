@@ -25,29 +25,45 @@
 
     // In Vaadin "for" può puntare al componente che contiene menu e input.
     // Il menu sposta l'input oltre il centro della caption di Accertamento.
-    const owner = caption.closest?.(".v-caption[for], label[for]");
-    const slot = owner?.closest(".v-gridlayout-slot");
-    if (slot) {
-      const widget = document.getElementById(owner.getAttribute("for"));
-      if (!widget || widget.closest(".v-gridlayout-slot") !== slot) return null;
+    const owner = caption.closest?.(".v-caption, label") || caption;
+    const slot = owner.closest?.(".v-gridlayout-slot");
+    const grid = caption.closest?.(".v-gridlayout");
+    const targetId = owner.getAttribute?.("for");
+    const widget = targetId ? document.getElementById(targetId) : null;
+    if (targetId && (!widget || (slot && widget.closest(".v-gridlayout-slot") !== slot) ||
+        widget.closest(".v-gridlayout") !== grid)) return null;
+    const editable = el => !el.disabled && !el.readOnly && el.getAttribute?.("aria-disabled") !== "true" &&
+      el.getAttribute?.("aria-readonly") !== "true" && (!grid || el.closest(".v-gridlayout") === grid) &&
+      (!slot || el.closest(".v-gridlayout-slot") === slot);
+    if (widget) {
       const labelledBy = widget.getAttribute("aria-labelledby");
       if (labelledBy && !labelledBy.split(/\s+/).includes(owner.id)) return null;
       const fields = widget.matches(selector) ? [widget] : [...widget.querySelectorAll(selector)];
-      const editable = fields.filter(el => el.closest(".v-gridlayout-slot") === slot &&
-        isVisibleElement(el) && !el.disabled && !el.readOnly);
-      return editable.length === 1 ? editable[0] : null;
+      const candidates = fields.filter(el => isVisibleElement(el) && editable(el));
+      return candidates.length === 1 ? candidates[0] : null;
     }
 
-    // Per le versioni senza associazione esplicita resta il controllo geometrico.
+    const controls = visibleElements(selector, slot || grid || undefined).filter(editable);
+    const ids = [owner.id, caption.id].filter(Boolean);
+    const references = el => {
+      const component = el.closest?.(".v-customcomponent[aria-labelledby], .v-filterselect[aria-labelledby], .v-datefield[aria-labelledby]");
+      return [el, component].filter(Boolean).map(node => node.getAttribute?.("aria-labelledby"))
+        .filter(Boolean).map(value => value.split(/\s+/));
+    };
+    const linked = controls.filter(el => {
+      const refs = references(el);
+      return refs.length ? refs.every(group => group.some(id => ids.includes(id))) : owner.contains?.(el);
+    });
+    if (linked.length) return linked.length === 1 ? linked[0] : null;
+    const unbound = controls.filter(el => !references(el).length && !el.labels?.length);
+    if (slot && unbound.length === 1 && slot.querySelectorAll(".v-caption, label").length === 1) return unbound[0];
+
+    // Ripiego per controlli privi di associazioni, mai su un'altra etichetta.
     const cr = caption.getBoundingClientRect();
     const cx = cr.left + cr.width / 2;
-    const grid = caption.closest?.(".v-gridlayout");
-    const controls = visibleElements(selector, grid || undefined).filter(el =>
-      !el.disabled && !el.readOnly && (!grid || el.closest(".v-gridlayout") === grid));
-
     const aligned=[];
 
-    for (const el of controls) {
+    for (const el of unbound) {
       const r = el.getBoundingClientRect();
       if (!(r.width > 0 && r.height > 0)) continue;
 
@@ -70,206 +86,8 @@
     return aligned.length===1 ? aligned[0] : null;
   }
 
-  function nonPrescribedConfirmTextLooksSafe(button) {
-    if (!button) return false;
-    const text = normalizeExamName(
-      button.textContent || button.getAttribute('title') || button.getAttribute('aria-label') || ''
-    );
-    if (/\bSALVA(?:TAGGIO|RE)?\b|\bSAVE\b/.test(text)) return false;
-    if (text.includes('DETTAGLI') || text.includes('ALLEGATI')) return false;
-    const cls = String(button.className || '');
-    if (/filterselect|combobox|datefield|calendar|popup|menu|tab/i.test(cls)) return false;
-    return true;
-  }
-
-  function visibleInsertOutcomeTooltip() {
-    const needle = normalizeExamName("Inserisci l'esito");
-    const nodes = [...document.querySelectorAll(
-      '.v-tooltip, .v-tooltip-text, [role="tooltip"], [class*="tooltip"], [class*="Tooltip"]'
-    )];
-    return nodes.some(el => {
-      if (!isVisibleElement(el)) return false;
-      const text = normalizeExamName(el.textContent || el.getAttribute('title') || el.getAttribute('aria-label') || '');
-      return text === needle || text.includes(needle);
-    });
-  }
-
-  async function hoverForInsertOutcomeTooltip(button, timeoutMs = 700) {
-    if (!button || !isVisibleElement(button)) return false;
-    const r = button.getBoundingClientRect();
-    const x = r.left + r.width / 2;
-    const y = r.top + r.height / 2;
-    const target = document.elementFromPoint(x, y) || button;
-    const base = {
-      bubbles: true,
-      cancelable: true,
-      view: window,
-      clientX: x,
-      clientY: y,
-      button: 0,
-      buttons: 0
-    };
-
-    try {
-      eumedAction(target, "dispatchEvent", new MouseEvent('mouseover', base));
-      eumedAction(target, "dispatchEvent", new MouseEvent('mouseenter', { ...base, bubbles: false }));
-      eumedAction(target, "dispatchEvent", new MouseEvent('mousemove', base));
-    } catch {}
-
-    const loops = Math.max(1, Math.ceil(timeoutMs / 70));
-    for (let i = 0; i < loops; i++) {
-      if (visibleInsertOutcomeTooltip()) return true;
-      await sleep(70);
-    }
-    return false;
-  }
-
   let lastNonPrescribedConfirmDiagnostic = "";
 
-  function describeConfirmCandidate(el) {
-    if (!el) return "";
-    const r = el.getBoundingClientRect();
-    const text = String(el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 45);
-    const title = String(
-      el.getAttribute("title") ||
-      el.getAttribute("aria-label") ||
-      el.getAttribute("data-tooltip") ||
-      el.getAttribute("data-original-title") ||
-      ""
-    ).replace(/\s+/g, " ").trim().slice(0, 60);
-    const cls = String(el.className || "").replace(/\s+/g, ".").slice(0, 70);
-    return `${el.tagName}.${cls} text="${text}" title="${title}" @${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`;
-  }
-
-  function nearestCommonAncestor(a, b) {
-    if (!a || !b) return null;
-    let node = a;
-    while (node && node !== document.body) {
-      if (node.contains(b)) return node;
-      node = node.parentElement;
-    }
-    return null;
-  }
-
-  function findNonPrescribedActionColumnConfirm() {
-    const clickableSelector = '.v-button, .v-nativebutton, button, [role="button"]';
-    const buttons = visibleElements(clickableSelector)
-      .filter(nonPrescribedConfirmTextLooksSafe);
-
-    const details = buttons.find(el => normalizeExamName(el.textContent || "").includes("DETTAGLI"));
-    const attachments = buttons.find(el => normalizeExamName(el.textContent || "").includes("ALLEGATI"));
-    if (!details || !attachments) return null;
-
-    // In Eumed il ✓ appartiene alla stessa colonna verticale di Dettagli e
-    // Allegati. Cerchiamo prima il contenitore comune più piccolo; è molto più
-    // stabile di colore/coordinate globali e non può raggiungere la sidebar.
-    let column = nearestCommonAncestor(details, attachments);
-    while (column && column !== document.body) {
-      const r = column.getBoundingClientRect();
-      if (r.width > 0 && r.width <= 360 && r.height > 0) break;
-      column = column.parentElement;
-    }
-    if (!column || column === document.body) return null;
-
-    const dr = details.getBoundingClientRect();
-    const ar = attachments.getBoundingClientRect();
-    const candidates = visibleElements(clickableSelector, column)
-      .filter(el => el !== details && el !== attachments)
-      .filter(nonPrescribedConfirmTextLooksSafe)
-      .filter(el => {
-        const r = el.getBoundingClientRect();
-        const text = normalizeExamName(el.textContent || "");
-        if (text.includes("DETTAGLI") || text.includes("ALLEGATI")) return false;
-        if (r.width < 60 || r.width > 220 || r.height < 18 || r.height > 80) return false;
-        // Stessa colonna orizzontale dei due pulsanti etichettati.
-        const refLeft = (dr.left + ar.left) / 2;
-        if (Math.abs(r.left - refLeft) > 55) return false;
-        // Il ✓ è sotto Allegati (dopo la riga delle tre piccole icone).
-        if (r.top < ar.bottom - 2) return false;
-        return true;
-      })
-      .sort((a, b) => b.getBoundingClientRect().top - a.getBoundingClientRect().top);
-
-    if (!candidates.length) return null;
-
-    // Il pulsante di conferma è il controllo largo più in basso della colonna.
-    // Le tre icone sopra sono strette e vengono già escluse dalla larghezza.
-    return candidates[0];
-  }
-
-
-  function clickableAncestorFromHit(el) {
-    if (!el) return null;
-    const selector = '.v-button, .v-nativebutton, button, [role="button"]';
-    if (el.matches?.(selector)) return el;
-    return el.closest?.(selector) || null;
-  }
-
-  function findNonPrescribedConfirmByHitTest(report) {
-    if (!report || !isVisibleElement(report) || typeof document.elementsFromPoint !== 'function') return null;
-    const rr = report.getBoundingClientRect();
-
-    // Il ✓ è fisicamente nella piccola colonna immediatamente a destra del Referto,
-    // nella sua metà inferiore. Usiamo hit-test reale del browser invece di dedurre
-    // il tipo di widget Vaadin da classi/role, che possono cambiare tra render.
-    const xs = [rr.right + 18, rr.right + 45, rr.right + 75, rr.right + 105, rr.right + 140];
-    const ys = [
-      rr.top + rr.height * 0.58,
-      rr.top + rr.height * 0.72,
-      rr.top + rr.height * 0.86,
-      rr.bottom - 8
-    ];
-
-    const score = new Map();
-    const seenNodes = [];
-
-    for (const x of xs) {
-      for (const y of ys) {
-        if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) continue;
-        const stack = document.elementsFromPoint(x, y) || [];
-        for (const raw of stack) {
-          if (seenNodes.length < 30) seenNodes.push(raw);
-          const button = clickableAncestorFromHit(raw);
-          if (!button || !isVisibleElement(button) || !nonPrescribedConfirmTextLooksSafe(button)) continue;
-          const r = button.getBoundingClientRect();
-          const cy = r.top + r.height / 2;
-          // Guardia geometrica forte: deve essere a destra del Referto e
-          // verticalmente allineato alla sua metà inferiore.
-          if (r.right < rr.right - 8) continue;
-          if (r.left > rr.right + 260) continue;
-          if (cy < rr.top + rr.height * 0.45 || cy > rr.bottom + 22) continue;
-          if (r.width < 28 || r.width > 260 || r.height < 14 || r.height > 100) continue;
-          score.set(button, (score.get(button) || 0) + 1);
-        }
-      }
-    }
-
-    const ranked = [...score.entries()].sort((a, b) => {
-      if (b[1] !== a[1]) return b[1] - a[1];
-      const ar = a[0].getBoundingClientRect();
-      const br = b[0].getBoundingClientRect();
-      const ax = Math.abs((ar.left + ar.width / 2) - (rr.right + 70));
-      const bx = Math.abs((br.left + br.width / 2) - (rr.right + 70));
-      const ay = Math.abs((ar.top + ar.height / 2) - (rr.bottom - 12));
-      const by = Math.abs((br.top + br.height / 2) - (rr.bottom - 12));
-      return (ax + 2 * ay) - (bx + 2 * by);
-    });
-
-    if (ranked.length === 1) return ranked[0][0];
-    if (ranked.length > 1 && ranked[0][1] >= ranked[1][1] + 2) return ranked[0][0];
-
-    // Memorizza una diagnostica utile senza cliccare nulla.
-    const unique = [];
-    for (const raw of seenNodes) {
-      const btn = clickableAncestorFromHit(raw);
-      if (btn && !unique.includes(btn)) unique.push(btn);
-      if (unique.length >= 8) break;
-    }
-    if (unique.length) {
-      lastNonPrescribedConfirmDiagnostic = `Hit-test: ${unique.map(describeConfirmCandidate).join(' | ')}`;
-    }
-    return null;
-  }
   function findExactNonPrescribedLocalSave(report) {
     if (!report || !isVisibleElement(report)) return null;
 
@@ -298,22 +116,10 @@
         return text === 'SALVA';
       });
 
-    if (candidates.length === 1) return candidates[0];
-
-    // Se in una futura build Eumed comparissero piu' primary/icon-only nello
-    // stesso gridlayout, scegli solo quello nella colonna a destra del Referto
-    // e sotto il textarea. In caso non univoco non cliccare nulla.
-    const rr = report.getBoundingClientRect();
-    const local = candidates.filter(button => {
-      const r = button.getBoundingClientRect();
-      return (
-        r.left >= rr.right - 20 &&
-        r.left <= rr.right + 260 &&
-        r.top >= rr.top + rr.height * 0.45 &&
-        r.top <= rr.bottom + 80
-      );
-    });
-    return local.length === 1 ? local[0] : null;
+    if (candidates.length !== 1) return null;
+    const button = candidates[0];
+    return button.closest(".v-gridlayout") === grid && !button.disabled &&
+      button.getAttribute("aria-disabled") !== "true" && !button.classList.contains("v-disabled") ? button : null;
   }
 
   async function findNonPrescribedConfirmButton(reportTextarea = null) {
@@ -331,18 +137,7 @@
       return null;
     }
 
-    const rr = report.getBoundingClientRect();
-    const grid = report.closest('.v-gridlayout');
-    const localButtons = grid
-      ? [...grid.querySelectorAll('.v-button, .v-nativebutton, button, [role="button"]')]
-          .filter(isVisibleElement)
-          .map(describeConfirmCandidate)
-          .slice(0, 12)
-      : [];
-
-    lastNonPrescribedConfirmDiagnostic =
-      `Referto @${Math.round(rr.left)},${Math.round(rr.top)} ${Math.round(rr.width)}x${Math.round(rr.height)}; ` +
-      (localButtons.length ? `controlli form: ${localButtons.join(' | ')}` : 'nessun controllo nel gridlayout');
+    lastNonPrescribedConfirmDiagnostic = "Conferma locale assente, disabilitata o ambigua";
     return null;
   }
 
@@ -499,23 +294,6 @@
     ) || null;
   }
 
-  function deepestVisiblePointTarget(el) {
-    if (!el) return null;
-    const r = el.getBoundingClientRect();
-    const points = [
-      [r.left + r.width / 2, r.top + r.height / 2],
-      [r.left + Math.min(Math.max(r.width * 0.25, 6), Math.max(r.width - 6, 6)), r.top + r.height / 2],
-      [r.right - Math.min(Math.max(r.width * 0.15, 6), Math.max(r.width - 6, 6)), r.top + r.height / 2]
-    ];
-
-    for (const [x, y] of points) {
-      const hit = document.elementFromPoint(x, y);
-      if (hit && (hit === el || el.contains(hit))) return hit;
-    }
-
-    return el.querySelector?.(".gwt-MenuItem, [role='menuitem'], [role='option'], td, div, span") || el;
-  }
-
   function dispatchVaadinMouseSequence(target) {
     if (!target) return;
     const r = target.getBoundingClientRect();
@@ -594,7 +372,7 @@
     const form = getNonPrescribedForm();
     const dateInput =
       form?.date ||
-      nearestControlFromCaption("Data", ".v-datefield input, input");
+      nearestControlFromCaption("Data", ".v-datefield input, input.v-datefield-textfield");
 
     if (!dateInput) {
       try { eumedAction(input, "blur"); } catch {}
@@ -629,17 +407,16 @@
     // mentre popup/focus/DOM non espongono uno stato affidabile da verificare.
     // Non eseguiamo quindi piu' alcun secondo click, retry o controllo intermedio:
     // la verifica forte resta il pulsante blu + comparsa della nuova riga in Grid.
-    const realTarget = deepestVisiblePointTarget(option) || option;
 
     try { eumedAction(input, "focus"); } catch {}
     try {
-      eumedAction(realTarget, "dispatchEvent", new MouseEvent("mouseover", {
+      eumedAction(option, "dispatchEvent", new MouseEvent("mouseover", {
         bubbles: true, cancelable: true, composed: true, view: window
       }));
     } catch {}
     await sleep(35);
 
-    dispatchVaadinMouseSequence(realTarget);
+    dispatchVaadinMouseSequence(option);
 
     // v0.15.9: dopo il click lasciamo a Vaadin almeno mezzo secondo per
     // registrare davvero la selezione prima di toccare Data/Valore/Min/Max.
@@ -647,7 +424,7 @@
 
     // NON tentiamo qui di spostare il focus. Il click sulla proposta
     // esatta e' il commit; il passo successivo (setNonPrescribedDate) clicchera'
-    // direttamente il vero campo Data, individuato ora per geometria. In questo
+    // direttamente il vero campo Data, associato alla sua etichetta. In questo
     // modo evitiamo che una ricerca DOM ambigua rimetta il focus su Accertamento.
     return true;
   }
@@ -679,7 +456,7 @@
     // del catalogo, aspettiamo anche il mezzo secondo di stabilizzazione e poi
     // passiamo alla Data senza riscrivere o tentare alias.
     let refreshedInput =
-      nearestControlFromCaption("Accertamento", ".v-filterselect-input, input") || input;
+      nearestControlFromCaption("Accertamento", ".v-filterselect-input") || input;
     if (!requireRealOption && normalizeExamName(refreshedInput.value || "") === normalizedTarget) {
       await sleep(550);
       return { success: true, exactOptionFound: true, acceptedFromField: true };
@@ -699,7 +476,7 @@
     }
 
     refreshedInput =
-      nearestControlFromCaption("Accertamento", ".v-filterselect-input, input") || refreshedInput;
+      nearestControlFromCaption("Accertamento", ".v-filterselect-input") || refreshedInput;
     if (!requireRealOption && normalizeExamName(refreshedInput.value || "") === normalizedTarget) {
       await sleep(550);
       return { success: true, exactOptionFound: true, acceptedFromField: true };
@@ -741,7 +518,7 @@
     // proposta Vaadin da cliccare. Il semplice testo digitato non basta.
     if (code) {
       const currentInput =
-        nearestControlFromCaption("Accertamento", ".v-filterselect-input, input") || input;
+        nearestControlFromCaption("Accertamento", ".v-filterselect-input") || input;
 
       const codeAttempt = await attemptTarget(currentInput, code);
 
@@ -772,7 +549,7 @@
 
     for (const target of [...new Set(targets)].slice(0, 6)) {
       const currentInput =
-        nearestControlFromCaption("Accertamento", ".v-filterselect-input, input") || input;
+        nearestControlFromCaption("Accertamento", ".v-filterselect-input") || input;
 
       const attempt = await attemptTarget(currentInput, target);
 
@@ -788,7 +565,7 @@
     await chooseFilterSelectOption(input, targetText);
     await sleep(160);
 
-    const fresh = nearestControlFromCaption("Risultato", ".v-filterselect-input, input");
+    const fresh = nearestControlFromCaption("Risultato", ".v-filterselect-input");
     const value = normalizeExamName(fresh?.value || input.value || "");
     return value === normalizeExamName(targetText);
   }

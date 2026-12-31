@@ -68,8 +68,8 @@
     }));
   }
 
-  // Vaadin may put editors in an overlay outside the row. Bind only the
-  // unique visible control over this specific cell, never its DOM ordinal.
+  // Prima la cella proprietaria o il collegamento esplicito, poi l'editor
+  // Vaadin della riga attiva. Solo gli editor senza vincoli usano la posizione.
   function examEditorForCell(row, examName, column) {
     if (!row?.isConnected) return null;
     const cells=examGridCells(row);
@@ -80,14 +80,46 @@
     const selector=column===CONFIG.resultDateColumn
       ? ".v-datefield input, input.v-datefield-textfield, input[class*='datefield']"
       : column===CONFIG.resultColumn ? ".v-filterselect-input" : ".numeric-field input.v-textfield";
-    const rect=cell.getBoundingClientRect();
-    const rowCells=Array.from(row.querySelectorAll("td.v-grid-cell"));
     if (!isVisibleElement(cell)) return null;
-    const matches=Array.from(grid.querySelectorAll(selector)).filter(input=>{
-      if (!input.isConnected || input.disabled || input.readOnly || input.closest(".v-grid")!==grid ||
-          input.classList.contains("v-filterselect-input-readonly") || !isVisibleElement(input)) return false;
+    const rowCells=Array.from(row.querySelectorAll("td.v-grid-cell"));
+    const inputs=Array.from(grid.querySelectorAll(selector)).filter(input=>
+      input.isConnected && !input.disabled && !input.readOnly && input.closest(".v-grid")===grid &&
+      !input.classList.contains("v-filterselect-input-readonly") && isVisibleElement(input));
+    const direct=[], loose=[];
+    const owners=new Map();
+    for (const td of grid.querySelectorAll(".v-grid-body td.v-grid-cell[aria-owns]")) {
+      for (const id of td.getAttribute("aria-owns").split(/\s+/).filter(Boolean)) {
+        owners.set(id, owners.has(id) ? null : td);
+      }
+    }
+    const focused=Array.from(grid.querySelectorAll(".v-grid-body tr.v-grid-row-focused"))
+      .filter(r=>r.closest(".v-grid")===grid && isVisibleElement(r));
+    for (const input of inputs) {
       const owner=input.closest("td.v-grid-cell");
-      if (owner && owner!==cell) return false;
+      const refs = (input.getAttribute("aria-labelledby") || "").split(/\s+/)
+        .filter(Boolean).map(id=>document.getElementById(id))
+        .filter(el=>el?.matches("td.v-grid-cell"));
+      const owned=input.id && owners.has(input.id);
+      if ((owner && owner!==cell) || refs.some(el=>el!==cell) ||
+          (owned && owners.get(input.id)!==cell)) continue;
+      const overlay=input.closest(".v-grid-editor");
+      if (overlay && focused.length) {
+        if (focused.length!==1 || focused[0]!==row) continue;
+        // Vaadin 8 crea una cella per colonna, incluse quelle non modificabili,
+        // in due gruppi consecutivi (colonne bloccate e scorrevoli).
+        const slots=[...overlay.querySelectorAll(":scope > .v-grid-editor-cells > *")];
+        if (slots.length===rowCells.length && rowCells.every(c=>c.colSpan===1 && c.rowSpan===1)) {
+          if (slots[rowCells.indexOf(cell)]?.contains(input)) direct.push(input);
+          continue;
+        }
+      }
+      if (owner || refs.length || owned) direct.push(input);
+      else loose.push(input);
+    }
+    if (direct.length) return direct.length===1 ? direct[0] : null;
+    if (!loose.length) return null;
+    const rect=cell.getBoundingClientRect();
+    const matches=loose.filter(input=>{
       const r=input.getBoundingClientRect();
       const cx=(r.left+r.right)/2, cy=(r.top+r.bottom)/2;
       if (!(cx>rect.left && cx<rect.right && cy>rect.top && cy<rect.bottom)) return false;
@@ -195,57 +227,6 @@
 
   async function waitForDateInput(row,examName,timeoutMs = CONFIG.editorWaitMs) {
     return await pollUntil(()=>examEditorForCell(row,examName,CONFIG.resultDateColumn),timeoutMs,30);
-  }
-
-  function logDateEditorDiagnostics(dateCell) {
-    try {
-      const cr = dateCell?.getBoundingClientRect();
-
-      const inputs = [
-        ...document.querySelectorAll("input")
-      ]
-        .filter(el => {
-          const r = el.getBoundingClientRect();
-          return r.width > 0 && r.height > 0;
-        })
-        .map(el => ({
-          class: String(el.className || ""),
-          value: el.value || "",
-          readonly: !!el.readOnly,
-          disabled: !!el.disabled,
-          rect: {
-            left: Math.round(el.getBoundingClientRect().left),
-            top: Math.round(el.getBoundingClientRect().top),
-            width: Math.round(el.getBoundingClientRect().width),
-            height: Math.round(el.getBoundingClientRect().height)
-          },
-          html: el.outerHTML.slice(0, 1200)
-        }));
-
-      const dateButtons = [
-        ...document.querySelectorAll(".v-datefield-button")
-      ]
-        .filter(el => {
-          const r = el.getBoundingClientRect();
-          return r.width > 0 && r.height > 0;
-        })
-        .map(el => el.parentElement?.outerHTML?.slice(0, 2500) || el.outerHTML);
-
-      console.error(
-        "Segretario MMG: diagnostica DateField",
-        {
-          dateCell: cr ? {
-            left: Math.round(cr.left),
-            top: Math.round(cr.top),
-            width: Math.round(cr.width),
-            height: Math.round(cr.height)
-          } : null,
-          activeElement: document.activeElement?.outerHTML?.slice(0, 1500) || "",
-          visibleInputs: inputs,
-          visibleDateFields: dateButtons
-        }
-      );
-    } catch {}
   }
 
   function selectWholeVaadinInput(input) {
@@ -472,7 +453,6 @@
     }
 
     if (!input) {
-      logDateEditorDiagnostics(dateCell);
 
       console.error(
         "Segretario MMG: STOP, campo Data esito non individuato nell'editor."

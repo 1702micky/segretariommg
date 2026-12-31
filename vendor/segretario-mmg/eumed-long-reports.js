@@ -301,8 +301,8 @@
         const header =
           popup.querySelector(".v-window-header")?.textContent?.trim() || "";
 
-        const textarea =
-          popup.querySelector("textarea.v-textarea, textarea");
+        const textareas = [...popup.querySelectorAll("textarea")].filter(isVisibleElement);
+        const textarea = textareas.length === 1 ? textareas[0] : null;
 
         if (
           normalizeExamName(header) === "REFERTO" &&
@@ -361,7 +361,8 @@
   }
 
   async function closeLongReportPopup(popup) {
-    const closeBox = popup?.querySelector(".v-window-closebox");
+    const boxes = [...popup.querySelectorAll(".v-window-closebox")].filter(isVisibleElement);
+    const closeBox = boxes.length === 1 ? boxes[0] : null;
 
     if (!closeBox) {
       console.error("Segretario MMG: X di chiusura popup Referto non trovata.");

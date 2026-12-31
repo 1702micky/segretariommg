@@ -40,7 +40,7 @@ setTimeout(async () => {
       <div class="v-caption" id="exam-caption" for="exam-widget">
         <span class="v-captiontext" style="display:inline-block;width:80px">Accertamento</span><span>*</span>
       </div>
-      <div id="exam-widget" aria-labelledby="exam-caption" style="display:flex">
+      <div id="exam-widget" class="v-customcomponent" aria-labelledby="exam-caption" style="display:flex">
         <div role="menubar" style="width:49px"></div>
         <div class="v-filterselect"><input class="v-filterselect-input"></div>
       </div>
@@ -73,7 +73,76 @@ setTimeout(async () => {
   duplicate.remove();
   layout.querySelector(".v-caption").setAttribute("for", "date-input");
   if (getNonPrescribedForm().accertamento) return;
+  layout.querySelector(".v-caption").removeAttribute("for");
+  if (getNonPrescribedForm().accertamento !== exam) return;
+  layout.querySelector("#exam-widget").removeAttribute("aria-labelledby");
+  exam.setAttribute("aria-labelledby","exam-caption");
+  if (getNonPrescribedForm().accertamento !== exam) return;
+  exam.setAttribute("aria-labelledby","date-caption");
+  if (getNonPrescribedForm().accertamento) return;
+  exam.removeAttribute("aria-labelledby");
+  if (getNonPrescribedForm().accertamento !== exam) return;
+  const save = document.createElement("button");
+  save.className = "v-button primary icon-only";
+  save.textContent = "Salva";
+  document.body.append(save);
+  if (findExactNonPrescribedLocalSave(form.report)) return;
+  const local = save.cloneNode(true);
+  layout.append(local);
+  if (findExactNonPrescribedLocalSave(form.report) !== local) return;
+  layout.append(local.cloneNode(true));
+  if (findExactNonPrescribedLocalSave(form.report)) return;
+  save.remove();
   layout.remove();
+
+  const grid = document.createElement("div");
+  grid.className = "v-grid";
+  grid.innerHTML = `
+    <table><thead class="v-grid-header"><tr><th>Accertamento</th><th>Minimo</th><th>Valore</th></tr></thead>
+    <tbody class="v-grid-body"><tr class="v-grid-row-focused">
+      <td class="v-grid-cell">TEST</td><td class="v-grid-cell" id="test-minimum">2</td>
+      <td class="v-grid-cell" id="test-value">5</td></tr></tbody></table>
+    <div class="v-grid-editor">
+      <div class="v-grid-editor-cells frozen"><div></div></div>
+      <div class="v-grid-editor-cells">
+        <div class="numeric-field"><input class="v-textfield"></div>
+        <div class="numeric-field"><input class="v-textfield"></div>
+      </div>
+    </div>`;
+  document.body.append(grid);
+  const row = grid.querySelector("tbody tr");
+  const [minimum, value] = grid.querySelectorAll("input");
+  const editor = () => examEditorForCell(row, "TEST", CONFIG.valueColumn);
+  if (editor() !== value || examEditorForCell(row, "TEST", CONFIG.minColumn) !== minimum) return;
+  row.className = "";
+  value.id = "value-editor";
+  row.cells[2].setAttribute("aria-owns", value.id);
+  if (editor() !== value) return;
+  row.cells[2].removeAttribute("aria-owns");
+  value.setAttribute("aria-labelledby", "test-value");
+  if (editor() !== value) return;
+  value.setAttribute("aria-labelledby", "test-minimum");
+  if (editor()) return;
+  row.cells[2].append(value.parentElement);
+  if (editor()) return;
+  value.removeAttribute("aria-labelledby");
+  if (editor() !== value) return;
+  grid.remove();
+
+  const request = document.createElement("div");
+  request.className = "v-horizontallayout v-layout v-horizontal";
+  request.innerHTML = `
+    <input class="v-filterselect-input"><input aria-label="Accertamento" class="v-filterselect-input">
+    <div class="v-slot-esenzione-prescrizione"><input class="v-filterselect-input"></div>
+    <input aria-label="Priorità" class="v-filterselect-input">
+    <div class="v-slot-friendly"><button role="button" class="v-button-friendly">Aggiungi</button></div>`;
+  document.body.append(request);
+  const entry = getPrescriptionListForm();
+  if (entry.accertamento !== request.querySelector("[aria-label=Accertamento]") ||
+      entry.confirm !== request.querySelector("button") || !entry.priority || !entry.exemption) return;
+  entry.confirm.after(entry.confirm.cloneNode(true));
+  if (getPrescriptionListForm().confirm) return;
+  request.remove();
   document.body.dataset.formTest = "passed";
   const panel = document.querySelector("#segretario-mmg-host")?.shadowRoot;
   if (!scriptErrors.length && panel?.getElementById("extensionUpdateStatus").textContent.includes("Sei aggiornato")
