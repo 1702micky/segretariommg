@@ -1,0 +1,559 @@
+[
+  {
+    "id": "01_date_clean",
+    "condition": "clean, normal speed, final correction",
+    "turns": [
+      [
+        "A",
+        "Da quando è iniziato?",
+        1.0
+      ],
+      [
+        "B",
+        "Ho iniziato martedì.",
+        1.0
+      ],
+      [
+        "A",
+        "Martedì?",
+        1.0
+      ],
+      [
+        "B",
+        "No, giovedì, non martedì.",
+        1.0
+      ]
+    ],
+    "critical": [
+      "prima data martedì",
+      "correzione giovedì",
+      "negazione martedì"
+    ],
+    "positions": [
+      {
+        "speaker": "A",
+        "text": "Da quando è iniziato?",
+        "start": 19200,
+        "end": 36150
+      },
+      {
+        "speaker": "B",
+        "text": "Ho iniziato martedì.",
+        "start": 51830,
+        "end": 70318
+      },
+      {
+        "speaker": "A",
+        "text": "Martedì?",
+        "start": 85998,
+        "end": 95548
+      },
+      {
+        "speaker": "B",
+        "text": "No, giovedì, non martedì.",
+        "start": 111228,
+        "end": 130308
+      }
+    ],
+    "audio_seconds": 8.144
+  },
+  {
+    "id": "02_negazioni_noise",
+    "condition": "background noise 15 dB SNR, normal",
+    "snr": 15,
+    "turns": [
+      [
+        "B",
+        "Non ho febbre né dispnea.",
+        1.0
+      ],
+      [
+        "A",
+        "Ha allergie?",
+        1.0
+      ],
+      [
+        "B",
+        "Nessuna allergia nota.",
+        1.0
+      ]
+    ],
+    "critical": [
+      "negazione febbre",
+      "negazione dispnea",
+      "nessuna allergia nota"
+    ],
+    "positions": [
+      {
+        "speaker": "B",
+        "text": "Non ho febbre né dispnea.",
+        "start": 19200,
+        "end": 36858
+      },
+      {
+        "speaker": "A",
+        "text": "Ha allergie?",
+        "start": 52538,
+        "end": 64277
+      },
+      {
+        "speaker": "B",
+        "text": "Nessuna allergia nota.",
+        "start": 79957,
+        "end": 103217
+      }
+    ],
+    "audio_seconds": 6.451
+  },
+  {
+    "id": "03_dosi_fast",
+    "condition": "accelerated speech, final correction",
+    "turns": [
+      [
+        "A",
+        "Che farmaco prende?",
+        0.86
+      ],
+      [
+        "B",
+        "Prendo apixaban cinque milligrammi due volte al giorno.",
+        0.8
+      ],
+      [
+        "A",
+        "Cinque?",
+        0.83
+      ],
+      [
+        "B",
+        "No, due virgola cinque.",
+        0.8
+      ]
+    ],
+    "critical": [
+      "apixaban",
+      "dose iniziale cinque milligrammi",
+      "frequenza due volte al giorno",
+      "dose corretta due virgola cinque"
+    ],
+    "positions": [
+      {
+        "speaker": "A",
+        "text": "Che farmaco prende?",
+        "start": 19200,
+        "end": 34627
+      },
+      {
+        "speaker": "B",
+        "text": "Prendo apixaban cinque milligrammi due volte al giorno.",
+        "start": 50307,
+        "end": 89205
+      },
+      {
+        "speaker": "A",
+        "text": "Cinque?",
+        "start": 104885,
+        "end": 111956
+      },
+      {
+        "speaker": "B",
+        "text": "No, due virgola cinque.",
+        "start": 127636,
+        "end": 152989
+      }
+    ],
+    "audio_seconds": 9.562
+  },
+  {
+    "id": "04_lateral_overlap",
+    "condition": "overlap 280 ms and quick turn-taking",
+    "gaps": [
+      -0.28,
+      0.12,
+      0.9
+    ],
+    "turns": [
+      [
+        "A",
+        "Dove sente dolore?",
+        1.0
+      ],
+      [
+        "B",
+        "Dolore a destra, scusi a sinistra.",
+        1.0
+      ],
+      [
+        "A",
+        "A sinistra?",
+        0.86
+      ],
+      [
+        "B",
+        "Sì, a sinistra, non a destra.",
+        1.0
+      ]
+    ],
+    "critical": [
+      "dolore a destra prima",
+      "correzione a sinistra",
+      "negazione destra alla fine"
+    ],
+    "positions": [
+      {
+        "speaker": "A",
+        "text": "Dove sente dolore?",
+        "start": 19200,
+        "end": 35693
+      },
+      {
+        "speaker": "B",
+        "text": "Dolore a destra, scusi a sinistra.",
+        "start": 31213,
+        "end": 62552
+      },
+      {
+        "speaker": "A",
+        "text": "A sinistra?",
+        "start": 64472,
+        "end": 75769
+      },
+      {
+        "speaker": "B",
+        "text": "Sì, a sinistra, non a destra.",
+        "start": 90169,
+        "end": 113080
+      }
+    ],
+    "audio_seconds": 7.067
+  },
+  {
+    "id": "05_decimali",
+    "condition": "clean, measured speaking",
+    "turns": [
+      [
+        "B",
+        "Il valore è uno virgola due, non due virgola uno.",
+        1.1
+      ],
+      [
+        "A",
+        "Quale data?",
+        1.12
+      ],
+      [
+        "B",
+        "Il dodici dicembre.",
+        1.1
+      ]
+    ],
+    "critical": [
+      "valore uno virgola due",
+      "negazione due virgola uno",
+      "dodici dicembre"
+    ],
+    "positions": [
+      {
+        "speaker": "B",
+        "text": "Il valore è uno virgola due, non due virgola uno.",
+        "start": 19200,
+        "end": 69328
+      },
+      {
+        "speaker": "A",
+        "text": "Quale data?",
+        "start": 85008,
+        "end": 96080
+      },
+      {
+        "speaker": "B",
+        "text": "Il dodici dicembre.",
+        "start": 111760,
+        "end": 133233
+      }
+    ],
+    "audio_seconds": 8.327
+  },
+  {
+    "id": "06_dato_assente",
+    "condition": "clean, third artificial voice and uneven pauses",
+    "gaps": [
+      1.25,
+      0.8,
+      0.95
+    ],
+    "turns": [
+      [
+        "B",
+        "Non ricordo la data.",
+        1.1
+      ],
+      [
+        "C",
+        "Non abbiamo il dato.",
+        1.05
+      ],
+      [
+        "A",
+        "Conosce il peso?",
+        1.0
+      ],
+      [
+        "B",
+        "No, non lo so.",
+        1.0
+      ]
+    ],
+    "critical": [
+      "data non ricordata",
+      "dato non disponibile",
+      "peso ignoto"
+    ],
+    "positions": [
+      {
+        "speaker": "B",
+        "text": "Non ricordo la data.",
+        "start": 19200,
+        "end": 37370
+      },
+      {
+        "speaker": "C",
+        "text": "Non abbiamo il dato.",
+        "start": 57370,
+        "end": 72893
+      },
+      {
+        "speaker": "A",
+        "text": "Conosce il peso?",
+        "start": 85693,
+        "end": 99119
+      },
+      {
+        "speaker": "B",
+        "text": "No, non lo so.",
+        "start": 114319,
+        "end": 125578
+      }
+    ],
+    "audio_seconds": 7.849
+  },
+  {
+    "id": "07_frequenza_noise",
+    "condition": "noise 10 dB SNR, rushed, close pauses",
+    "snr": 10,
+    "gaps": [
+      0.18,
+      0.18
+    ],
+    "turns": [
+      [
+        "B",
+        "Assumo metformina cinquecento milligrammi la mattina.",
+        0.84
+      ],
+      [
+        "A",
+        "Tutti i giorni?",
+        0.86
+      ],
+      [
+        "B",
+        "Non tutti i giorni. Tre volte a settimana.",
+        0.85
+      ]
+    ],
+    "critical": [
+      "metformina",
+      "cinquecento milligrammi",
+      "la mattina",
+      "negazione tutti i giorni",
+      "tre volte a settimana"
+    ],
+    "positions": [
+      {
+        "speaker": "B",
+        "text": "Assumo metformina cinquecento milligrammi la mattina.",
+        "start": 19200,
+        "end": 62399
+      },
+      {
+        "speaker": "A",
+        "text": "Tutti i giorni?",
+        "start": 65279,
+        "end": 78027
+      },
+      {
+        "speaker": "B",
+        "text": "Non tutti i giorni. Tre volte a settimana.",
+        "start": 80907,
+        "end": 114858
+      }
+    ],
+    "audio_seconds": 7.179
+  },
+  {
+    "id": "08_stop_no",
+    "condition": "short isolated No then abrupt stop, relatively quiet",
+    "gaps": [
+      0.9,
+      1.0,
+      1.0
+    ],
+    "turns": [
+      [
+        "A",
+        "Ha avuto tosse?",
+        1.0
+      ],
+      [
+        "B",
+        "Non ho avuto tosse.",
+        1.0
+      ],
+      [
+        "A",
+        "Febbre?",
+        1.0
+      ],
+      [
+        "B",
+        "No.",
+        0.74
+      ]
+    ],
+    "critical": [
+      "negazione tosse",
+      "no febbre"
+    ],
+    "quiet_last": 0.28,
+    "positions": [
+      {
+        "speaker": "A",
+        "text": "Ha avuto tosse?",
+        "start": 19200,
+        "end": 32805
+      },
+      {
+        "speaker": "B",
+        "text": "Non ho avuto tosse.",
+        "start": 47205,
+        "end": 66118
+      },
+      {
+        "speaker": "A",
+        "text": "Febbre?",
+        "start": 82118,
+        "end": 90004
+      },
+      {
+        "speaker": "B",
+        "text": "No.",
+        "start": 106004,
+        "end": 109764
+      }
+    ],
+    "audio_seconds": 6.86
+  },
+  {
+    "id": "02_negazioni_noise_clean_control",
+    "condition": "paired clean control, identical TTS",
+    "snr": 15,
+    "turns": [
+      [
+        "B",
+        "Non ho febbre né dispnea.",
+        1.0
+      ],
+      [
+        "A",
+        "Ha allergie?",
+        1.0
+      ],
+      [
+        "B",
+        "Nessuna allergia nota.",
+        1.0
+      ]
+    ],
+    "critical": [
+      "negazione febbre",
+      "negazione dispnea",
+      "nessuna allergia nota"
+    ],
+    "positions": [
+      {
+        "speaker": "B",
+        "text": "Non ho febbre né dispnea.",
+        "start": 19200,
+        "end": 36858
+      },
+      {
+        "speaker": "A",
+        "text": "Ha allergie?",
+        "start": 52538,
+        "end": 64277
+      },
+      {
+        "speaker": "B",
+        "text": "Nessuna allergia nota.",
+        "start": 79957,
+        "end": 103217
+      }
+    ],
+    "audio_seconds": 6.451
+  },
+  {
+    "id": "07_frequenza_noise_clean_control",
+    "condition": "paired clean control, identical TTS",
+    "snr": 10,
+    "gaps": [
+      0.18,
+      0.18
+    ],
+    "turns": [
+      [
+        "B",
+        "Assumo metformina cinquecento milligrammi la mattina.",
+        0.84
+      ],
+      [
+        "A",
+        "Tutti i giorni?",
+        0.86
+      ],
+      [
+        "B",
+        "Non tutti i giorni. Tre volte a settimana.",
+        0.85
+      ]
+    ],
+    "critical": [
+      "metformina",
+      "cinquecento milligrammi",
+      "la mattina",
+      "negazione tutti i giorni",
+      "tre volte a settimana"
+    ],
+    "positions": [
+      {
+        "speaker": "B",
+        "text": "Assumo metformina cinquecento milligrammi la mattina.",
+        "start": 19200,
+        "end": 62399
+      },
+      {
+        "speaker": "A",
+        "text": "Tutti i giorni?",
+        "start": 65279,
+        "end": 78027
+      },
+      {
+        "speaker": "B",
+        "text": "Non tutti i giorni. Tre volte a settimana.",
+        "start": 80907,
+        "end": 114858
+      }
+    ],
+    "audio_seconds": 7.179
+  }
+]

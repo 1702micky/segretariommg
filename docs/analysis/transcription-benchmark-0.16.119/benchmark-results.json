@@ -1,0 +1,1896 @@
+[
+  {
+    "case": "01_date_clean",
+    "condition": "clean, normal speed, final correction",
+    "quant": "Q4_K_M",
+    "reference": "Da quando è iniziato? Ho iniziato martedì. Martedì? No, giovedì, non martedì.",
+    "transcript": "Da quando hai iniziato? Ho iniziato martedì. Martedì No giovedì non martedì.",
+    "segments": [
+      {
+        "speaker": 1,
+        "text": "Da quando hai iniziato?",
+        "seq": 1
+      },
+      {
+        "speaker": 2,
+        "text": "Ho iniziato martedì.",
+        "seq": 2
+      },
+      {
+        "speaker": 1,
+        "text": "Martedì",
+        "seq": 3
+      },
+      {
+        "speaker": 2,
+        "text": "No giovedì non martedì.",
+        "seq": 4
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 49600,
+        "reference_speakers": [
+          "A"
+        ],
+        "turns": [
+          [
+            1,
+            "Da quando hai iniziato?"
+          ]
+        ],
+        "inference_seconds": 0.1877535840000064,
+        "audio_seconds": 2.1
+      },
+      {
+        "start": 49600,
+        "end": 83200,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            2,
+            "Ho iniziato martedì."
+          ]
+        ],
+        "inference_seconds": 0.18902696100002458,
+        "audio_seconds": 2.1
+      },
+      {
+        "start": 83200,
+        "end": 107200,
+        "reference_speakers": [
+          "A"
+        ],
+        "turns": [
+          [
+            1,
+            "Martedì"
+          ]
+        ],
+        "inference_seconds": 0.16049482099998613,
+        "audio_seconds": 1.5
+      },
+      {
+        "start": 107200,
+        "end": 131200,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            2,
+            "No giovedì non martedì."
+          ]
+        ],
+        "inference_seconds": 0.1816142179999929,
+        "audio_seconds": 1.5
+      }
+    ],
+    "word_errors": 1,
+    "reference_words": 12,
+    "wer": 0.0833,
+    "speaker": {
+      "single_speaker_segments": 4,
+      "labeled_single_speaker": 4,
+      "correct_one_to_one": 4,
+      "unknown_segments": 0,
+      "total_segments": 4,
+      "ambiguous_multi_or_none": 0
+    },
+    "audio_seconds": 8.144,
+    "load_seconds": 0.164,
+    "inference_seconds": 0.719,
+    "rtf": 0.0883,
+    "wall_seconds": 2.595,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  },
+  {
+    "case": "02_negazioni_noise",
+    "condition": "background noise 15 dB SNR, normal",
+    "quant": "Q4_K_M",
+    "reference": "Non ho febbre né dispnea. Ha allergie? Nessuna allergia nota.",
+    "transcript": "Non ho fatto bene di smettere. Alertia Nessuna allergia nota.",
+    "segments": [
+      {
+        "speaker": 1,
+        "text": "Non ho fatto bene di smettere.",
+        "seq": 1
+      },
+      {
+        "speaker": null,
+        "text": "Alertia",
+        "seq": 2
+      },
+      {
+        "speaker": 1,
+        "text": "Nessuna allergia nota.",
+        "seq": 3
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 49600,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Non ho fatto bene di smettere."
+          ]
+        ],
+        "inference_seconds": 0.2201919029999999,
+        "audio_seconds": 2.1
+      },
+      {
+        "start": 49600,
+        "end": 75200,
+        "reference_speakers": [
+          "A"
+        ],
+        "turns": [
+          [
+            null,
+            "Alertia"
+          ]
+        ],
+        "inference_seconds": 0.12893782800000508,
+        "audio_seconds": 1.6
+      },
+      {
+        "start": 75200,
+        "end": 104000,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Nessuna allergia nota."
+          ]
+        ],
+        "inference_seconds": 0.1669041569999763,
+        "audio_seconds": 1.8
+      }
+    ],
+    "word_errors": 5,
+    "reference_words": 10,
+    "wer": 0.5,
+    "speaker": {
+      "single_speaker_segments": 3,
+      "labeled_single_speaker": 2,
+      "correct_one_to_one": 2,
+      "unknown_segments": 1,
+      "total_segments": 3,
+      "ambiguous_multi_or_none": 0
+    },
+    "audio_seconds": 6.451,
+    "load_seconds": 0.223,
+    "inference_seconds": 0.516,
+    "rtf": 0.08,
+    "wall_seconds": 2.206,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  },
+  {
+    "case": "03_dosi_fast",
+    "condition": "accelerated speech, final correction",
+    "quant": "Q4_K_M",
+    "reference": "Che farmaco prende? Prendo apixaban cinque milligrammi due volte al giorno. Cinque? No, due virgola cinque.",
+    "transcript": "Che forma comprenda? Prendo Pichavan 5 mg due volte al giorno. Cinque. No, 2,5.",
+    "segments": [
+      {
+        "speaker": null,
+        "text": "Che forma comprenda?",
+        "seq": 1
+      },
+      {
+        "speaker": 1,
+        "text": "Prendo Pichavan 5 mg due volte al giorno.",
+        "seq": 2
+      },
+      {
+        "speaker": null,
+        "text": "Cinque.",
+        "seq": 3
+      },
+      {
+        "speaker": 1,
+        "text": "No, 2,5.",
+        "seq": 4
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 48000,
+        "reference_speakers": [
+          "A"
+        ],
+        "turns": [
+          [
+            null,
+            "Che forma comprenda?"
+          ]
+        ],
+        "inference_seconds": 0.15026515900001414,
+        "audio_seconds": 2.0
+      },
+      {
+        "start": 48000,
+        "end": 102400,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Prendo Pichavan 5 mg due volte al giorno."
+          ]
+        ],
+        "inference_seconds": 0.23206087799997022,
+        "audio_seconds": 3.4
+      },
+      {
+        "start": 102400,
+        "end": 124800,
+        "reference_speakers": [
+          "A"
+        ],
+        "turns": [
+          [
+            null,
+            "Cinque."
+          ]
+        ],
+        "inference_seconds": 0.18845367699998405,
+        "audio_seconds": 1.4
+      },
+      {
+        "start": 124800,
+        "end": 153600,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "No, 2,5."
+          ]
+        ],
+        "inference_seconds": 0.15701500000000124,
+        "audio_seconds": 1.8
+      }
+    ],
+    "word_errors": 3,
+    "reference_words": 16,
+    "wer": 0.1875,
+    "speaker": {
+      "single_speaker_segments": 4,
+      "labeled_single_speaker": 2,
+      "correct_one_to_one": 2,
+      "unknown_segments": 2,
+      "total_segments": 4,
+      "ambiguous_multi_or_none": 0
+    },
+    "audio_seconds": 9.562,
+    "load_seconds": 0.082,
+    "inference_seconds": 0.728,
+    "rtf": 0.0761,
+    "wall_seconds": 2.849,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  },
+  {
+    "case": "04_lateral_overlap",
+    "condition": "overlap 280 ms and quick turn-taking",
+    "quant": "Q4_K_M",
+    "reference": "Dove sente dolore? Dolore a destra, scusi a sinistra. A sinistra? Sì, a sinistra, non a destra.",
+    "transcript": "Dove sente dolore? Dolore a destra, scusi, a sinistra. A sinistra? Sì, era a sinistra, non a destra.",
+    "segments": [
+      {
+        "speaker": 1,
+        "text": "Dove sente",
+        "seq": 1
+      },
+      {
+        "speaker": null,
+        "text": "dolore? Dolore",
+        "seq": 2
+      },
+      {
+        "speaker": 2,
+        "text": "a destra, scusi, a sinistra.",
+        "seq": 3
+      },
+      {
+        "speaker": 1,
+        "text": "A sinistra?",
+        "seq": 4
+      },
+      {
+        "speaker": 2,
+        "text": "Sì, era a sinistra, non a destra.",
+        "seq": 5
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 88000,
+        "reference_speakers": [
+          "A",
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Dove sente"
+          ],
+          [
+            null,
+            "dolore? Dolore"
+          ],
+          [
+            2,
+            "a destra, scusi, a sinistra."
+          ],
+          [
+            1,
+            "A sinistra?"
+          ]
+        ],
+        "inference_seconds": 0.3404153910000218,
+        "audio_seconds": 4.5
+      },
+      {
+        "start": 88000,
+        "end": 113600,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            2,
+            "Sì, era a sinistra, non a destra."
+          ]
+        ],
+        "inference_seconds": 0.2088843020000013,
+        "audio_seconds": 1.6
+      }
+    ],
+    "word_errors": 1,
+    "reference_words": 17,
+    "wer": 0.0588,
+    "speaker": {
+      "single_speaker_segments": 1,
+      "labeled_single_speaker": 1,
+      "correct_one_to_one": 1,
+      "unknown_segments": 1,
+      "total_segments": 5,
+      "ambiguous_multi_or_none": 4
+    },
+    "audio_seconds": 7.067,
+    "load_seconds": 0.072,
+    "inference_seconds": 0.549,
+    "rtf": 0.0777,
+    "wall_seconds": 2.253,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  },
+  {
+    "case": "05_decimali",
+    "condition": "clean, measured speaking",
+    "quant": "Q4_K_M",
+    "reference": "Il valore è uno virgola due, non due virgola uno. Quale data? Il dodici dicembre.",
+    "transcript": "Il valore era 1,2, non 2,1. Quale data? Il 12 dicembre",
+    "segments": [
+      {
+        "speaker": 1,
+        "text": "Il valore era 1,2, non 2,1.",
+        "seq": 1
+      },
+      {
+        "speaker": null,
+        "text": "Quale data?",
+        "seq": 2
+      },
+      {
+        "speaker": 1,
+        "text": "Il 12 dicembre",
+        "seq": 3
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 83200,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Il valore era 1,2, non 2,1."
+          ]
+        ],
+        "inference_seconds": 0.27678893900002777,
+        "audio_seconds": 4.2
+      },
+      {
+        "start": 83200,
+        "end": 108800,
+        "reference_speakers": [
+          "A"
+        ],
+        "turns": [
+          [
+            null,
+            "Quale data?"
+          ]
+        ],
+        "inference_seconds": 0.18411264900004198,
+        "audio_seconds": 1.6
+      },
+      {
+        "start": 108800,
+        "end": 134400,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Il 12 dicembre"
+          ]
+        ],
+        "inference_seconds": 0.15886257799996883,
+        "audio_seconds": 1.6
+      }
+    ],
+    "word_errors": 1,
+    "reference_words": 15,
+    "wer": 0.0667,
+    "speaker": {
+      "single_speaker_segments": 3,
+      "labeled_single_speaker": 2,
+      "correct_one_to_one": 2,
+      "unknown_segments": 1,
+      "total_segments": 3,
+      "ambiguous_multi_or_none": 0
+    },
+    "audio_seconds": 8.327,
+    "load_seconds": 0.064,
+    "inference_seconds": 0.62,
+    "rtf": 0.0744,
+    "wall_seconds": 2.523,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  },
+  {
+    "case": "06_dato_assente",
+    "condition": "clean, third artificial voice and uneven pauses",
+    "quant": "Q4_K_M",
+    "reference": "Non ricordo la data. Non abbiamo il dato. Conosce il peso? No, non lo so.",
+    "transcript": "Non ricordo la data. Non abbiamo il dato. Conosci il peso? No, non lo so.",
+    "segments": [
+      {
+        "speaker": 1,
+        "text": "Non ricordo la data.",
+        "seq": 1
+      },
+      {
+        "speaker": null,
+        "text": "Non abbiamo il dato. Conosci il peso?",
+        "seq": 2
+      },
+      {
+        "speaker": 1,
+        "text": "No, non lo so.",
+        "seq": 3
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 51200,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Non ricordo la data."
+          ]
+        ],
+        "inference_seconds": 0.17356445000001486,
+        "audio_seconds": 2.2
+      },
+      {
+        "start": 51200,
+        "end": 112000,
+        "reference_speakers": [
+          "A",
+          "C"
+        ],
+        "turns": [
+          [
+            null,
+            "Non abbiamo il dato. Conosci il peso?"
+          ]
+        ],
+        "inference_seconds": 0.23207697800000915,
+        "audio_seconds": 3.8
+      },
+      {
+        "start": 112000,
+        "end": 126400,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "No, non lo so."
+          ]
+        ],
+        "inference_seconds": 0.11400833099997953,
+        "audio_seconds": 0.9
+      }
+    ],
+    "word_errors": 1,
+    "reference_words": 15,
+    "wer": 0.0667,
+    "speaker": {
+      "single_speaker_segments": 2,
+      "labeled_single_speaker": 2,
+      "correct_one_to_one": 2,
+      "unknown_segments": 1,
+      "total_segments": 3,
+      "ambiguous_multi_or_none": 1
+    },
+    "audio_seconds": 7.849,
+    "load_seconds": 0.064,
+    "inference_seconds": 0.52,
+    "rtf": 0.0662,
+    "wall_seconds": 2.357,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  },
+  {
+    "case": "07_frequenza_noise",
+    "condition": "noise 10 dB SNR, rushed, close pauses",
+    "quant": "Q4_K_M",
+    "reference": "Assumo metformina cinquecento milligrammi la mattina. Tutti i giorni? Non tutti i giorni. Tre volte a settimana.",
+    "transcript": "Ma sono le 2500 mg la mattina. Tutti i giorni? Non tutti i giorni, tre volte a settimana.",
+    "segments": [
+      {
+        "speaker": 1,
+        "text": "Ma sono le 2500 mg la mattina.",
+        "seq": 1
+      },
+      {
+        "speaker": null,
+        "text": "Tutti i giorni?",
+        "seq": 2
+      },
+      {
+        "speaker": 1,
+        "text": "Non tutti i giorni, tre volte a settimana.",
+        "seq": 3
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 115200,
+        "reference_speakers": [
+          "A",
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Ma sono le 2500 mg la mattina."
+          ],
+          [
+            null,
+            "Tutti i giorni?"
+          ],
+          [
+            1,
+            "Non tutti i giorni, tre volte a settimana."
+          ]
+        ],
+        "inference_seconds": 0.45784239900001467,
+        "audio_seconds": 6.2
+      }
+    ],
+    "word_errors": 4,
+    "reference_words": 17,
+    "wer": 0.2353,
+    "speaker": {
+      "single_speaker_segments": 0,
+      "labeled_single_speaker": 0,
+      "correct_one_to_one": 0,
+      "unknown_segments": 1,
+      "total_segments": 3,
+      "ambiguous_multi_or_none": 3
+    },
+    "audio_seconds": 7.179,
+    "load_seconds": 0.165,
+    "inference_seconds": 0.458,
+    "rtf": 0.0638,
+    "wall_seconds": 2.628,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  },
+  {
+    "case": "08_stop_no",
+    "condition": "short isolated No then abrupt stop, relatively quiet",
+    "quant": "Q4_K_M",
+    "reference": "Ha avuto tosse? Non ho avuto tosse. Febbre? No.",
+    "transcript": "Avuto tosse? Non ho avuto tosse. Febbra. No.",
+    "segments": [
+      {
+        "speaker": null,
+        "text": "Avuto tosse?",
+        "seq": 1
+      },
+      {
+        "speaker": 1,
+        "text": "Non ho avuto tosse.",
+        "seq": 2
+      },
+      {
+        "speaker": null,
+        "text": "Febbra.",
+        "seq": 3
+      },
+      {
+        "speaker": 1,
+        "text": "No.",
+        "seq": 4
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 46400,
+        "reference_speakers": [
+          "A"
+        ],
+        "turns": [
+          [
+            null,
+            "Avuto tosse?"
+          ]
+        ],
+        "inference_seconds": 0.1780799899999579,
+        "audio_seconds": 1.9
+      },
+      {
+        "start": 46400,
+        "end": 80000,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Non ho avuto tosse."
+          ]
+        ],
+        "inference_seconds": 0.13992563499999733,
+        "audio_seconds": 2.1
+      },
+      {
+        "start": 80000,
+        "end": 102400,
+        "reference_speakers": [
+          "A"
+        ],
+        "turns": [
+          [
+            null,
+            "Febbra."
+          ]
+        ],
+        "inference_seconds": 0.15232447199997523,
+        "audio_seconds": 1.4
+      },
+      {
+        "start": 102400,
+        "end": 110400,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "No."
+          ]
+        ],
+        "inference_seconds": 0.08351776099999597,
+        "audio_seconds": 0.5
+      }
+    ],
+    "word_errors": 2,
+    "reference_words": 9,
+    "wer": 0.2222,
+    "speaker": {
+      "single_speaker_segments": 4,
+      "labeled_single_speaker": 2,
+      "correct_one_to_one": 2,
+      "unknown_segments": 2,
+      "total_segments": 4,
+      "ambiguous_multi_or_none": 0
+    },
+    "audio_seconds": 6.86,
+    "load_seconds": 0.081,
+    "inference_seconds": 0.554,
+    "rtf": 0.0807,
+    "wall_seconds": 1.919,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  },
+  {
+    "case": "02_negazioni_noise_clean_control",
+    "condition": "paired clean control, identical TTS",
+    "quant": "Q4_K_M",
+    "reference": "Non ho febbre né dispnea. Ha allergie? Nessuna allergia nota.",
+    "transcript": "Non ho fatto bene di smettere. Alargia Nessuna allergia nota.",
+    "segments": [
+      {
+        "speaker": 1,
+        "text": "Non ho fatto bene di smettere.",
+        "seq": 1
+      },
+      {
+        "speaker": null,
+        "text": "Alargia",
+        "seq": 2
+      },
+      {
+        "speaker": 1,
+        "text": "Nessuna allergia nota.",
+        "seq": 3
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 49600,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Non ho fatto bene di smettere."
+          ]
+        ],
+        "inference_seconds": 0.17295013900002232,
+        "audio_seconds": 2.1
+      },
+      {
+        "start": 49600,
+        "end": 76800,
+        "reference_speakers": [
+          "A"
+        ],
+        "turns": [
+          [
+            null,
+            "Alargia"
+          ]
+        ],
+        "inference_seconds": 0.1372233440000059,
+        "audio_seconds": 1.7
+      },
+      {
+        "start": 76800,
+        "end": 104000,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Nessuna allergia nota."
+          ]
+        ],
+        "inference_seconds": 0.14857017700001052,
+        "audio_seconds": 1.7
+      }
+    ],
+    "word_errors": 5,
+    "reference_words": 10,
+    "wer": 0.5,
+    "speaker": {
+      "single_speaker_segments": 3,
+      "labeled_single_speaker": 2,
+      "correct_one_to_one": 2,
+      "unknown_segments": 1,
+      "total_segments": 3,
+      "ambiguous_multi_or_none": 0
+    },
+    "audio_seconds": 6.451,
+    "load_seconds": 0.063,
+    "inference_seconds": 0.459,
+    "rtf": 0.0711,
+    "wall_seconds": 2.032,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  },
+  {
+    "case": "07_frequenza_noise_clean_control",
+    "condition": "paired clean control, identical TTS",
+    "quant": "Q4_K_M",
+    "reference": "Assumo metformina cinquecento milligrammi la mattina. Tutti i giorni? Non tutti i giorni. Tre volte a settimana.",
+    "transcript": "Assumo una etformina 500 mg la mattina. Tutti i giorni. Non tutti i giorni, tre volte a settimana.",
+    "segments": [
+      {
+        "speaker": 1,
+        "text": "Assumo una etformina 500 mg la mattina.",
+        "seq": 1
+      },
+      {
+        "speaker": null,
+        "text": "Tutti i giorni.",
+        "seq": 2
+      },
+      {
+        "speaker": 1,
+        "text": "Non tutti i giorni, tre volte a settimana.",
+        "seq": 3
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 115200,
+        "reference_speakers": [
+          "A",
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Assumo una etformina 500 mg la mattina."
+          ],
+          [
+            null,
+            "Tutti i giorni."
+          ],
+          [
+            1,
+            "Non tutti i giorni, tre volte a settimana."
+          ]
+        ],
+        "inference_seconds": 0.41726160700000037,
+        "audio_seconds": 6.2
+      }
+    ],
+    "word_errors": 2,
+    "reference_words": 17,
+    "wer": 0.1176,
+    "speaker": {
+      "single_speaker_segments": 0,
+      "labeled_single_speaker": 0,
+      "correct_one_to_one": 0,
+      "unknown_segments": 1,
+      "total_segments": 3,
+      "ambiguous_multi_or_none": 3
+    },
+    "audio_seconds": 7.179,
+    "load_seconds": 0.081,
+    "inference_seconds": 0.417,
+    "rtf": 0.0581,
+    "wall_seconds": 2.494,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  },
+  {
+    "case": "01_date_clean",
+    "condition": "clean, normal speed, final correction",
+    "quant": "Q8_0",
+    "reference": "Da quando è iniziato? Ho iniziato martedì. Martedì? No, giovedì, non martedì.",
+    "transcript": "Da quando hai iniziato? Ho iniziato martedì. Marty No giovedì non martedì.",
+    "segments": [
+      {
+        "speaker": 1,
+        "text": "Da quando hai iniziato?",
+        "seq": 1
+      },
+      {
+        "speaker": 2,
+        "text": "Ho iniziato martedì.",
+        "seq": 2
+      },
+      {
+        "speaker": 1,
+        "text": "Marty",
+        "seq": 3
+      },
+      {
+        "speaker": 2,
+        "text": "No giovedì non martedì.",
+        "seq": 4
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 49600,
+        "reference_speakers": [
+          "A"
+        ],
+        "turns": [
+          [
+            1,
+            "Da quando hai iniziato?"
+          ]
+        ],
+        "inference_seconds": 0.19854830899998888,
+        "audio_seconds": 2.1
+      },
+      {
+        "start": 49600,
+        "end": 83200,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            2,
+            "Ho iniziato martedì."
+          ]
+        ],
+        "inference_seconds": 0.1855105460000459,
+        "audio_seconds": 2.1
+      },
+      {
+        "start": 83200,
+        "end": 107200,
+        "reference_speakers": [
+          "A"
+        ],
+        "turns": [
+          [
+            1,
+            "Marty"
+          ]
+        ],
+        "inference_seconds": 0.1672995829999877,
+        "audio_seconds": 1.5
+      },
+      {
+        "start": 107200,
+        "end": 131200,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            2,
+            "No giovedì non martedì."
+          ]
+        ],
+        "inference_seconds": 0.18681620099999918,
+        "audio_seconds": 1.5
+      }
+    ],
+    "word_errors": 2,
+    "reference_words": 12,
+    "wer": 0.1667,
+    "speaker": {
+      "single_speaker_segments": 4,
+      "labeled_single_speaker": 4,
+      "correct_one_to_one": 4,
+      "unknown_segments": 0,
+      "total_segments": 4,
+      "ambiguous_multi_or_none": 0
+    },
+    "audio_seconds": 8.144,
+    "load_seconds": 0.076,
+    "inference_seconds": 0.738,
+    "rtf": 0.0906,
+    "wall_seconds": 2.515,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  },
+  {
+    "case": "02_negazioni_noise",
+    "condition": "background noise 15 dB SNR, normal",
+    "quant": "Q8_0",
+    "reference": "Non ho febbre né dispnea. Ha allergie? Nessuna allergia nota.",
+    "transcript": "Non ho fatto Benedetti Smith. Alertia Nessuna allergia nota.",
+    "segments": [
+      {
+        "speaker": 1,
+        "text": "Non ho fatto Benedetti Smith.",
+        "seq": 1
+      },
+      {
+        "speaker": null,
+        "text": "Alertia",
+        "seq": 2
+      },
+      {
+        "speaker": 1,
+        "text": "Nessuna allergia nota.",
+        "seq": 3
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 49600,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Non ho fatto Benedetti Smith."
+          ]
+        ],
+        "inference_seconds": 0.21767628999998578,
+        "audio_seconds": 2.1
+      },
+      {
+        "start": 49600,
+        "end": 75200,
+        "reference_speakers": [
+          "A"
+        ],
+        "turns": [
+          [
+            null,
+            "Alertia"
+          ]
+        ],
+        "inference_seconds": 0.16819562299997415,
+        "audio_seconds": 1.6
+      },
+      {
+        "start": 75200,
+        "end": 104000,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Nessuna allergia nota."
+          ]
+        ],
+        "inference_seconds": 0.17751352199996973,
+        "audio_seconds": 1.8
+      }
+    ],
+    "word_errors": 5,
+    "reference_words": 10,
+    "wer": 0.5,
+    "speaker": {
+      "single_speaker_segments": 3,
+      "labeled_single_speaker": 2,
+      "correct_one_to_one": 2,
+      "unknown_segments": 1,
+      "total_segments": 3,
+      "ambiguous_multi_or_none": 0
+    },
+    "audio_seconds": 6.451,
+    "load_seconds": 0.061,
+    "inference_seconds": 0.563,
+    "rtf": 0.0873,
+    "wall_seconds": 2.066,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  },
+  {
+    "case": "03_dosi_fast",
+    "condition": "accelerated speech, final correction",
+    "quant": "Q8_0",
+    "reference": "Che farmaco prende? Prendo apixaban cinque milligrammi due volte al giorno. Cinque? No, due virgola cinque.",
+    "transcript": "Che forma comprenda? Prendo Pichavan 5 mg due volte al giorno. Cinque. No, 2,5.",
+    "segments": [
+      {
+        "speaker": null,
+        "text": "Che forma comprenda?",
+        "seq": 1
+      },
+      {
+        "speaker": 1,
+        "text": "Prendo Pichavan 5 mg due volte al giorno.",
+        "seq": 2
+      },
+      {
+        "speaker": null,
+        "text": "Cinque.",
+        "seq": 3
+      },
+      {
+        "speaker": 1,
+        "text": "No, 2,5.",
+        "seq": 4
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 48000,
+        "reference_speakers": [
+          "A"
+        ],
+        "turns": [
+          [
+            null,
+            "Che forma comprenda?"
+          ]
+        ],
+        "inference_seconds": 0.26139463599997725,
+        "audio_seconds": 2.0
+      },
+      {
+        "start": 48000,
+        "end": 102400,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Prendo Pichavan 5 mg due volte al giorno."
+          ]
+        ],
+        "inference_seconds": 0.28594526499995254,
+        "audio_seconds": 3.4
+      },
+      {
+        "start": 102400,
+        "end": 124800,
+        "reference_speakers": [
+          "A"
+        ],
+        "turns": [
+          [
+            null,
+            "Cinque."
+          ]
+        ],
+        "inference_seconds": 0.20064396600002965,
+        "audio_seconds": 1.4
+      },
+      {
+        "start": 124800,
+        "end": 153600,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "No, 2,5."
+          ]
+        ],
+        "inference_seconds": 0.1913936720000038,
+        "audio_seconds": 1.8
+      }
+    ],
+    "word_errors": 3,
+    "reference_words": 16,
+    "wer": 0.1875,
+    "speaker": {
+      "single_speaker_segments": 4,
+      "labeled_single_speaker": 2,
+      "correct_one_to_one": 2,
+      "unknown_segments": 2,
+      "total_segments": 4,
+      "ambiguous_multi_or_none": 0
+    },
+    "audio_seconds": 9.562,
+    "load_seconds": 0.063,
+    "inference_seconds": 0.939,
+    "rtf": 0.0982,
+    "wall_seconds": 2.871,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  },
+  {
+    "case": "04_lateral_overlap",
+    "condition": "overlap 280 ms and quick turn-taking",
+    "quant": "Q8_0",
+    "reference": "Dove sente dolore? Dolore a destra, scusi a sinistra. A sinistra? Sì, a sinistra, non a destra.",
+    "transcript": "Dove sente dolore? Dolore a destra, scusi, a sinistra. A sinistra? Sì, era a sinistra, non a destra.",
+    "segments": [
+      {
+        "speaker": 1,
+        "text": "Dove sente",
+        "seq": 1
+      },
+      {
+        "speaker": null,
+        "text": "dolore? Dolore",
+        "seq": 2
+      },
+      {
+        "speaker": 2,
+        "text": "a destra, scusi, a sinistra.",
+        "seq": 3
+      },
+      {
+        "speaker": 1,
+        "text": "A sinistra?",
+        "seq": 4
+      },
+      {
+        "speaker": 2,
+        "text": "Sì, era a sinistra, non a destra.",
+        "seq": 5
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 88000,
+        "reference_speakers": [
+          "A",
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Dove sente"
+          ],
+          [
+            null,
+            "dolore? Dolore"
+          ],
+          [
+            2,
+            "a destra, scusi, a sinistra."
+          ],
+          [
+            1,
+            "A sinistra?"
+          ]
+        ],
+        "inference_seconds": 0.4142677899999967,
+        "audio_seconds": 4.5
+      },
+      {
+        "start": 88000,
+        "end": 113600,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            2,
+            "Sì, era a sinistra, non a destra."
+          ]
+        ],
+        "inference_seconds": 0.2737313929999914,
+        "audio_seconds": 1.6
+      }
+    ],
+    "word_errors": 1,
+    "reference_words": 17,
+    "wer": 0.0588,
+    "speaker": {
+      "single_speaker_segments": 1,
+      "labeled_single_speaker": 1,
+      "correct_one_to_one": 1,
+      "unknown_segments": 1,
+      "total_segments": 5,
+      "ambiguous_multi_or_none": 4
+    },
+    "audio_seconds": 7.067,
+    "load_seconds": 0.083,
+    "inference_seconds": 0.688,
+    "rtf": 0.0974,
+    "wall_seconds": 2.352,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  },
+  {
+    "case": "05_decimali",
+    "condition": "clean, measured speaking",
+    "quant": "Q8_0",
+    "reference": "Il valore è uno virgola due, non due virgola uno. Quale data? Il dodici dicembre.",
+    "transcript": "Il valore era 1,2, non 2,1. Quale data? Il 12 dicembre",
+    "segments": [
+      {
+        "speaker": 1,
+        "text": "Il valore era 1,2, non 2,1.",
+        "seq": 1
+      },
+      {
+        "speaker": null,
+        "text": "Quale data?",
+        "seq": 2
+      },
+      {
+        "speaker": 1,
+        "text": "Il 12 dicembre",
+        "seq": 3
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 83200,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Il valore era 1,2, non 2,1."
+          ]
+        ],
+        "inference_seconds": 0.31124970999997004,
+        "audio_seconds": 4.2
+      },
+      {
+        "start": 83200,
+        "end": 108800,
+        "reference_speakers": [
+          "A"
+        ],
+        "turns": [
+          [
+            null,
+            "Quale data?"
+          ]
+        ],
+        "inference_seconds": 0.18342620599997872,
+        "audio_seconds": 1.6
+      },
+      {
+        "start": 108800,
+        "end": 134400,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Il 12 dicembre"
+          ]
+        ],
+        "inference_seconds": 0.18508537499997146,
+        "audio_seconds": 1.6
+      }
+    ],
+    "word_errors": 1,
+    "reference_words": 15,
+    "wer": 0.0667,
+    "speaker": {
+      "single_speaker_segments": 3,
+      "labeled_single_speaker": 2,
+      "correct_one_to_one": 2,
+      "unknown_segments": 1,
+      "total_segments": 3,
+      "ambiguous_multi_or_none": 0
+    },
+    "audio_seconds": 8.327,
+    "load_seconds": 0.068,
+    "inference_seconds": 0.68,
+    "rtf": 0.0816,
+    "wall_seconds": 2.56,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  },
+  {
+    "case": "06_dato_assente",
+    "condition": "clean, third artificial voice and uneven pauses",
+    "quant": "Q8_0",
+    "reference": "Non ricordo la data. Non abbiamo il dato. Conosce il peso? No, non lo so.",
+    "transcript": "Non ricordo la data. Non abbiamo il dato. Conosci il peso? No, non lo so.",
+    "segments": [
+      {
+        "speaker": 1,
+        "text": "Non ricordo la data.",
+        "seq": 1
+      },
+      {
+        "speaker": null,
+        "text": "Non abbiamo il dato. Conosci il peso?",
+        "seq": 2
+      },
+      {
+        "speaker": 1,
+        "text": "No, non lo so.",
+        "seq": 3
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 51200,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Non ricordo la data."
+          ]
+        ],
+        "inference_seconds": 0.22173266199996533,
+        "audio_seconds": 2.2
+      },
+      {
+        "start": 51200,
+        "end": 112000,
+        "reference_speakers": [
+          "A",
+          "C"
+        ],
+        "turns": [
+          [
+            null,
+            "Non abbiamo il dato. Conosci il peso?"
+          ]
+        ],
+        "inference_seconds": 0.33643052700000453,
+        "audio_seconds": 3.8
+      },
+      {
+        "start": 112000,
+        "end": 126400,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "No, non lo so."
+          ]
+        ],
+        "inference_seconds": 0.1147005619999959,
+        "audio_seconds": 0.9
+      }
+    ],
+    "word_errors": 1,
+    "reference_words": 15,
+    "wer": 0.0667,
+    "speaker": {
+      "single_speaker_segments": 2,
+      "labeled_single_speaker": 2,
+      "correct_one_to_one": 2,
+      "unknown_segments": 1,
+      "total_segments": 3,
+      "ambiguous_multi_or_none": 1
+    },
+    "audio_seconds": 7.849,
+    "load_seconds": 0.116,
+    "inference_seconds": 0.673,
+    "rtf": 0.0857,
+    "wall_seconds": 2.313,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  },
+  {
+    "case": "07_frequenza_noise",
+    "condition": "noise 10 dB SNR, rushed, close pauses",
+    "quant": "Q8_0",
+    "reference": "Assumo metformina cinquecento milligrammi la mattina. Tutti i giorni? Non tutti i giorni. Tre volte a settimana.",
+    "transcript": "Assumo l'Etron 1500 mg la mattina. Tutti i giorni? Non tutti i giorni, tre volte a settimana.",
+    "segments": [
+      {
+        "speaker": 1,
+        "text": "Assumo l'Etron 1500 mg la mattina.",
+        "seq": 1
+      },
+      {
+        "speaker": null,
+        "text": "Tutti i giorni?",
+        "seq": 2
+      },
+      {
+        "speaker": 1,
+        "text": "Non tutti i giorni, tre volte a settimana.",
+        "seq": 3
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 115200,
+        "reference_speakers": [
+          "A",
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Assumo l'Etron 1500 mg la mattina."
+          ],
+          [
+            null,
+            "Tutti i giorni?"
+          ],
+          [
+            1,
+            "Non tutti i giorni, tre volte a settimana."
+          ]
+        ],
+        "inference_seconds": 0.5126198879999606,
+        "audio_seconds": 6.2
+      }
+    ],
+    "word_errors": 3,
+    "reference_words": 17,
+    "wer": 0.1765,
+    "speaker": {
+      "single_speaker_segments": 0,
+      "labeled_single_speaker": 0,
+      "correct_one_to_one": 0,
+      "unknown_segments": 1,
+      "total_segments": 3,
+      "ambiguous_multi_or_none": 3
+    },
+    "audio_seconds": 7.179,
+    "load_seconds": 0.187,
+    "inference_seconds": 0.513,
+    "rtf": 0.0714,
+    "wall_seconds": 2.697,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  },
+  {
+    "case": "08_stop_no",
+    "condition": "short isolated No then abrupt stop, relatively quiet",
+    "quant": "Q8_0",
+    "reference": "Ha avuto tosse? Non ho avuto tosse. Febbre? No.",
+    "transcript": "Avuto tosse? Non ho avuto tosse. Febbra No.",
+    "segments": [
+      {
+        "speaker": null,
+        "text": "Avuto tosse?",
+        "seq": 1
+      },
+      {
+        "speaker": 1,
+        "text": "Non ho avuto tosse.",
+        "seq": 2
+      },
+      {
+        "speaker": null,
+        "text": "Febbra",
+        "seq": 3
+      },
+      {
+        "speaker": 1,
+        "text": "No.",
+        "seq": 4
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 46400,
+        "reference_speakers": [
+          "A"
+        ],
+        "turns": [
+          [
+            null,
+            "Avuto tosse?"
+          ]
+        ],
+        "inference_seconds": 0.18769052300001476,
+        "audio_seconds": 1.9
+      },
+      {
+        "start": 46400,
+        "end": 80000,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Non ho avuto tosse."
+          ]
+        ],
+        "inference_seconds": 0.23036784300001045,
+        "audio_seconds": 2.1
+      },
+      {
+        "start": 80000,
+        "end": 102400,
+        "reference_speakers": [
+          "A"
+        ],
+        "turns": [
+          [
+            null,
+            "Febbra"
+          ]
+        ],
+        "inference_seconds": 0.19192725299996027,
+        "audio_seconds": 1.4
+      },
+      {
+        "start": 102400,
+        "end": 110400,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "No."
+          ]
+        ],
+        "inference_seconds": 0.11386459900001,
+        "audio_seconds": 0.5
+      }
+    ],
+    "word_errors": 2,
+    "reference_words": 9,
+    "wer": 0.2222,
+    "speaker": {
+      "single_speaker_segments": 4,
+      "labeled_single_speaker": 2,
+      "correct_one_to_one": 2,
+      "unknown_segments": 2,
+      "total_segments": 4,
+      "ambiguous_multi_or_none": 0
+    },
+    "audio_seconds": 6.86,
+    "load_seconds": 0.139,
+    "inference_seconds": 0.724,
+    "rtf": 0.1055,
+    "wall_seconds": 2.047,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  },
+  {
+    "case": "02_negazioni_noise_clean_control",
+    "condition": "paired clean control, identical TTS",
+    "quant": "Q8_0",
+    "reference": "Non ho febbre né dispnea. Ha allergie? Nessuna allergia nota.",
+    "transcript": "Non ho fatto bene di smettere. Alargia Nessuna allergia nota.",
+    "segments": [
+      {
+        "speaker": 1,
+        "text": "Non ho fatto bene di smettere.",
+        "seq": 1
+      },
+      {
+        "speaker": null,
+        "text": "Alargia",
+        "seq": 2
+      },
+      {
+        "speaker": 1,
+        "text": "Nessuna allergia nota.",
+        "seq": 3
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 49600,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Non ho fatto bene di smettere."
+          ]
+        ],
+        "inference_seconds": 0.21431867799998372,
+        "audio_seconds": 2.1
+      },
+      {
+        "start": 49600,
+        "end": 76800,
+        "reference_speakers": [
+          "A"
+        ],
+        "turns": [
+          [
+            null,
+            "Alargia"
+          ]
+        ],
+        "inference_seconds": 0.18255226999997376,
+        "audio_seconds": 1.7
+      },
+      {
+        "start": 76800,
+        "end": 104000,
+        "reference_speakers": [
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Nessuna allergia nota."
+          ]
+        ],
+        "inference_seconds": 0.20391435999999885,
+        "audio_seconds": 1.7
+      }
+    ],
+    "word_errors": 5,
+    "reference_words": 10,
+    "wer": 0.5,
+    "speaker": {
+      "single_speaker_segments": 3,
+      "labeled_single_speaker": 2,
+      "correct_one_to_one": 2,
+      "unknown_segments": 1,
+      "total_segments": 3,
+      "ambiguous_multi_or_none": 0
+    },
+    "audio_seconds": 6.451,
+    "load_seconds": 0.185,
+    "inference_seconds": 0.601,
+    "rtf": 0.0931,
+    "wall_seconds": 2.214,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  },
+  {
+    "case": "07_frequenza_noise_clean_control",
+    "condition": "paired clean control, identical TTS",
+    "quant": "Q8_0",
+    "reference": "Assumo metformina cinquecento milligrammi la mattina. Tutti i giorni? Non tutti i giorni. Tre volte a settimana.",
+    "transcript": "Assumo un'etformina 500 mg la mattina. Tutti i giorni. Non tutti i giorni, tre volte a settimana.",
+    "segments": [
+      {
+        "speaker": 1,
+        "text": "Assumo un'etformina 500 mg la mattina.",
+        "seq": 1
+      },
+      {
+        "speaker": null,
+        "text": "Tutti i giorni.",
+        "seq": 2
+      },
+      {
+        "speaker": 1,
+        "text": "Non tutti i giorni, tre volte a settimana.",
+        "seq": 3
+      }
+    ],
+    "calls": [
+      {
+        "start": 16000,
+        "end": 115200,
+        "reference_speakers": [
+          "A",
+          "B"
+        ],
+        "turns": [
+          [
+            1,
+            "Assumo un'etformina 500 mg la mattina."
+          ],
+          [
+            null,
+            "Tutti i giorni."
+          ],
+          [
+            1,
+            "Non tutti i giorni, tre volte a settimana."
+          ]
+        ],
+        "inference_seconds": 0.5824742760000277,
+        "audio_seconds": 6.2
+      }
+    ],
+    "word_errors": 2,
+    "reference_words": 17,
+    "wer": 0.1176,
+    "speaker": {
+      "single_speaker_segments": 0,
+      "labeled_single_speaker": 0,
+      "correct_one_to_one": 0,
+      "unknown_segments": 1,
+      "total_segments": 3,
+      "ambiguous_multi_or_none": 3
+    },
+    "audio_seconds": 7.179,
+    "load_seconds": 0.063,
+    "inference_seconds": 0.582,
+    "rtf": 0.0811,
+    "wall_seconds": 2.645,
+    "source_audio_coverage": 1.0,
+    "final_utterance_captured": true,
+    "ended_complete": true,
+    "errors": [],
+    "engine_cleared": true
+  }
+]
