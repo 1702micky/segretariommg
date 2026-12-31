@@ -1,0 +1,17 @@
+{
+  "fixtures_alt/02_negazioni_noise_voice_medium.wav": "bf6d3fbe90055d7ce2e7524173a3cbe4fc5388f18e34f989d6828b2d4b860bf2",
+  "fixtures_alt/07_frequenza_noise_voice_medium_clean_control.wav": "d7299bee1c7826977e7037e37e65efcacdeda1dfb068e03cb3643543ff21e97c",
+  "fixtures_alt/07_frequenza_noise_voice_medium.wav": "7aadf3d0f2e8309bc475297620df950d50a2b1d3b42a2fe87fcfce312ad7e176",
+  "fixtures_alt/02_negazioni_noise_voice_medium_clean_control.wav": "59cc5c9089747cddb2575056105e89ee25a526cdf90b54649718200cfd1860a0",
+  "fixtures_alt/03_dosi_fast_voice_medium.wav": "926414a0b5820b1acb5bc07226e23c2b0a38d9462606aa69613457f4f1a97479",
+  "fixtures/03_dosi_fast.wav": "bceecf965e98aa4a38267cb40a084f0f5f68a6b74bb3d1adf451822b5bc1c456",
+  "fixtures/02_negazioni_noise_clean_control.wav": "283066a5af9f08aaa3707d75139a6afbeae0b358ec34316e544623f39ac094d0",
+  "fixtures/04_lateral_overlap.wav": "1c19350ac03360c76865f1f6f6dcbab92a7a2d485eb1d9ad7e2fbc544472281a",
+  "fixtures/07_frequenza_noise_clean_control.wav": "1b2855dfc6eb1abb5740ab78fe1477ed2ac336194bb86f33533a6d235696ea51",
+  "fixtures/07_frequenza_noise.wav": "5821757c7632a7e136297709aa7874cd9773ffa0dc7cec49ab40f46ea3083c41",
+  "fixtures/06_dato_assente.wav": "cac7cf50b56f318307c3e8b710bf7b1edd515e59823c035b7a947bbc0712510f",
+  "fixtures/08_stop_no.wav": "006ce37c2e6fe18dcfae653f694af34501fd7bf9a8fc92fbf4d9c230feff67ce",
+  "fixtures/01_date_clean.wav": "63ea3c5a67346214c80b2b2fe369519ab1dfd49a0b7074af97f48e9aebd4c77a",
+  "fixtures/05_decimali.wav": "1cc16cb90818a062fd3d4e9048ec48135a56a5d57053fdc01b4290654ef964ef",
+  "fixtures/02_negazioni_noise.wav": "66cb364d839c61bd949746eea972cf2b8ddf76342ec013fbbcdfd65247b2ab13"
+}

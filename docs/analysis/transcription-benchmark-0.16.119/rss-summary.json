@@ -1,0 +1,6 @@
+{
+  "note": "Measured from actual separate process benchmark logs; raw per-case RSS files not recovered",
+  "Q4_peak_mib": 558.6,
+  "Q8_peak_mib": 722.9,
+  "whisper_peak_mib": 1066.9
+}
