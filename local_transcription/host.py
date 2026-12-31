@@ -400,7 +400,24 @@ class Host:
                     self.exit_process(1)  # This helper only, never Chrome or other processes.
 
 
+def self_test():
+    """Frozen Windows build check; no audio device or model is opened."""
+    try:
+        import transcribe_cpp
+        import pyaudio
+        from local_transcription.engine import choose_device
+        choose_device(transcribe_cpp.backends(), 'cpu')
+        assert callable(pyaudio.PyAudio)
+        manifest = json.loads(Path(__file__).with_name('model_manifest.json').read_text(encoding='utf-8'))
+        assert {f['role'] for f in manifest['files']} == {'asr','diarization'}
+        return 0
+    except Exception:
+        return 3
+
+
 def main():
+    if os.name == 'nt' and sys.argv[1:] == ['--self-test']:
+        return self_test()
     if len(sys.argv) < 2 or sys.argv[1] != ORIGIN or os.name != 'nt':
         return 2
     import msvcrt

@@ -37,7 +37,7 @@ class HostTests(unittest.TestCase):
             root=Path(d); data=b'synthetic'
             ((root/'test.gguf').resolve()).write_bytes(data)
             manifest={'schema':1,'files':[{'role':'asr','filename':'test.gguf','size':len(data),'sha256':hashlib.sha256(data).hexdigest()}]}
-            self.assertEqual(model_paths(root,hashes=True,diarize=False,manifest=manifest)['asr'],root/'test.gguf')
+            self.assertTrue(model_paths(root,hashes=True,diarize=False,manifest=manifest)['asr'].samefile(root/'test.gguf'))
             (root/'test.gguf').write_bytes(b'x'*len(data))
             with self.assertRaisesRegex(ValueError,'models_integrity'): model_paths(root,hashes=True,diarize=False,manifest=manifest)
             manifest['files'][0]['filename']='../test.gguf'

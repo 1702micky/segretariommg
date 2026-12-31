@@ -84,6 +84,10 @@ def main():
     status = json.loads(result.stdout[4:])
     if length != len(result.stdout)-4 or status.get("status") != "models_missing":
         raise ValueError("Frozen host handshake failed")
+    # Verify the packaged dynamic CPU backend and PyAudio import without
+    # opening a microphone, loading a model, or provisioning anything.
+    subprocess.run([str(host / (NAME + ".exe")), "--self-test"], capture_output=True,
+                   check=True, timeout=60, env={**os.environ, "LOCALAPPDATA": str(test_state)})
     # Preserve license/notice texts of all installed wheels, including native dependencies.
     for path in (env / "Lib/site-packages").glob("*.dist-info"):
         for license in path.rglob("*"):
