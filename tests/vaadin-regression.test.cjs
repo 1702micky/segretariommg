@@ -1911,9 +1911,10 @@ test('prescribed deterministic pass retains a tabular HbA1c value',async()=>{
 });
 
 test('tabular report keeps CBC together and resolves chemistry from the printed rows', async () => {
+  const creatinine = 'CREATININA [S] con eventuale eGFR';
   const targets = [
     'SODIO [S]', 'POTASSIO [S]', 'GAMMA GLUTAMIL TRANSPEPTIDASI - GGT [S]',
-    'TIREOTROPINA [TSH] TEST REFLEX', 'COLESTEROLO HDL', 'EMOCROMO COMPLETO CON FORMULA'
+    'TIREOTROPINA [TSH] TEST REFLEX', 'COLESTEROLO HDL', 'EMOCROMO COMPLETO CON FORMULA', creatinine
   ];
   const c = transferContext(targets);
   load(['normalizeOcrDisplayUnit', 'isLikelyLabUnitToken', 'detectUrineClusterRange',
@@ -1924,7 +1925,7 @@ test('tabular report keeps CBC together and resolves chemistry from the printed 
     'resolveLongReportEntry', 'genericLongReportSlice', 'extractExplicitCbcSection',
     'normalizeLongReportSourceChunks', 'mergeLongReportTexts', 'longReportKindLabel',
     'uncertaintyMatchesKnownItem', 'looksLikeSerologyText', 'isLongReportComponent',
-    'extractFromReport'], {}, c);
+    'chooseBoundQwenTargetResolution', 'extractFromReport'], {}, c);
   c.getAvailableExams = () => targets;
   c.ensureLabCatalog = async () => {};
   const report = [
@@ -1943,11 +1944,14 @@ test('tabular report keeps CBC together and resolves chemistry from the printed 
     'POTASSIEMIA\t4,10\tmEq/L\t3,60 - 5,00',
     'G-GLUTIL-TRASPEPTIDASI (YGT)\t67\tU/L\tH\tfino a 52',
     'TSH-Reflex(H.Tireostimolante)\t2,151\tmcrU/mL\t0,410 - 4,600',
-    'COLESTEROLO HDL\t54\tmg/dL\tValore auspicabile >= 45'
+    'COLESTEROLO HDL\t54\tmg/dL\tValore auspicabile >= 45',
+    'COLESTEROLO NON-HDL\t109\tmg/dL\tValore auspicabile <= 130',
+    'CREATININA\t0,91\tmg/dL\t0,55 - 1,10',
+    'eGFR Veloc.filtr.glomerulare\t92\tmL/min/1.73\tCl.1 normale/aumentata > 90'
   ].join('\n');
   const result = await c.extractFromReport(report, null, {deterministicOnly:true});
   const rows = new Map(Array.from(result.results, row => [row.exam, row]));
-  assert.equal(rows.size, 5);
+  assert.equal(rows.size, 6);
   assert.equal(rows.get(targets[0]).value, '140,2');
   assert.equal(rows.get(targets[1]).value, '4,10');
   assert.equal(rows.get(targets[2]).refMax, '52');
@@ -1963,6 +1967,26 @@ test('tabular report keeps CBC together and resolves chemistry from the printed 
   ], result).length, 0);
   assert.equal(c.parseExplicitReportDateText('Check-in: 10/03/2026 10:11').date, '');
   assert.equal(c.parseExplicitReportDateText(report + '\nRilasciato: 12/03/2026 07:15').date, '');
+
+  const genetic = 'STATO MUTAZIONALE EGFR';
+  const tsh = 'TIREOTROPINA [TSH]';
+  c.getAvailableExams = () => [...targets.slice(4), genetic, tsh];
+  const partial = await c.extractFromReport(report, null, {deterministicOnly:true});
+  assert.deepEqual(Array.from(partial.recognizedNotInGrid, row => row.catalogCode).sort(),
+    ['90.25.5_2', '90.37.4_2', '90.40.4_2', '90.41.8_0']);
+  assert.equal(partial.results.find(row => row.exam === creatinine)?.value, '0,91');
+  assert.ok(partial.uncertain.some(row => /eGFR/.test(row.text) && /92 mL\/min\/1\.73/.test(row.reason)));
+  assert.ok(partial.uncertain.some(row => /NON-HDL/.test(row.text) && /109 mg\/dL/.test(row.reason)));
+  assert.equal(c.chooseBoundQwenTargetResolution({exam:tsh, raw_label:'TSH Reflex', unit:'mcrU/mL'}).resolution.success, false);
+  assert.equal(c.chooseBoundQwenTargetResolution({exam:genetic, raw_label:'eGFR', unit:'mL/min/1.73'}).resolution.success, false);
+
+  c.getAvailableExams = () => [...targets, genetic, 'eGFR', 'COLESTEROLO NON-HDL'];
+  const dedicated = await c.extractFromReport(report, null, {deterministicOnly:true});
+  const egfr = dedicated.results.find(row => row.exam === 'eGFR');
+  assert.equal(egfr?.value, '92');
+  assert.equal(egfr?.refMin, '');
+  assert.equal(egfr?.refMax, '');
+  assert.equal(dedicated.results.find(row => row.exam === 'COLESTEROLO NON-HDL')?.value, '109');
 });
 
 test('administrative headers and already parsed HbA1c do not trigger residual AI, unknown analytes still do',()=>{

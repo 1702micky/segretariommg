@@ -1418,9 +1418,9 @@
     }
 
     if (
-      rawConcept &&
-      targetConcept &&
-      rawConcept !== targetConcept
+      (rawConcept && targetConcept && rawConcept !== targetConcept) ||
+      (rawConcept === "EGFR" && targetConcept !== "EGFR") ||
+      (SegretarioLab.isTshReflexLabel(rawLabel) && !SegretarioLab.isTshReflexLabel(exactAvailable))
     ) {
       return {
         resolution: {

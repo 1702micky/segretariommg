@@ -350,7 +350,7 @@
 
   function isLikelyLabUnitToken(text) {
     const u = normalizeUnit(text).replace(/\s*crea(?:tinina)?$/i, "");
-    return /^(?:mg\/g|mg\/dl|mg\/l|mmol\/l|umol\/l|nmol\/l|ng\/ml|ng\/l|pg\/ml|ug\/l|ug\/dl|u\/l|ui\/l|ui\/ml|u\/ml|ku\/l|kua\/l|mu\/l|miu\/l|mui\/l|mcru\/ml|meq\/l|mg\/24h|g\/24h|mmol\/24h|%|g\/dl|g\/l|10\^?[369]\/l|x10\^?[369]\/l|fl|pg)$/.test(u);
+    return /^(?:mg\/g|mg\/dl|mg\/l|mmol\/l|umol\/l|nmol\/l|ng\/ml|ng\/l|pg\/ml|ug\/l|ug\/dl|u\/l|ui\/l|ui\/ml|u\/ml|ku\/l|kua\/l|mu\/l|miu\/l|mui\/l|mcru\/ml|meq\/l|ml\/min\/1\.73m2|mg\/24h|g\/24h|mmol\/24h|%|g\/dl|g\/l|10\^?[369]\/l|x10\^?[369]\/l|fl|pg)$/.test(u);
   }
 
 
@@ -1640,8 +1640,9 @@ ${sourceText}
 
 
   function chooseResolutionForModelResult(aiExam, rawLabel, unit) {
-    const aiConcept = getExamConcept(aiExam);
     const rawConcept = getExamConcept(rawLabel);
+    if (rawConcept === "EGFR" || SegretarioLab.isTshReflexLabel(rawLabel)) aiExam = rawLabel;
+    const aiConcept = getExamConcept(aiExam);
 
     // v0.9.2: se l'etichetta originale contiene una matrice esplicita
     // (U-/P-/S-/B-), questa ha priorità sul nome normalizzato.

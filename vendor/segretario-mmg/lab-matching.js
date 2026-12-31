@@ -65,6 +65,7 @@ const SegretarioLab = (() => {
       /\bSIERO\b/.test(n) ||
       /\bPLASMA\b/.test(n) ||
       /\bSANGUE\b/.test(n) ||
+      /\b(?:SODIEMIA|NATRIEMIA|NATREMIA|POTASSIEMIA|KALIEMIA)\b/.test(n) ||
       /\bS$/.test(n)
     ) {
       return "SERUM";
@@ -96,6 +97,8 @@ const SegretarioLab = (() => {
 
   function getExamConcept(text) {
     const n = normalizeExamName(text);
+
+    if (/^(?:[SP] )?(?:EGFR(?: (?:VELOC(?:ITA)? (?:DI )?FILTR(?:AZIONE)? GLOMERULARE|CKD EPI|MDRD))?|(?:VELOC(?:ITA)? (?:DI )?)?FILTR(?:AZIONE)? GLOMERULARE(?: STIMATA)?)$/.test(n)) return "EGFR";
 
     if (/\bCA\s*19\s*9\b/.test(n) && !/\bCA 50\b|\bCA 72 4\b/.test(n)) return "CA_19_9";
     if (/\bCA\s*125\b/.test(n)) return "CA_125";
@@ -442,6 +445,7 @@ const SegretarioLab = (() => {
       .replace("litre", "l")
       .replace("liter", "l")
       .replace(/\.$/, "")
+      .replace(/^ml\/min\/1[.,]73(?:m(?:\^?2|²))?$/, "ml/min/1.73m2")
       .replace(/^mg\/gcrea(?:t(?:inina)?)?$/, "mg/g");
   }
 
@@ -530,6 +534,7 @@ const SegretarioLab = (() => {
       CHLORIDE: ["mmol/l", "meq/l"],
       CALCIUM_TOTAL: ["mg/dl", "mmol/l"],
       CREATININE: ["mg/dl", "umol/l", "mg/l"],
+      EGFR: ["ml/min/1.73m2"],
       CHOLESTEROL_TOTAL: ["mg/dl", "mmol/l"],
       HDL: ["mg/dl", "mmol/l"],
       LDL: ["mg/dl", "mmol/l"],
@@ -567,6 +572,10 @@ const SegretarioLab = (() => {
       aiConcept,
       rawConcept
     };
+  }
+
+  function isTshReflexLabel(text) {
+    return getExamConcept(text) === "TSH" && /\b(?:REFLEX|RIFLESS\w*)\b/.test(normalizeExamName(text));
   }
 
   const CATALOG_QUERY_ALIASES = {
@@ -648,6 +657,7 @@ const SegretarioLab = (() => {
     normalizeUnit,
     normalizedUnitLoose,
     unitCompatibleWithConcept,
+    isTshReflexLabel,
     conceptsCompatible,
     significantTokens,
     catalogScore

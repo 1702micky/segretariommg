@@ -1,5 +1,5 @@
-Segretario MMG 0.16.117
+Segretario MMG 0.16.118
 
-I referti tabellari riconoscono le varianti di sodio, potassio, GGT e l’unità mcrU/mL del TSH. I limiti espliciti indicati come valori auspicabili vengono letti dalla riga del risultato. L’emocromo conserva anche le conte percentuali e assolute e la data di rilascio viene riconosciuta quando è esplicita e univoca.
+L’anteprima mostra il valore di eGFR e colesterolo non-HDL anche quando la griglia non contiene una riga dedicata. L’eGFR non può essere assegnato alla creatinina. Sodio, potassio, GGT e TSH Reflex riconosciuti nel catalogo compaiono fra gli esami da aggiungere se assenti dalla griglia. Un risultato esplicitamente TSH Reflex richiede la voce Reflex.
 
 Per aggiornare chiudi Chrome e usa Aggiorna-Segretario. Il Setup Windows pilota non è firmato. In caso di rilevamento antivirus interrompi l’installazione.

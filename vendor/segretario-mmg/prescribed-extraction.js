@@ -714,6 +714,15 @@
           continue;
         }
 
+        const reportedConcept = getExamConcept(rawLabel);
+        if (["EGFR", "NON_HDL"].includes(reportedConcept) && resolution.reason === "not_found" && item._deterministic) {
+          uncertain.push({
+            text: rawLabel,
+            reason: `Valore letto: ${rawValue} ${unit}. Serve una riga dedicata in Eumed.`
+          });
+          continue;
+        }
+
         if (
           resolution.reason === "known_not_in_grid" &&
           resolution.catalogEntry

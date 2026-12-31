@@ -111,7 +111,13 @@
   function resolveExamName(query) {
     const q = normalizeExamName(query);
     const nonHdl = /\bNON HDL\b/.test(q);
-    const exams = getAvailableExams().filter(exam => /\bNON HDL\b/.test(normalizeExamName(exam)) === nonHdl);
+    const specialConcept = getExamConcept(query);
+    const reflexTsh = SegretarioLab.isTshReflexLabel(query);
+    const exams = getAvailableExams().filter(exam => {
+      const name = normalizeExamName(exam);
+      return /\bNON HDL\b/.test(name) === nonHdl &&
+        (!reflexTsh || SegretarioLab.isTshReflexLabel(exam));
+    });
 
     if (!q) {
       return {
@@ -124,7 +130,11 @@
     // Preferenze catalogo forti per denominazioni di laboratorio ricorrenti.
     // Servono soprattutto quando in Grid esistono prestazioni amministrative
     // più specifiche del nome usato dal laboratorio.
-    const specialConcept = getExamConcept(query);
+    if (specialConcept === "EGFR") {
+      const targets = exams.filter(exam => getExamConcept(exam) === "EGFR");
+      if (targets.length === 1) return {success:true, exam:targets[0], method:"concept", concept:"EGFR"};
+      return {success:false, reason:targets.length ? "ambiguous" : "not_found", query, candidates:targets};
+    }
 
     if (specialConcept === "AMYLASE" && !/ISOENZIM|PANCREATIC|DRENAGGIO/.test(q)) {
       const entry = findCatalogEntryByCode("90.06.4_2");
@@ -288,11 +298,7 @@
 
     if (specialConcept === "GGT") {
       const preferred = exams.filter(exam => {
-        const n = normalizeExamName(exam);
-        return (
-          n.includes("GAMMA GLUTAMIL") ||
-          /\bGGT\b/.test(n)
-        ) && !n.includes("URIN");
+        return getExamConcept(exam) === "GGT" && specimenCompatible(query, exam);
       });
 
       if (preferred.length === 1) {
@@ -447,7 +453,11 @@
       const specificCode = {
         FECAL_CALPROTECTIN: "90.12.A_0",
         GASTRIC_PARIETAL_ANTIBODIES: "90.48.1_0",
-        H_PYLORI_ANTIBODIES: "90.84.8_4"
+        H_PYLORI_ANTIBODIES: "90.84.8_4",
+        GGT: detectSpecimen(query) === "URINE" ? "90.25.5_3" : "90.25.5_2",
+        SODIUM: detectSpecimen(query) === "SERUM" ? "90.40.4_2" : "",
+        POTASSIUM: detectSpecimen(query) === "SERUM" ? "90.37.4_2" : "",
+        TSH: reflexTsh ? "90.41.8_0" : ""
       }[concept];
       if (specificCode) {
         const catalogEntry = findCatalogEntryByCode(specificCode);

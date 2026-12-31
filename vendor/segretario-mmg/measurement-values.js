@@ -374,7 +374,8 @@
       "TESTOSTERONE_TOTAL",
       "CORTISOL",
       "VITAMIN_D",
-      "HBA1C"
+      "HBA1C",
+      "EGFR"
     ]).has(concept);
   }
 
