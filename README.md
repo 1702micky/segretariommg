@@ -4,7 +4,7 @@ Estensione per Google Chrome che aiuta i medici a lavorare in **Eumed**. Legge r
 
 [Installazione](#installazione) · [Aggiungere l’estensione a Chrome](#aggiungere-lestensione-a-chrome) · [Primo avvio](#primo-avvio) · [Funzioni](#funzioni) · [Aggiornamenti](#gli-aggiornamenti) · [Domande frequenti](#domande-frequenti)
 
-> **Versione pilota 0.16.119.** **Installer e aggiornamento**. La [release 0.16.119](https://github.com/1702micky/segretariommg/releases/tag/v0.16.119) contiene il Setup Windows, il pacchetto di aggiornamento, il modulo opzionale di trascrizione e i rispettivi checksum.
+> **Versione pilota 0.16.119.** **Installer e aggiornamento**. La [release 0.16.119](https://github.com/1702micky/segretariommg/releases/tag/v0.16.119) contiene il Setup Windows, il pacchetto di aggiornamento, il modulo opzionale di trascrizione e i rispettivi checksum. [Note di rilascio e verifiche della trascrizione 0.16.119](docs/release-notes-v0.16.119.md).
 
 ## Installazione
 
