@@ -18,9 +18,18 @@ page = """<!doctype html><meta charset="utf-8"><body>
 const scriptErrors = [];
 document.body.innerHTML += '<div class="info-paziente"><span class="info-paziente-title">Cartella sintetica A</span></div>';
 window.addEventListener("error", event => scriptErrors.push(event.message || "script load failed"), true);
+const transcriptionPorts = [];
 chrome.runtime = {
   id: "synthetic", getManifest: () => ({version: "0.0.1"}), getURL: path => path,
   onMessage: {addListener() {}},
+  connect({name}) {
+    if(name !== "segretario-transcribe-binding-v1") throw Error("Unexpected synthetic port");
+    const messages=[], disconnects=[];
+    const p={sent:[],closed:false,onMessage:{addListener:fn=>messages.push(fn)},onDisconnect:{addListener:fn=>disconnects.push(fn)},
+      postMessage(m){if(this.closed) throw Error("closed");this.sent.push(m);if(m.type==="bind")messages.forEach(fn=>fn({type:"bound"}));},
+      disconnect(){if(!this.closed){this.closed=true;disconnects.forEach(fn=>fn());}}};
+    transcriptionPorts.push(p);return p;
+  },
   sendMessage(message, callback) {
     callback({ok: true, models: [], update: {state: "current", checkedAt: 1}});
   }
@@ -147,6 +156,16 @@ setTimeout(async () => {
   const panel = document.querySelector("#segretario-mmg-host")?.shadowRoot;
   if (!scriptErrors.length && panel?.getElementById("extensionUpdateStatus").textContent.includes("Sei aggiornato")
       && window.SegretarioMMG?.getExamConcept("TSH") === "TSH") {
+    window.SegretarioMMG.show();
+    const transcribe = panel.getElementById("modeTranscribe");
+    transcribe.click();
+    if(transcriptionPorts.length!==1 || !transcribe.disabled ||
+       JSON.stringify(transcriptionPorts[0].sent)!=='[{"type":"bind"}]') return;
+    document.querySelector(".info-paziente-title").textContent = "Cartella sintetica nuova";
+    await new Promise(resolve => setTimeout(resolve, 0));
+    if(!transcriptionPorts[0].closed || transcribe.disabled) return;
+    document.body.dataset.transcriptionTest = "passed";
+    document.querySelector(".info-paziente-title").textContent = "Cartella sintetica A";
     panel.getElementById("modePrescriptionList").click();
     const field = panel.getElementById("input");
     const result = panel.getElementById("results");
@@ -255,6 +274,8 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
     )
     if b'data-form-test="passed"' not in result.stdout:
         raise SystemExit("Synthetic Vaadin form recognition failed.")
+    if b'data-transcription-test="passed"' not in result.stdout:
+        raise SystemExit("Synthetic transcription chart binding failed.")
     if b"<title>MMG_BOOT_OK</title>" not in result.stdout:
         raise SystemExit("Synthetic page failed to initialize the extension scripts.")
 print("Chrome initialized the extension and stopped a pending pasted list when the synthetic patient changed.")

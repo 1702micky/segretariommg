@@ -53,3 +53,40 @@ test('draft payload contains only reviewed text and explicit roles',()=>{
  assert.throws(()=>buildPayload('x',{},'test:cloud'));
  assert.throws(()=>buildPayload('x'.repeat(24001),{},'test'));
 });
+test('popup enforces reviewed transcript and reviewed draft, wipes on chart exit',()=>{
+ const {attach}=require('../vendor/segretario-mmg/transcription-ui.js');
+ class Element {
+   constructor(){this.value='';this.checked=false;this.disabled=false;this.dataset={};this.children=[];this.handlers={};this.textContent='';}
+   append(child){this.children.push(child);if(!this.value&&child.value)this.value=child.value;}
+   replaceChildren(){this.children=[];this.value='';}
+   addEventListener(name,fn){this.handlers[name]=fn;}
+   fire(name){return this.handlers[name]?.();}
+   querySelectorAll(){return this.children.flatMap(n=>n.children.filter(c=>c instanceof Element));}
+ }
+ const elements={};const document={getElementById(id){return elements[id]??=new Element()},createElement(){return new Element()}};
+ document.getElementById('device').value='cpu';
+ document.getElementById('diarize').checked=true;
+ const ui=port(UI),summary=port('segretario-mmg-ollama');
+ const request='00000000-0000-4000-8000-000000000080';
+ let clipboard='';
+ const chrome={runtime:{connect({name}){return name===UI?ui:summary},sendMessage(_m,callback){callback({models:[{name:'local-test'}]})}},storage:{local:{get:async()=>({})}}};
+ const window={location:{hash:'#'+request},navigator:{clipboard:{writeText:async t=>{clipboard=t}}},addEventListener(){},close(){}};
+ attach(document,chrome,window);
+ const el=id=>elements[id];
+ assert.deepEqual(ui.sent[0],{type:'attach',id:request});
+ ui.onMessage.emit({type:'bound'});ui.onMessage.emit({type:'status',status:'ready'});
+ assert.equal(el('start').disabled,true);
+ el('consent').checked=true;el('consent').fire('change');
+ assert.equal(el('start').disabled,false);el('start').fire('click');
+ assert.deepEqual(ui.sent.at(-1),{type:'start',consent:true,diarize:true,device:'cpu'});
+ ui.onMessage.emit({type:'segment',seq:1,speaker:2,text:'prima frase'});
+ assert.equal(el('generate').disabled,true);
+ ui.onMessage.emit({type:'ended',complete:true});
+ assert.equal(el('generate').disabled,true);el('review').checked=true;el('review').fire('change');
+ assert.equal(el('generate').disabled,false);el('generate').fire('click');
+ const id=summary.sent.at(-1).requestId;summary.onMessage.emit({type:'OLLAMA_RESULT',requestId:id,content:'bozza sintetica'});
+ assert.equal(el('copy').disabled,true);el('draftReview').checked=true;el('draftReview').fire('change');
+ assert.equal(el('copy').disabled,false);
+ // Chart changes while popup remains open: wipe without persisting or copying.
+ ui.onMessage.emit({type:'invalidated'});assert.equal(el('transcript').value,'');assert.equal(el('draft').value,'');assert.equal(el('copy').disabled,true);assert.equal(clipboard,'');
+});
