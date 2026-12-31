@@ -1,5 +1,5 @@
-Segretario MMG 0.16.113
+Segretario MMG 0.16.114
 
-Campi e pulsanti Eumed. L’estensione usa prima etichette, componenti e celle della tabella. Per gli editor privi di collegamenti usa la posizione solo se identifica un singolo campo compatibile. Le conferme locali ambigue restano manuali.
+Inserimento senza prescrizioni. Le sierologie includono anche Ac anti-HCV e i dettagli di titolo, indice e concentrazione separati dal metodo. Gli esiti già riportati nei referti complessi locali non generano avvisi numerici duplicati.
 
 Per aggiornare chiudi Chrome e usa Aggiorna-Segretario. Il Setup Windows pilota non è firmato. In caso di rilevamento antivirus interrompi l’installazione.

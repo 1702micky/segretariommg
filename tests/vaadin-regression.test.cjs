@@ -3094,3 +3094,46 @@ test('non-prescribed entry waits for redraw and stops before catalog if date sta
   assert.equal(waits,2);
   assert.equal(selections,1);
 });
+
+test('sierologie senza prescrizione: conserva esiti e dettagli con metodo interposto, senza doppi avvisi',async()=>{
+  const c=inlineLabContext();
+  load(['preferredSerologyCatalogEntry','detectSerologyComplexItems','buildSerologyExcerpt',
+    'cleanupSerologyQuery','mergeUniqueLongReportText','buildRawSerologyComplexItems',
+    'extractUnprescribedFromReport','validateKnownLayoutQwenResidualResults',
+    'rawResultCoveredByUnprescribedComplex','isLongReportComponent','getKnownLayoutDisplayName'],{},c);
+  const labels=['Ac ANTI HCV','Ac ANTI HAV IgG','Ac ANTI HAV IgM','ANTIGENE HBsAg','Ac ANTI HBs','Concentrazione','Ac ANTI HIV 1-2 e Ag HIV-1 p24'];
+  const source=['Ac ANTI HCV PRESENTI','Ac ANTI HAV IgG PRESENTI','Metodo: test',
+    'Titolo 3 S/CO','Ac ANTI HAV IgM ASSENTI','Metodo: test','Index 0,1 S/CO',
+    'ANTIGENE HBsAg NEGATIVO','siero - Ac ANTI HBs PRESENTI','Metodo: test',
+    'Concentrazione: 42 mIU/mL','SUP. A 10 PRESENTI','Ac ANTI HIV 1-2 e Ag HIV-1 p24 NEGATIVO',
+    'HBV DNA PCR 15 UI/mL','ALT 20 U/L'].join('\n');
+  const warning=text=>({text,reason:"Risultato o unita proposti dall'IA non confermati nel testo"});
+  const run=async text=>{
+    let residual;
+    Object.assign(c,{ensureLabCatalog:async()=>{},detectKnownLabLayout:()=> 'BUTTERFLY_LAB',
+      parseExplicitReportDateText:()=>({date:'2026-01-01'}),extractSimpleNumericReport:()=>null,
+      extractUnprescribedDeterministicRaw:()=>[],buildUnprescribedFixedComplexItems:()=>[],
+      buildKnownUnprescribedResidualEvidence:t=>({text:t,count:1}),
+      extractUnprescribedWithQwen:async t=>{
+        residual=t;
+        return {results:[],complex:[],uncertain:[...labels,'ALT'].map(warning)};
+      }});
+    const result=await c.extractUnprescribedFromReport(text);
+    assert.match(residual,/HBV DNA PCR/);
+    assert.doesNotMatch(residual,/Ac ANTI|HBsAg|42 mIU/);
+    return result;
+  };
+  const out=await run(source);
+  assert.equal(out.numeric.length,0);
+  assert.equal(out.complex.length,5);
+  assert.ok(out.complex.every(x=>x.complexKind==='SIEROLOGIA' && !/DNA|PCR/.test(x.text)));
+  const byCode=code=>out.complex.find(x=>x.catalogCode===code).text;
+  assert.equal(byCode('91.19.5_0'),'Ac ANTI HCV PRESENTI');
+  assert.match(byCode('91.17.6_2'),/Titolo 3 S\/CO/);
+  assert.doesNotMatch(byCode('91.17.6_2'),/Index/);
+  assert.match(byCode('91.17.6_3'),/Index 0,1/);
+  assert.match(byCode('91.18.6_0'),/Concentrazione: 42 mIU\/mL\nSUP\. A 10 PRESENTI/);
+  assert.deepEqual(Array.from(out.uncertain,x=>x.text),['ALT']);
+  const ambiguous=await run(source+'\nConcentrazione: 8 mg/L');
+  assert.ok(ambiguous.uncertain.some(x=>x.text==='Concentrazione'));
+});

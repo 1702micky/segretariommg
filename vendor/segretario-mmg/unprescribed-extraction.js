@@ -1275,8 +1275,15 @@ ${buildReferenceIntervalPrompt()}
         reportDate
       );
 
+      const localSerology = detectSerologyComplexItems(
+        reportText, reportDate, buildUnprescribedDecisionContext(reportText, rawResults)
+      );
+      const consumed = new Set(localSerology.items.flatMap(item => cleanReportLines(item.text)));
+      const remaining = consumed.size
+        ? reportText.split(/\r?\n/).map(line => consumed.has(cleanReportLines(line)[0]) ? "" : line).join("\n")
+        : reportText;
       const residual = buildKnownUnprescribedResidualEvidence(
-        reportText,
+        remaining,
         layout,
         rawResults,
         parserComplexForResidual
@@ -1331,8 +1338,28 @@ ${buildReferenceIntervalPrompt()}
       reason: `Possibile sierologia non associata automaticamente: ${x.reason}`
     })));
 
+    // Solo testo effettivamente conservato in una sierologia locale. Un titolo
+    // isolato, una nota o una proposta IA non provano che ci sia un risultato.
+    const localLines = new Set(serology.items.flatMap(item => cleanReportLines(item.text)).filter(Boolean));
+    const sourceLines = localLines.size ? cleanReportLines(reportText) : [];
+    const coveredSerology = text => {
+      const label = normalizeExamName(text).replace(/^SIERO /, "");
+      if (!label || !localLines.size) return false;
+      const detail = /^(?:CONCENTRAZIONE|TITOLO|INDEX|INDICE|COI|S CO|RATIO)$/.test(label);
+      if (!detail && !looksLikeSerologyText(label)) return false;
+      const matches = sourceLines.filter(line => {
+        const name = normalizeExamName(line).replace(/^SIERO /, "");
+        if (!name.startsWith(label + " ")) return false;
+        const tail = name.slice(label.length).trim();
+        return /^(?:ASSENT[EI]|PRESENT[EI]|DUBBI[OA]|NEGATIV[OA]|POSITIV[OA]|(?:NON )?REATTIV[OA])\b/.test(tail) ||
+          /^[<>≤≥=]?\s*\d+/.test(tail);
+      });
+      return matches.length===1 && localLines.has(matches[0]);
+    };
+
     const complexMap = new Map();
     for (const item of [...fixedComplex, ...rawSerology, ...serology.items]) {
+      if (item.source === "serology-parser" && localLines.has(item.text)) continue;
       const key = String(item.catalogCode || normalizeExamName(item.exam));
       if (!complexMap.has(key)) complexMap.set(key, item);
       else {
@@ -1343,6 +1370,7 @@ ${buildReferenceIntervalPrompt()}
 
     if (qwenPayload) {
       for (const item of qwenPayload.complex || []) {
+        if (item.kind === "SIEROLOGIA" && coveredSerology(item.label)) continue;
         const entry = catalogEntryForQwenComplex(item, decisionContext);
         if (!entry || !item.text) {
           if (item.label) uncertain.push({
@@ -1371,6 +1399,7 @@ ${buildReferenceIntervalPrompt()}
     const numericCandidates = [];
 
     for (const raw of rawResults) {
+      if (coveredSerology(raw.raw_label || raw.exam)) continue;
       if (rawResultCoveredByUnprescribedComplex(raw, complex)) continue;
 
       const prepared = prepareUnprescribedNumericCandidate(raw, reportDate, decisionContext);
@@ -1399,7 +1428,7 @@ ${buildReferenceIntervalPrompt()}
       if (!/Risultato o unita proposti dall'IA non confermati|Intervallo normale IA non confermato/.test(warning?.reason || "")) continue;
       const label = normalizeExamName(warning?.text || "");
       const alreadyParsed = isVerifiedUnprescribedWarning(warning, numeric);
-      if (verifiedLabels.has(label) || alreadyParsed) uncertain.splice(i, 1);
+      if (verifiedLabels.has(label) || alreadyParsed || coveredSerology(label)) uncertain.splice(i, 1);
       else if (/\bEGFR\b/.test(label)) warning.reason = "eGFR: dato accessorio della creatinina, non inserito come prestazione autonoma; verifica il valore sul referto.";
     }
 

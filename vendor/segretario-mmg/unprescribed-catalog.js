@@ -473,7 +473,7 @@
     const infectious =
       /(CITOMEGAL|\bCMV\b|TOXOPLAS|ROSOL|RUBELL|EPSTEIN|\bEBV\b|HERPES|\bHSV\b|VARICELL|PARVOVIR|BORREL|TREPON|SIFIL|CHLAMYD|MYCOPLAS|HELICOBACT|EPATITE|\bHAV\b|\bHBV\b|\bHCV\b|\bHIV\b|SARS COV)/.test(n);
 
-    return infectious && /(IGG|IGM|IGA|ANTIC|ANTIGEN|REATTIV|POSITIV|NEGATIV)/.test(n);
+    return infectious && /(\bAC\s+ANTI\b|\bANTI\s*HCV\b|IGG|IGM|IGA|ANTIC|ANTIGEN|REATTIV|POSITIV|NEGATIV)/.test(n);
   }
 
   function isSerologyCatalogEntry(entry) {
@@ -616,10 +616,23 @@
     // Aggiungi solo eventuali righe di continuazione del RISULTATO corrente.
     // Non includere la sierologia precedente/successiva: ogni prestazione deve
     // avere il proprio referto, senza contaminazioni da test vicini.
-    for (let i = index + 1; i < Math.min(lines.length, index + 3); i++) {
+    let hasDetail = false;
+    for (let i = index + 1; i < Math.min(lines.length, index + 7); i++) {
       const line = String(lines[i] || "").trim();
       if (!line) continue;
       if (/^(?:Pag(?:ina)?\.?\s+\d+|Validat|Firmat|Rappresentazione)/i.test(line)) break;
+      // Il metodo può separare l'esito dal titolo, indice o concentrazione.
+      if (i === index + 1 && /^Metodo\s*:/i.test(line)) continue;
+      if (/^(?:Concentrazione|Titolo|Index|Indice|COI|S\/CO|Ratio)\s*:?\s*[<>≤≥=]?\s*\d/i.test(line)) {
+        out.push(line);
+        hasDetail = true;
+        continue;
+      }
+      if (hasDetail && /^(?:(?:ASSENT[EI]|PRESENT[EI]|DUBBI[OA]|NEGATIV[OA]|POSITIV[OA])\s+(?:DA|FINO|INFERIOR[EI](?:\s+A)?|SUPERIOR[EI](?:\s+A)?)|(?:SUP|INF)\.?\s+A)\s+\d/i.test(line)) {
+        out.push(line);
+        continue;
+      }
+      if (hasDetail) break;
       if (looksLikeSerologyText(line)) break;
       if (/^[BPSU]-\S+/i.test(line) || /^PROFILO\s+/i.test(line)) break;
 
@@ -662,7 +675,7 @@
 
     // Profilo HBV completo: se sono presenti più componenti tipiche, usa la
     // prestazione Reflex unica del catalogo anziché creare tre righe.
-    const nReport = normalizeExamName(reportText);
+    const nReport = normalizeExamName(lines.filter(line => !isMolecularMicrobiologyText(line)).join(" "));
     const hbvMarkers = [
       /\bHBSAG\b/.test(nReport),
       /ANTI\s*HBS|ANTICORPI\s*HBS/.test(nReport),
@@ -672,8 +685,9 @@
     if (hbvMarkers >= 2) {
       const hbvEntry = findCatalogEntryByCode("91.18.6_0");
       if (hbvEntry) {
-        const hbvLines = lines.filter(line =>
-          /HBV|EPATITE B|HBSAG|HBEAG|ANTI.?HBS|ANTI.?HBC|ANTI.?HBE/i.test(line)
+        const hbvLines = lines.flatMap((line,i) =>
+          !isMolecularMicrobiologyText(line) && /HBV|EPATITE B|HBSAG|HBEAG|ANTI.?HBS|ANTI.?HBC|ANTI.?HBE/i.test(line)
+            ? [buildSerologyExcerpt(lines,i)] : []
         );
         if (hbvLines.length) {
           groups.set(`CAT:${hbvEntry.code}`, {
