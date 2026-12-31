@@ -8,10 +8,26 @@
 <label><input id="diarize" type="checkbox" checked> Distingui le voci (etichette da verificare)</label>
 <div class="buttons"><button id="start" disabled>Avvia microfono</button><button id="stop" disabled>Ferma e completa trascrizione</button><button id="cancel">Annulla e chiudi</button></div>
 <p class="hint">Solo italiano · max 30 min per sessione; la chiusura o il cambio cartella interrompe e cancella. Nessun file audio salvato. Parole brevissime (meno di due blocchi da 100 ms sopra soglia) o coperte dal rumore potrebbero mancare: controlla soprattutto negazioni, dosi e unità.</p></section>
-<section><h2>2. Rivedi il dialogo</h2><textarea id="transcript" rows="9" readonly placeholder="Le frasi compaiono dopo una pausa."></textarea><div id="roles"></div>
-<label><input id="review" type="checkbox" disabled> Ho controllato il testo e le attribuzioni delle voci; le etichette incerte rimangono non attribuite.</label></section>
-<section><h2>3. Bozza della visita con Ollama locale</h2><label>Modello installato <select id="model" disabled><option value="">Ricerca…</option></select></label>
-<button id="generate" disabled>Crea bozza dal testo rivisto</button><textarea id="draft" rows="8" readonly placeholder="Bozza editabile: nessun dato è inserito automaticamente in Eumed."></textarea>
-<label><input id="draftReview" type="checkbox" disabled> Ho verificato la bozza, inclusi negazioni, dosi e misure.</label>
+<section><h2>2. Rivedi il dialogo</h2>
+<p class="hint">Le frasi compaiono dopo una pausa. A fine registrazione confronta l’originale ASR, che non cambia, con il testo rivisto. I badge evidenziano potenziali dati da verificare, non errori certi. Anche una frase senza badge può essere errata: il programma non può recuperare parole che l’ASR ha perso.</p>
+<textarea id="transcript" rows="9" readonly placeholder="Le frasi compaiono dopo una pausa." aria-label="Originale ASR"></textarea>
+<div id="roles"></div>
+<div id="reviewControls" hidden>
+<div class="buttons"><button id="formatAll" type="button" disabled>Uniforma solo spazi</button><label><input id="filterFlags" type="checkbox" disabled> Mostra solo segmenti da verificare o modificati</label></div>
+<p id="reviewCounts" role="status" class="hint"></p>
+<div id="reviewRows"></div>
+<p class="hint">Le modifiche alle frasi sono sempre manuali; il pulsante spazi non cambia parole, numeri o punteggiatura.</p>
+</div>
+<p id="reviewMessage" role="status"></p>
+<label><input id="review" type="checkbox" disabled> Ho riletto tutto il dialogo, anche senza indicatori: ho verificato dati clinici, negazioni, correzioni, dosi e attribuzioni delle voci.</label></section>
+<section><h2>3. Bozza della visita</h2>
+<p class="hint">La bozza usa solo il testo rivisto. Ollama locale propone categorie, non riscrive né aggiunge informazioni cliniche; l’ordine delle frasi resta invariato per preservare le rettifiche. Puoi anche creare una bozza cronologica senza IA.</p>
+<label>Modello installato <select id="model" disabled><option value="">Ricerca…</option></select></label>
+<div class="buttons"><button id="generate" disabled>Organizza con Ollama locale</button><button id="chronological" disabled>Crea bozza cronologica senza IA</button></div>
+<p id="modelLimit" role="status"></p>
+<textarea id="draft" rows="8" readonly placeholder="Bozza editabile: nessun dato è inserito automaticamente in Eumed."></textarea>
+<details><summary>Proposta originale e riferimenti ai segmenti</summary><textarea id="draftBaseline" rows="5" readonly aria-label="Proposta non modificata"></textarea><pre id="draftEvidence" class="evidence"></pre></details>
+<p id="draftChange" role="status" class="hint"></p>
+<label><input id="draftReview" type="checkbox" disabled> Ho verificato la bozza, inclusi dati clinici, negazioni, dosi, misure e rettifiche, prima di copiarla.</label>
 <button id="copy" disabled>Copia bozza verificata</button><small id="copyStatus" role="status"></small><p class="hint">Incolla nella cartella corretta e salva tu. Nessuna prescrizione, diagnosi o salvataggio clinico automatico.</p></section>
-</main><script src="transcription-ui.js"></script></body></html>
+</main><script src="transcription-review.js"></script><script src="transcription-ui.js"></script></body></html>

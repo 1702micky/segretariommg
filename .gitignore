@@ -31,6 +31,7 @@ sn*.txt
 !vendor/segretario-mmg/transcription.html
 !vendor/segretario-mmg/transcription.css
 !vendor/segretario-mmg/transcription-ui.js
+!vendor/segretario-mmg/transcription-review.js
 *.gguf
 *.wav
 *.flac

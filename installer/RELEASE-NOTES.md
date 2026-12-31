@@ -1,7 +1,7 @@
-Segretario MMG 0.16.120
+Segretario MMG 0.16.121
 
-La bozza di trascrizione con Ollama locale ora viene proposta soltanto dopo una risposta di streaming completa e valida. Le risposte interrotte, malformate, oltre il limite di generazione o troppo lunghe non vengono mostrate come bozze da copiare. Il resto dei flussi dell’assistente e il modulo nativo sono invariati.
+La trascrizione locale mantiene il motore GGUF di Alberto Cenzato invariato. La revisione mostra per ogni segmento il testo ASR originale e quello modificabile dal medico, con indicatori conservativi per cifre, farmaci, dosi, unità, frequenze, negazioni, lateralità, date, correzioni e voci incerte. Gli indicatori non certificano accuratezza né correggono dati clinici.
 
-Sono aggiunte simulazioni sintetiche di visita, isolamento tra cartelle, arresto, pausa, saturazione audio, consenso, revisione, cancellazione e flussi Ollama incompleti. Il testo e le attribuzioni richiedono comunque il controllo medico. Non si tratta di una validazione clinica del riconoscimento vocale.
+La bozza può essere cronologica senza IA. Ollama locale propone esclusivamente ID e sezioni in JSON validato; il software conserva in ordine tutti i segmenti già rivisti, senza inventare, omettere o riscrivere contenuti clinici. Restano obbligatorie revisione esplicita e copia manuale. Nessuna registrazione audio aggiuntiva o rete. Il modulo nativo già installato non deve essere reinstallato per l'aggiornamento della sola estensione.
 
-Per aggiornare chiudi Chrome e usa Aggiorna-Segretario. Se il modulo locale 0.16.119 è già installato, questo aggiornamento della sola estensione non richiede di reinstallarlo o scaricare nuovamente i modelli. Il Setup Windows pilota non è firmato. In caso di rilevamento antivirus interrompi l’installazione.
+Prima di qualsiasi uso clinico, provare con dialoghi non clinici: i risultati ASR possono omettere negazioni e alterare nomi e dosi. Non disabilitare le protezioni Windows in caso di rilevamento antivirus. Chiudi Chrome e usa l'updater ufficiale.

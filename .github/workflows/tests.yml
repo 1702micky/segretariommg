@@ -30,7 +30,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node --check background.js
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          node --test tests/vaadin-regression.test.cjs tests/ollama-models.test.cjs tests/diagnostics.test.cjs tests/updates.test.cjs tests/documenti-clinici.test.cjs tests/consent-form-layout.test.cjs tests/transcription-bridge.test.cjs tests/transcription-visit.test.cjs
+          node --test tests/vaadin-regression.test.cjs tests/ollama-models.test.cjs tests/diagnostics.test.cjs tests/updates.test.cjs tests/documenti-clinici.test.cjs tests/consent-form-layout.test.cjs tests/transcription-bridge.test.cjs tests/transcription-visit.test.cjs tests/transcription-review.test.cjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Synthetic transcription host
         run: python tests/transcription-host.test.py
@@ -38,6 +38,8 @@ jobs:
         run: python tests/transcription-visit-timing.test.py
       - name: Synthetic Chrome startup
         run: python tests/content-startup.test.py
+      - name: Synthetic Chrome transcription popup
+        run: python tests/transcription-popup.test.py
       # Test PowerShell isolati: non installano o avviano Ollama.
       - name: Installer regression checks
         shell: powershell
