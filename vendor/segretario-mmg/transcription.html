@@ -6,6 +6,9 @@
 <section><h2>1. Registrazione</h2><label><input id="consent" type="checkbox"> Ho informato il paziente e ottenuto l’autorizzazione alla trascrizione della visita in corso.</label>
 <label>Motore <select id="device"><option value="cpu">CPU (predefinito)</option><option value="intel">Intel Vulkan (se compatibile)</option></select></label>
 <label><input id="diarize" type="checkbox" checked> Distingui le voci (etichette da verificare)</label>
+<label><input id="incremental" type="checkbox"> Analizza anche durante la visita (opzionale, modello locale piccolo già caricato)</label>
+<button id="warmPreview" type="button" disabled>Prepara modello piccolo prima della registrazione</button>
+<p id="incrementalStatus" class="hint" role="status">Disattivato. Scegli il modello nella sezione 3. Ogni 2 minuti, solo in pausa e se il modello è già residente; risultati provvisori, da verificare.</p>
 <div class="buttons"><button id="start" disabled>Avvia microfono</button><button id="stop" disabled>Ferma e completa trascrizione</button><button id="cancel">Annulla e chiudi</button></div>
 <p class="hint">Solo italiano · max 30 min per sessione; la chiusura o il cambio cartella interrompe e cancella. Nessun file audio salvato. Parole brevissime (meno di due blocchi da 100 ms sopra soglia) o coperte dal rumore potrebbero mancare: controlla soprattutto negazioni, dosi e unità.</p></section>
 <section><h2>2. Rivedi il dialogo</h2>

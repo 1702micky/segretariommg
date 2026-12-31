@@ -16,6 +16,10 @@ for name in ("transcription-review.js", "transcription-ui.js", "transcription.cs
 mock = r"""
 <script>
 const errors=[];
+const realSet=setTimeout,realClear=clearTimeout;let fakeNow=100,fakeId=1000000;const scheduled=new Map();Date.now=()=>fakeNow;
+window.setTimeout=(fn,ms,...a)=>{if(ms>=25000){scheduled.set(++fakeId,{fn,at:fakeNow+ms});return fakeId;}return realSet(fn,ms,...a)};
+window.clearTimeout=id=>{if(!scheduled.delete(id))realClear(id)};
+function advance(ms){fakeNow+=ms;for(const [id,t] of [...scheduled])if(t.at<=fakeNow){scheduled.delete(id);t.fn()}}
 window.addEventListener('error', e=>errors.push(e.message||'error'),true);
 const writes=[],copied=[],requestBodies=[],ports=[];
 function event(){return {listeners:[],addListener(fn){this.listeners.push(fn)},emit(m){this.listeners.forEach(fn=>fn(m))}}}
@@ -38,7 +42,7 @@ chrome.runtime={
    disconnect(){if(!this.closed){this.closed=true;this.onDisconnect.emit()}}};
   ports.push(p);return p;
  },
- sendMessage(m,cb){cb({models:[{name:'locale-test'}]})}
+ sendMessage(m,cb){cb({models:[{name:'locale-test',size:2000000000}]})}
 };
 chrome.storage={local:{get:async()=>({}),set:async(...a)=>writes.push(a)}};
 Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async t=>copied.push(t)}});
@@ -58,10 +62,13 @@ async function run(){
  if(errors.length||!el('start').disabled)return;
  el('consent').checked=true;change(el('consent'));el('start').click();
  if(native.sent.at(-1)?.type!=='start')return;
+ el('incremental').checked=true;change(el('incremental'));native.onMessage.emit({type:'state',state:'recording'});
  native.onMessage.emit({type:'segment',seq:1,speaker:2,text:'Prendo Pichavan 2500 mg, non 500.'});
  native.onMessage.emit({type:'segment',seq:2,speaker:null,text:'No, non martedì.'});
  native.onMessage.emit({type:'segment',seq:3,speaker:null,text:'<img src=x onerror=window.syntheticInjected=true>'});
- el('stop').click();native.onMessage.emit({type:'ended',complete:true});
+ invalidModel=false;advance(120000);await tick();
+ if(!requestBodies.at(-1)?.transcriptionPreview||!el('incrementalStatus').textContent.includes('3 segmenti')||el('draft').value||!el('copy').disabled)return;
+ invalidModel=true;el('stop').click();native.onMessage.emit({type:'ended',complete:true});
  if(el('reviewRows').children.length!==3||!el('generate').disabled||el('reviewRows').querySelector('img')||window.syntheticInjected)return;
  const row=el('reviewRows').children[0],source=row.querySelector('.original-source'),edited=row.querySelector('textarea');
  if(source.textContent!=='Prendo Pichavan 2500 mg, non 500.'||edited.readOnly||!row.querySelector('.risk-badge'))return;
