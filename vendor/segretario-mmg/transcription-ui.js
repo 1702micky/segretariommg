@@ -32,7 +32,7 @@
       if(invalid||!running||!recording||!incremental.checked)return;
       if(!previewEligible()||summaryPort||previewPort||clock.now()-lastSegmentAt<15000||rows.length===previewCache.length){
         previewStatus('Analisi in attesa di una pausa, nuovi segmenti e modello piccolo disponibile.');
-        schedulePreview();return;
+        schedulePreview(30000);return;
       }
       let prepared;
       try{prepared=buildPayload(rows,mapping,model.value,{skip:previewCache.length,provisional:true});}
@@ -191,7 +191,7 @@
     warmPreview.addEventListener('click',()=>{
       if(warmPreview.disabled)return;
       const chosen=model.value;warming=true;previewStatus('Preparazione del modello prima di aprire il microfono…');sync();
-      chrome.runtime.sendMessage({type:'OLLAMA_MODEL_INFO',model:chosen},r=>{
+      chrome.runtime.sendMessage({type:'OLLAMA_MODEL_INFO',model:chosen,transcriptionWarm:true},r=>{
         void chrome.runtime.lastError;if(invalid)return;warming=false;
         previewStatus(r?.ok&&r.info?.completion!==false&&!r.info?.thinkingOnly?'Modello verificato. L’analisi parte solo se rimane residente.':'Modello non verificato: l’analisi sarà rinviata.');
         sync();

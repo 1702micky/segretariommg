@@ -14,11 +14,11 @@ const modelInfoCache = new Map();
 const modelProbeCache = new Map();
 let activeChats = 0, previewController = null;
 
-async function verifyLocalModel(name) {
+async function verifyLocalModel(name,force=false) {
   const info = await getLocalOllamaModelInfo(name);
   if (info.thinkingOnly || info.completion === false) return info;
   const key = JSON.stringify(info);
-  if (Date.now() - (modelProbeCache.get(key) || 0) < 30 * 60 * 1000) return info;
+  if (!force && Date.now() - (modelProbeCache.get(key) || 0) < 30 * 60 * 1000) return info;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort('probe_timeout'), 60000);
   let result;
@@ -147,6 +147,14 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     return true;
   }
   if (sender.id !== chrome.runtime.id || !["OLLAMA_LIST_MODELS", "OLLAMA_MODEL_INFO"].includes(message?.type)) return;
+  if(message.type==="OLLAMA_MODEL_INFO"&&message.transcriptionWarm===true){
+    if(sender.url?.split('#')[0]!==chrome.runtime.getURL('vendor/segretario-mmg/transcription.html'))return;
+    listLocalOllamaModels().then(models=>{
+      if(!models.some(m=>m.name===message.model&&m.size>0&&m.size<=4_000_000_000)||activeChats!==0)throw new Error('Modello piccolo non disponibile o Ollama occupato.');
+      return verifyLocalModel(message.model,true);
+    }).then(info=>respond({ok:true,info})).catch(()=>respond({ok:false,error:'Preparazione locale non completata.'}));
+    return true;
+  }
   const task = message.type === "OLLAMA_LIST_MODELS"
     ? listLocalOllamaModels().then(models => ({ models }))
     : verifyLocalModel(message.model).then(info => ({ info }));
@@ -182,6 +190,9 @@ function startKeepAlive() {
 
 async function ollamaStreamChat(payload, port, requestId, controller) {
   const preview=payload.transcriptionPreview===true;
+  if(preview&&(activeChats!==0||previewController)){
+    port.postMessage({type:'OLLAMA_ERROR',requestId,message:'Analisi durante la visita rinviata.'});return;
+  }
   if(!preview&&previewController)previewController.abort('foreground_priority');
   activeChats++;
   if(preview)previewController=controller;
@@ -193,7 +204,7 @@ async function ollamaStreamChat(payload, port, requestId, controller) {
 
   try {
     if(preview){
-      if(activeChats!==1||!Number.isSafeInteger(globalThis.navigator?.hardwareConcurrency)||navigator.hardwareConcurrency<4)
+      if(previewController!==controller||activeChats!==1||!Number.isSafeInteger(globalThis.navigator?.hardwareConcurrency)||navigator.hardwareConcurrency<4)
         throw new Error('Analisi durante la visita rinviata.');
       // Do not load a model while audio is active: only one already-resident small model.
       const data=await ollamaMetadata("ps");
