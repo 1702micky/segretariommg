@@ -23,12 +23,22 @@
     const caption = findCaptionTextElement(label);
     if (!caption) return null;
 
-    // v0.15.7: nella schermata "Inserimento senza prescrizioni" i caption
-    // Vaadin condividono rapidamente un contenitore comune. Risalire il DOM e
-    // prendere il primo <input> del contenitore puo' quindi restituire di nuovo
-    // Accertamento anche quando stiamo cercando Data/Valore/Minimo/Massimo.
-    // Associazione quindi per geometria: il controllo deve essere quello
-    // immediatamente sotto (o sulla stessa riga) del proprio caption.
+    // In Vaadin "for" può puntare al componente che contiene menu e input.
+    // Il menu sposta l'input oltre il centro della caption di Accertamento.
+    const owner = caption.closest?.(".v-caption[for], label[for]");
+    const slot = owner?.closest(".v-gridlayout-slot");
+    if (slot) {
+      const widget = document.getElementById(owner.getAttribute("for"));
+      if (!widget || widget.closest(".v-gridlayout-slot") !== slot) return null;
+      const labelledBy = widget.getAttribute("aria-labelledby");
+      if (labelledBy && !labelledBy.split(/\s+/).includes(owner.id)) return null;
+      const fields = widget.matches(selector) ? [widget] : [...widget.querySelectorAll(selector)];
+      const editable = fields.filter(el => el.closest(".v-gridlayout-slot") === slot &&
+        isVisibleElement(el) && !el.disabled && !el.readOnly);
+      return editable.length === 1 ? editable[0] : null;
+    }
+
+    // Per le versioni senza associazione esplicita resta il controllo geometrico.
     const cr = caption.getBoundingClientRect();
     const cx = cr.left + cr.width / 2;
     const grid = caption.closest?.(".v-gridlayout");

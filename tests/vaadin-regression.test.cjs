@@ -3062,7 +3062,7 @@ test('non-prescribed form ignores grid headings but rejects duplicate editable c
   const rect=top=>({left:0,right:80,width:80,height:20,top,bottom:top+20});
   const label=(textContent,header=false)=>({
     textContent,contains:()=>false,getBoundingClientRect:()=>rect(0),
-    closest:selector=>selector==='.v-gridlayout'?grid:header
+    closest:selector=>selector==='.v-gridlayout'?grid:(header ? {} : null)
   });
   const labels=[label('Data',true),label('Data*'),label('Accertamento',true),label('Accertamento')];
   const control={closest:()=>grid,getBoundingClientRect:()=>rect(24)};

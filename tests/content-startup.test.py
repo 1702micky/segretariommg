@@ -31,6 +31,50 @@ window.fetch = async () => ({ok: true, json: async () => ({entries: []})});
 """ + scripts + """
 <script>
 setTimeout(async () => {
+  // Synthetic Vaadin form. The menu shifts the input beyond the caption midpoint.
+  const layout = document.createElement("div");
+  layout.className = "v-gridlayout";
+  layout.style.display = "flex";
+  layout.innerHTML = `
+    <div class="v-gridlayout-slot">
+      <div class="v-caption" id="exam-caption" for="exam-widget">
+        <span class="v-captiontext" style="display:inline-block;width:80px">Accertamento</span><span>*</span>
+      </div>
+      <div id="exam-widget" aria-labelledby="exam-caption" style="display:flex">
+        <div role="menubar" style="width:49px"></div>
+        <div class="v-filterselect"><input class="v-filterselect-input"></div>
+      </div>
+    </div>
+    <div class="v-gridlayout-slot">
+      <div class="v-caption" id="date-caption" for="date-input"><span class="v-captiontext">Data</span></div>
+      <div class="v-datefield"><input id="date-input" aria-labelledby="date-caption" class="v-datefield-textfield"></div>
+    </div>`;
+  for (const [id, label, field] of [
+    ["value", "Valore", '<input class="v-textfield">'],
+    ["min", "Minimo", '<input class="v-textfield">'],
+    ["max", "Massimo", '<input class="v-textfield">'],
+    ["result", "Risultato", '<input class="v-filterselect-input">'],
+    ["report", "Referto", '<textarea class="v-textarea"></textarea>']
+  ]) {
+    layout.insertAdjacentHTML("beforeend", `<div class="v-gridlayout-slot">
+      <div class="v-caption" for="test-${id}"><span class="v-captiontext">${label}</span></div>
+      <div id="test-${id}">${field}</div></div>`);
+  }
+  document.body.append(layout);
+  const exam = layout.querySelector(".v-filterselect-input");
+  const form = getNonPrescribedForm();
+  if (form.accertamento !== exam || form.date !== layout.querySelector("#date-input")) return;
+  for (const key of ["value", "min", "max", "result", "report"]) {
+    if (form[key] !== layout.querySelector(`#test-${key} > *`)) return;
+  }
+  const duplicate = exam.cloneNode();
+  exam.after(duplicate);
+  if (getNonPrescribedForm().accertamento) return;
+  duplicate.remove();
+  layout.querySelector(".v-caption").setAttribute("for", "date-input");
+  if (getNonPrescribedForm().accertamento) return;
+  layout.remove();
+  document.body.dataset.formTest = "passed";
   const panel = document.querySelector("#segretario-mmg-host")?.shadowRoot;
   if (!scriptErrors.length && panel?.getElementById("extensionUpdateStatus").textContent.includes("Sei aggiornato")
       && window.SegretarioMMG?.getExamConcept("TSH") === "TSH") {
@@ -140,6 +184,8 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
          "--dump-dom", fixture.as_uri()],
         check=True, capture_output=True, timeout=60,
     )
+    if b'data-form-test="passed"' not in result.stdout:
+        raise SystemExit("Synthetic Vaadin form recognition failed.")
     if b"<title>MMG_BOOT_OK</title>" not in result.stdout:
         raise SystemExit("Synthetic page failed to initialize the extension scripts.")
 print("Chrome initialized the extension and stopped a pending pasted list when the synthetic patient changed.")
