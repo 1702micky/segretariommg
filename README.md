@@ -4,7 +4,7 @@ Estensione per Google Chrome che aiuta i medici a lavorare in **Eumed**. Legge r
 
 [Installazione](#installazione) · [Aggiungere l’estensione a Chrome](#aggiungere-lestensione-a-chrome) · [Primo avvio](#primo-avvio) · [Funzioni](#funzioni) · [Aggiornamenti](#gli-aggiornamenti) · [Domande frequenti](#domande-frequenti)
 
-> **Versione pilota 0.16.116.** **Installer e aggiornamento**. La [release 0.16.116](https://github.com/1702micky/segretariommg/releases/tag/v0.16.116) contiene il Setup Windows, il pacchetto di aggiornamento e i rispettivi checksum.
+> **Versione pilota 0.16.117.** **Installer e aggiornamento**. La [release 0.16.117](https://github.com/1702micky/segretariommg/releases/tag/v0.16.117) contiene il Setup Windows, il pacchetto di aggiornamento e i rispettivi checksum.
 
 ## Installazione
 
@@ -18,7 +18,7 @@ Estensione per Google Chrome che aiuta i medici a lavorare in **Eumed**. Legge r
 
 La configurazione prevista comprende Windows a 64 bit, Google Chrome, i file dell’estensione, il programma di aggiornamento e, per l’IA, Ollama con un modello locale. Lo ZIP di aggiornamento e gli archivi **Source code** di GitHub non installano questi componenti.
 
-[Scarica SegretarioMMG-Setup-0.16.116.exe](https://github.com/1702micky/segretariommg/releases/download/v0.16.116/SegretarioMMG-Setup-0.16.116.exe). È un installer pilota non firmato, sottoposto a scansione antivirus prima della pubblicazione. Prima prova su Windows di test, senza dati clinici; se Defender rileva una minaccia, interrompi e segnala il nome esatto. Non disattivare le protezioni di Windows. [Dettagli sulla distribuzione Windows](docs/verifica-installer-windows.md).
+[Scarica SegretarioMMG-Setup-0.16.117.exe](https://github.com/1702micky/segretariommg/releases/download/v0.16.117/SegretarioMMG-Setup-0.16.117.exe). È un installer pilota non firmato, sottoposto a scansione antivirus prima della pubblicazione. Prima prova su Windows di test, senza dati clinici; se Defender rileva una minaccia, interrompi e segnala il nome esatto. Non disattivare le protezioni di Windows. [Dettagli sulla distribuzione Windows](docs/verifica-installer-windows.md).
 
 ### Aggiungere l’estensione a Chrome
 
@@ -92,7 +92,7 @@ In **Consensi RM e mezzo di contrasto**, carica il PDF e attendi la fine di **Le
 
 Se il controllo automatico è attivo, viene eseguito all’accesso a Windows e ogni ora. Con Chrome aperto l’installazione viene rimandata. Ollama, i modelli e il programma di aggiornamento si gestiscono separatamente.
 
-[Pacchetto ufficiale 0.16.116 per l’updater](https://github.com/1702micky/segretariommg/releases/download/v0.16.116/segretario-mmg-update.zip) · Per applicarlo usa **Aggiorna-Segretario**. Evita di estrarre lo ZIP sopra i file installati.
+[Pacchetto ufficiale 0.16.117 per l’updater](https://github.com/1702micky/segretariommg/releases/download/v0.16.117/segretario-mmg-update.zip) · Per applicarlo usa **Aggiorna-Segretario**. Evita di estrarre lo ZIP sopra i file installati.
 
 ## Domande frequenti
 

@@ -160,8 +160,8 @@ const SegretarioLab = (() => {
     if (/\bZINCO\b/.test(n) && !/TRASPORTATORE|LIQUIDO SEMINALE/.test(n)) return "ZINC";
     if (/\bUREA\b/.test(n) || n.includes("AZOTEMIA")) return "UREA";
     if (n.includes("ACIDO URICO") || /\bURATO\b/.test(n)) return "URIC_ACID";
-    if (/\bSODIO\b/.test(n)) return "SODIUM";
-    if (/\bPOTASSIO\b/.test(n)) return "POTASSIUM";
+    if (/\b(?:SODIO|SODIEMIA|NATRIEMIA|NATREMIA)\b/.test(n)) return "SODIUM";
+    if (/\b(?:POTASSIO|POTASSIEMIA|KALIEMIA)\b/.test(n)) return "POTASSIUM";
     if (/\bCLORO\b/.test(n) || n.includes("CLORURO")) return "CHLORIDE";
     if (/\bMAGNESIO\b/.test(n)) return "MAGNESIUM";
     if (n.includes("COBALAMINA") || /\bB12\b/.test(n)) return "B12";
@@ -387,7 +387,8 @@ const SegretarioLab = (() => {
       return "AST";
     }
 
-    if (/\bGGT\b/.test(n) || /GAMMA GLUTAM{1,2}IL/.test(n)) {
+    if (/\bGGT\b/.test(n) || /GAMMA GLUTAM{1,2}IL/.test(n) ||
+        /\bG GLUT(?:AM)?IL TRAN?SPEPTIDASI [YΓ]GT\b/.test(n)) {
       return "GGT";
     }
 
@@ -462,7 +463,7 @@ const SegretarioLab = (() => {
       PARVOVIRUS_B19_IGG: ["ui/ml"],
       PARVOVIRUS_B19_IGM: ["ui/ml"],
       TSH: [
-        "mu/l",
+        "mu/l", "mcru/ml",
         "uiu/ml", "uiu/l",
         "uui/ml", "uui/l",
         "miu/l", "miu/ml",

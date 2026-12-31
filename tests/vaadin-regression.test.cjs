@@ -1910,6 +1910,61 @@ test('prescribed deterministic pass retains a tabular HbA1c value',async()=>{
  assert.ok(result.results.some(row=>row.exam===target && row.value==='40'),JSON.stringify(result));
 });
 
+test('tabular report keeps CBC together and resolves chemistry from the printed rows', async () => {
+  const targets = [
+    'SODIO [S]', 'POTASSIO [S]', 'GAMMA GLUTAMIL TRANSPEPTIDASI - GGT [S]',
+    'TIREOTROPINA [TSH] TEST REFLEX', 'COLESTEROLO HDL', 'EMOCROMO COMPLETO CON FORMULA'
+  ];
+  const c = transferContext(targets);
+  load(['normalizeOcrDisplayUnit', 'isLikelyLabUnitToken', 'detectUrineClusterRange',
+    'isUrineComponentLabel', 'isHbA1cAuxiliaryLine', 'extractHbA1cFallback', 'resolveExamName',
+    'chooseResolutionForModelResult', 'estimateResolvedGridTargets', 'extractDatedResultList',
+    'resolveReportDateCandidates', 'dedupeRecognizedNotInGrid', 'cleanUncertainItems',
+    'cleanRejectedItems', 'getKnownLayoutDisplayName', 'chooseBestEquivalentItem',
+    'resolveLongReportEntry', 'genericLongReportSlice', 'extractExplicitCbcSection',
+    'normalizeLongReportSourceChunks', 'mergeLongReportTexts', 'longReportKindLabel',
+    'uncertaintyMatchesKnownItem', 'looksLikeSerologyText', 'isLongReportComponent',
+    'extractFromReport'], {}, c);
+  c.getAvailableExams = () => targets;
+  c.ensureLabCatalog = async () => {};
+  const report = [
+    'Check-in: 10/03/2026 10:11', 'Rilasciato: 11/03/2026 17:42',
+    'Esame\tEsito\tU.M.\tVal. riferimento', 'EMATOLOGIA', 'EMOCROMO',
+    'LEUCOCITI\t5,8\tx 1000/uL\t4,0 - 11,0',
+    'ERITROCITI\t5,14\tx milione/uL\t4,0 - 6,1',
+    'EMOGLOBINA\t15,8\tg/dL\t13,0 - 18,5',
+    'VOLUME MEDIO GLOBULARE\t86,5\tmicron cubici\t80,0 - 99,0',
+    'PIASTRINE\t201\tx 1000/uL\t150 - 400',
+    'Granulociti immaturi\t0,3\t%\tassenti',
+    'Eritroblasti\t0,1\t/100 WBC\t0,0',
+    'Eritroblasti\t0,01\tx 1000/uL',
+    'BIOCHIMICA CLINICA',
+    'SODIEMIA\t140,2\tmEq/L\t136,0 - 146,0',
+    'POTASSIEMIA\t4,10\tmEq/L\t3,60 - 5,00',
+    'G-GLUTIL-TRASPEPTIDASI (YGT)\t67\tU/L\tH\tfino a 52',
+    'TSH-Reflex(H.Tireostimolante)\t2,151\tmcrU/mL\t0,410 - 4,600',
+    'COLESTEROLO HDL\t54\tmg/dL\tValore auspicabile >= 45'
+  ].join('\n');
+  const result = await c.extractFromReport(report, null, {deterministicOnly:true});
+  const rows = new Map(Array.from(result.results, row => [row.exam, row]));
+  assert.equal(rows.size, 5);
+  assert.equal(rows.get(targets[0]).value, '140,2');
+  assert.equal(rows.get(targets[1]).value, '4,10');
+  assert.equal(rows.get(targets[2]).refMax, '52');
+  assert.equal(rows.get(targets[3]).unit, 'mcrU/mL');
+  assert.equal(rows.get(targets[4]).refMin, '45');
+  assert.equal(result.reportDate, '2026-03-11');
+  const cbc = result.longReports.find(row => row.kind === 'EMOCROMO');
+  assert.match(cbc.text, /Granulociti immaturi\s+0,3/);
+  assert.equal(cbc.text.match(/Eritroblasti/g).length, 2);
+  assert.doesNotMatch(cbc.text, /SODIEMIA|Rilasciato/);
+  assert.equal(c.cleanUncertainItems([
+    {text:'VOLUME MEDIO GLOBULARE'}, {text:'Eritroblasti'}, {text:'Granulociti immaturi'}
+  ], result).length, 0);
+  assert.equal(c.parseExplicitReportDateText('Check-in: 10/03/2026 10:11').date, '');
+  assert.equal(c.parseExplicitReportDateText(report + '\nRilasciato: 12/03/2026 07:15').date, '');
+});
+
 test('administrative headers and already parsed HbA1c do not trigger residual AI, unknown analytes still do',()=>{
  const c=inlineLabContext();load(['isHbA1cLabel','isHbA1cAuxiliaryLine'],{},c);
  const parsed={labLayout:'ULSS6_SCHIAVONIA',results:[{exam:'EMOGLOBINA GLICATA (HbA1c)',value:'44',unit:'mmol/mol'}],longReports:[]};

@@ -61,7 +61,10 @@
   }
 
   function parseBilateralRangeFromTail(text) {
-    const s = String(text ?? "").trim().replace(/^\[|\]$/g, "").replace(/^Raccomandato\s*:\s*/i, "").replace(/^Fino a\s+/i, "<= ");
+    const s = String(text ?? "").trim().replace(/^\[|\]$/g, "")
+      .replace(/^Raccomandato\s*:\s*/i, "")
+      .replace(/^Valore auspicabile\s*:?\s*(?=[<>≤≥])/i, "")
+      .replace(/^Fino a\s+/i, "<= ");
     if (/rischio|diminuzione|normale|gravid|\beta\b/i.test(s)) return null;
     const m = s.match(
       /(?:^|\s)([+-]?\d+(?:[.,]\d+)?)\s*[-–]\s*([+-]?\d+(?:[.,]\d+)?)(?:\s|$)/
@@ -347,7 +350,7 @@
 
   function isLikelyLabUnitToken(text) {
     const u = normalizeUnit(text).replace(/\s*crea(?:tinina)?$/i, "");
-    return /^(?:mg\/g|mg\/dl|mg\/l|mmol\/l|umol\/l|nmol\/l|ng\/ml|ng\/l|pg\/ml|ug\/l|ug\/dl|u\/l|ui\/l|ui\/ml|u\/ml|ku\/l|kua\/l|mu\/l|miu\/l|mui\/l|meq\/l|mg\/24h|g\/24h|mmol\/24h|%|g\/dl|g\/l|10\^?[369]\/l|x10\^?[369]\/l|fl|pg)$/.test(u);
+    return /^(?:mg\/g|mg\/dl|mg\/l|mmol\/l|umol\/l|nmol\/l|ng\/ml|ng\/l|pg\/ml|ug\/l|ug\/dl|u\/l|ui\/l|ui\/ml|u\/ml|ku\/l|kua\/l|mu\/l|miu\/l|mui\/l|mcru\/ml|meq\/l|mg\/24h|g\/24h|mmol\/24h|%|g\/dl|g\/l|10\^?[369]\/l|x10\^?[369]\/l|fl|pg)$/.test(u);
   }
 
 
@@ -575,8 +578,9 @@
   function reportContainsLongReportCluster(reportText, kind) {
     if (kind === "EMOCROMO") {
       const n = normalizeExamName(reportText);
-      if (n.includes("EMOCROMOCITOMETRICO") && countReportTerms(reportText,
-        ["LEUCOCITI", "ERITROCITI", "EMOGLOBINA", "EMATOCRITO", "PIASTRINE", "VOLUME CELLULARE MEDIO"]) >= 5) return true;
+      if ((n.includes("EMOCROMOCITOMETRICO") || /^\s*EMOCROMO(?: COMPLETO(?: CON FORMULA)?)?\s*:?\s*$/im.test(reportText)) &&
+          countReportTerms(reportText,
+            ["LEUCOCITI", "ERITROCITI", "EMOGLOBINA", "EMATOCRITO", "PIASTRINE", "VOLUME CELLULARE MEDIO", "VOLUME MEDIO GLOBULARE"]) >= 5) return true;
       const strong = [
         "WBC", "RBC", "HGB", "HCT", "MCV", "MCH",
         "MCHC", "PLT", "RDW", "NEUTROFILI", "LINFOCITI"
@@ -1132,10 +1136,10 @@
         "EMOGLOBINA", "HGB", "HB ",
         "EMATOCRITO", "HCT", "PIASTRINE", "PLT",
         "MCV", "MCH", "MCHC", "RDW", "MPV",
-        "VOLUME GLOBULARE MEDIO", "CONTENUTO MEDIO EMOGLOBINA",
+        "VOLUME GLOBULARE MEDIO", "VOLUME MEDIO GLOBULARE", "CONTENUTO MEDIO EMOGLOBINA",
         "CONCENTRAZIONE MEDIA EMOGLOBINA",
         "NEUTROFILI", "LINFOCITI", "MONOCITI",
-        "EOSINOFILI", "BASOFILI"
+        "EOSINOFILI", "BASOFILI", "GRANULOCITI IMMATURI", "ERITROBLASTI"
       ];
 
       if (cbcPatterns.some(x => n.includes(x))) return true;
@@ -1392,7 +1396,8 @@
       "DATA\\s+(?:DI\\s+)?FIRMA",
       "FIRMATO(?:\\s+IL)?",
       "DATA\\s+(?:DI\\s+)?EMISSIONE",
-      "EMESSO(?:\\s+IL)?"
+      "EMESSO(?:\\s+IL)?",
+      "DATA\\s+(?:DI\\s+)?RILASCIO"
     ].join("|");
 
     const re = new RegExp(
@@ -1416,6 +1421,11 @@
 
     // A signature timestamp can precede the label in geometrically reconstructed PDFs.
     for (const line of text.split(/\r?\n/)) {
+      const release = line.match(/^\s*Rilasciato\s*:\s*(\d{1,2}[/.\-]\d{1,2}[/.\-]\d{4})[ \t]+\d{1,2}[:.]\d{2}\s*$/i);
+      if (release) {
+        const date = normalizeDateValue(release[1]);
+        if (date) matches.push({date, evidence:line.trim()});
+      }
       if (!/Referto\s+firmato|Firmato\s+(?:digitalmente|da)|Data\s+firma/i.test(line)) continue;
       const stamp=line.match(/^\s*(\d{1,2}[/.\-]\d{1,2}[/.\-]\d{4})\s+\d{1,2}[:.]\d{2}\b/);
       if (!stamp) continue;
@@ -1439,7 +1449,8 @@
       n.includes("DATA FIRMA") ||
       n.includes("FIRMATO") ||
       n.includes("EMISSION") ||
-      n.includes("EMESSO")
+      n.includes("EMESSO") ||
+      /^(?:DATA (?:DI )?RILASCIO|RILASCIATO \d{1,2})\b/.test(n)
     );
   }
 
@@ -1903,6 +1914,7 @@ ${sourceText}
     const acrInUrineReport = (extraction.longReports || []).some(x =>
       x.kind === "URINE" && /Rapporto\s+Alb\s*\/\s*Cre|\bRAC\b/i.test(x.text || "")
     );
+    const cbcKind = new Set(["EMOCROMO"]);
 
     const out = [];
     const seen = new Set();
@@ -1969,7 +1981,7 @@ ${sourceText}
         longKinds.has("EMOCROMO") &&
         (
           nText.includes("EMOCROMO") ||
-          /WBC|RBC|HGB|HB |HCT|MCV|MCH|MCHC|RDW|PLT|NEUTROFIL|LINFOCIT|MONOCIT|EOSINOFIL|BASOFIL/.test(nText)
+          isLongReportComponent(text, cbcKind)
         )
       ) {
         continue;

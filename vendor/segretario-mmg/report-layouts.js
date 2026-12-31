@@ -32,8 +32,11 @@
   }
 
   function extractExplicitCbcSection(reportText) {
-    const lines = cleanReportLines(reportText);
-    const start = lines.findIndex(line => /^(?:ES\.?\s*|ESAME\s+)?EMOCROMOCITOMETRICO\s*$/i.test(line));
+    const lines = String(reportText ?? "").split(/\r?\n/).map(line => line.trim());
+    const start = lines.findIndex(line =>
+      /^(?:ES\.?\s*|ESAME\s+)?EMOCROMOCITOMETRICO\s*$/i.test(line) ||
+      (/^EMOCROMO(?: COMPLETO(?: CON FORMULA)?)?\s*:?$/i.test(line) &&
+       lines.some(row => /^(?:LEUCOCITI|WBC)\t/i.test(row))));
     if (start < 0 || !reportContainsLongReportCluster(reportText, "EMOCROMO")) return "";
     let end = start + 1;
     while (end < lines.length && !/^(?:CHIMICA CLINICA|BIOCHIMICA|IMMUNOLOGIA|ENDOCRINOLOGIA|(?:SI|P|S|U|B)\s*-|FIRMATO|IL RESPONSABILE|VALIDAZIONE)/i.test(lines[end])) end++;
