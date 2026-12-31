@@ -1,3 +1,9 @@
+// Optional local transcription uses Chrome Native Messaging, never a network endpoint.
+if (typeof importScripts === 'function') {
+  importScripts('vendor/segretario-mmg/transcription-bridge.js');
+  SegretarioTranscriptionBridge.setup(chrome);
+}
+
 // Segretario MMG - background.js
 // Versione 0.16.79
 // Parla direttamente con Ollama locale via streaming NDJSON.

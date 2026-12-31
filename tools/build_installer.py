@@ -34,13 +34,18 @@ if update_only:
  print(json.dumps({'version':version,'extension_files':len(names),'update_bytes':update.stat().st_size}))
  sys.exit(0)
 (root/'work').mkdir(exist_ok=True)
+subprocess.run([sys.executable,str(root/'tools/build_transcription_host.py')],check=True)
+transcription=output/f'SegretarioMMG-Trascrizione-{version}.zip'
 package=root/'work/installer-package.zip'
 with zipfile.ZipFile(package,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
  with zipfile.ZipFile(update) as u:
   for n in u.namelist():z.writestr('payload/'+n,u.read(n))
  z.write(root/'installer/Setup.ps1','Setup.ps1')
  z.write(root/'installer/Setup.Helpers.ps1','Setup.Helpers.ps1')
- for p in (root/'installer/runtime').glob('*'):z.write(p,'runtime/'+p.name)
+ for p in (root/'installer/runtime').glob('*'):
+  if p.name not in {'Install-Transcription.ps1','Remove-Transcription.ps1'}:z.write(p,'runtime/'+p.name)
+ with zipfile.ZipFile(transcription) as module:
+  for n in module.namelist():z.writestr('transcription/'+n,module.read(n))
 csc=Path('C:/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe')
 exe=output/f'SegretarioMMG-Setup-{version}.exe'
 subprocess.run([str(csc),'/nologo','/target:winexe','/platform:x64',f'/out:{exe}',f'/win32manifest:{root / "installer/launcher.manifest"}',f'/resource:{package},package.zip','/reference:System.IO.Compression.FileSystem.dll','/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll','/reference:System.Web.Extensions.dll',str(root/'installer/Launcher.cs')],check=True)
@@ -53,6 +58,6 @@ manual_names=['Aggiorna-Segretario.bat','Update.ps1','Download.Helpers.ps1','Upd
 with zipfile.ZipFile(manual,'w',zipfile.ZIP_DEFLATED) as z:
  for n in manual_names:z.write(root/'installer/runtime'/n,n)
 with zipfile.ZipFile(manual) as z:assert set(z.namelist())==set(manual_names)
-for p in [exe,update,manual]:
+for p in [exe,update,manual,transcription]:
  (output/(p.name+'.sha256')).write_text(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+p.name+'\n')
 print(json.dumps({'version':version,'extension_files':len(names),'installer_bytes':exe.stat().st_size,'update_bytes':update.stat().st_size}))

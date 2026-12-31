@@ -25,3 +25,13 @@ __pycache__/
 *.pdf
 *.xlsx
 sn*.txt
+
+!vendor/segretario-mmg/transcription-binding.js
+!vendor/segretario-mmg/transcription-bridge.js
+!vendor/segretario-mmg/transcription.html
+!vendor/segretario-mmg/transcription.css
+!vendor/segretario-mmg/transcription-ui.js
+*.gguf
+*.wav
+*.flac
+*.mp3

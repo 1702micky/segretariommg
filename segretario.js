@@ -391,6 +391,11 @@ button:disabled {
         <div class="small">La scelta vale per tutte le modalità e viene ricordata in questo profilo Chrome.</div>
       </div>
       <div class="mode-buttons">
+        <button class="mode-choice" id="modeTranscribe" type="button">
+          TRASCRIVI VISITA (LOCALE)
+          <small>Modulo opzionale: avvio esplicito, dialogo rivisto e bozza del diario.</small>
+        </button>
+        <p id="transcriptionBindingStatus" class="small" role="status" aria-live="polite"></p>
         <button class="mode-choice" id="modeVisit" type="button">
           DOCUMENTO SPECIALISTICO
           <small>Ricava una nota per il diario, indicazioni e problemi riportati.</small>
@@ -3307,8 +3312,8 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     }
   }
 
-  clinicalEl("modeVisit").onclick = () => openDocumentMode(false);
-  clinicalEl("modeConsent").onclick = () => openDocumentMode(true);
+  clinicalEl("modeVisit").onclick = () => { transcriptionBinding?.cancel(); openDocumentMode(false); };
+  clinicalEl("modeConsent").onclick = () => { transcriptionBinding?.cancel(); openDocumentMode(true); };
   clinicalEl("documentBack").onclick = closeDocumentMode;
   documentRun.onclick = () => runDocumentMode(false);
   documentFileButton.onclick = () => { if (!documentSession?.busy) documentFile.click(); };
@@ -3397,6 +3402,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
   }
 
   function selectWorkflowMode(mode) {
+    transcriptionBinding?.cancel();
     if (isBusy) return;
     activeWorkflowMode = mode;
     invalidate();
@@ -3449,6 +3455,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
   }
 
   function hidePanel() {
+    transcriptionBinding?.cancel();
     if (documentSession) closeDocumentMode();
     if (!clinicalEl("clinicalView").hidden) {
       closeClinicalReview();
@@ -6870,7 +6877,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
   modePrescribedButton.addEventListener("click", () => selectWorkflowMode(WORKFLOW_MODE.PRESCRIBED));
   clinicalEl("sheetOpen").onclick = openMedicineSheet;
   clinicalEl("sheetClose").onclick = () => clinicalEl("medicineSheet").close();
-  clinicalEl("modeClinical").onclick=openClinicalReview;
+  clinicalEl("modeClinical").onclick=()=>{ transcriptionBinding?.cancel(); openClinicalReview(); };
   clinicalEl("clinicalRefresh").onclick=openClinicalReview;
   clinicalEl("clinicalBack").onclick=() => { closeClinicalReview(); clinicalEl("clinicalView").hidden=true; renderWorkflowMode(); };
   clinicalEl("clinicalAsk").onclick=askClinicalReview;
@@ -7040,6 +7047,12 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
     applyHostPosition(rect.left, rect.top);
   });
 
+  const transcriptionBinding = SegretarioTranscriptionBinding.attach({
+    button: clinicalEl("modeTranscribe"), status: clinicalEl("transcriptionBindingStatus"),
+    currentChart: currentVisitChart, sameChart: sameVisitChart,
+    canOpen: () => !isBusy && !documentSession && clinicalEl("clinicalView").hidden && !activeWorkflowMode && panel.style.display === "block" && host.isConnected,
+    chrome, window, document
+  });
   renderWorkflowMode();
   restoreHostPosition();
 
@@ -7089,6 +7102,7 @@ Per dati assenti usa array vuoti. Non aggiungere cure, esami, diagnosi o codici.
       return validated.map(x => ({ ...x }));
     },
     destroy() {
+      transcriptionBinding?.cancel();
       closeClinicalReview();
       destroyPaddleSandbox();
       bindWorkflowSource(null);

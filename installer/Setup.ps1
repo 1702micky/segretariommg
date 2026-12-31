@@ -22,7 +22,7 @@ if (Get-Process chrome -ErrorAction SilentlyContinue) {
 }
 $ram=[math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1GB,1)
 $form=New-Object Windows.Forms.Form
-$form.Text='Segretario MMG - Installazione';$form.Size=New-Object Drawing.Size(650,450);$form.StartPosition='CenterScreen'
+$form.Text='Segretario MMG - Installazione';$form.Size=New-Object Drawing.Size(650,505);$form.StartPosition='CenterScreen'
 $label=New-Object Windows.Forms.Label
 $label.Location=New-Object Drawing.Point(20,15);$label.Size=New-Object Drawing.Size(600,130)
 $label.Text="RAM rilevata: $ram GB.`r`nCartella: $Root`r`n`r`nDa 12 GB: consigliato Qwen 3.5 4B. Con meno RAM: Qwen3-VL 2B Instruct.`r`nLa RAM e' indicativa: Chrome, Eumed e altri programmi usano memoria.`r`nPuoi scegliere un modello oppure usare quelli gia installati."
@@ -33,9 +33,10 @@ $medium.Checked=($ram -ge 11.5);$small.Checked=(-not $medium.Checked)
 $form.Controls.Add($small);$form.Controls.Add($medium)
 $skipModel=New-Object Windows.Forms.RadioButton;$skipModel.Text='Non scaricare un modello IA: ne ho gia uno installato';$skipModel.Location=New-Object Drawing.Point(20,220);$skipModel.Size=New-Object Drawing.Size(600,30);$form.Controls.Add($skipModel)
 $updates=New-Object Windows.Forms.CheckBox;$updates.Text='Controlla automaticamente gli aggiornamenti GitHub all accesso Windows';$updates.Checked=$true;$updates.Location=New-Object Drawing.Point(20,260);$updates.Size=New-Object Drawing.Size(600,30);$form.Controls.Add($updates)
-$note=New-Object Windows.Forms.Label;$note.Text='Ollama sara avviato con Windows. IA locale, ragionamento esteso disattivato. Il setup configura OLLAMA_ORIGINS e riavvia Ollama: chiudi altri lavori IA prima di continuare.';$note.Location=New-Object Drawing.Point(20,300);$note.Size=New-Object Drawing.Size(600,50);$form.Controls.Add($note)
-$ok=New-Object Windows.Forms.Button;$ok.Text='Installa';$ok.Location=New-Object Drawing.Point(400,365);$ok.DialogResult='OK';$form.AcceptButton=$ok;$form.Controls.Add($ok)
-$cancel=New-Object Windows.Forms.Button;$cancel.Text='Annulla';$cancel.Location=New-Object Drawing.Point(510,365);$cancel.DialogResult='Cancel';$form.CancelButton=$cancel;$form.Controls.Add($cancel)
+$transcription=New-Object Windows.Forms.CheckBox;$transcription.Text='Installa anche trascrizione locale (modelli da scaricare: circa 444 MB)';$transcription.Checked=$false;$transcription.Location=New-Object Drawing.Point(20,295);$transcription.Size=New-Object Drawing.Size(600,35);$form.Controls.Add($transcription)
+$note=New-Object Windows.Forms.Label;$note.Text='Ollama sara avviato con Windows. IA locale, ragionamento esteso disattivato. Il setup configura OLLAMA_ORIGINS e riavvia Ollama: chiudi altri lavori IA prima di continuare.';$note.Location=New-Object Drawing.Point(20,335);$note.Size=New-Object Drawing.Size(600,50);$form.Controls.Add($note)
+$ok=New-Object Windows.Forms.Button;$ok.Text='Installa';$ok.Location=New-Object Drawing.Point(400,405);$ok.DialogResult='OK';$form.AcceptButton=$ok;$form.Controls.Add($ok)
+$cancel=New-Object Windows.Forms.Button;$cancel.Text='Annulla';$cancel.Location=New-Object Drawing.Point(510,405);$cancel.DialogResult='Cancel';$form.CancelButton=$cancel;$form.Controls.Add($cancel)
 if ($form.ShowDialog() -ne 'OK') { exit 3 }
 $model=if($skipModel.Checked){$null}elseif($small.Checked){'qwen3-vl:2b-instruct-q4_K_M'}else{'qwen3.5:4b-q4_K_M'}
 $State=Join-Path $env:LOCALAPPDATA 'SegretarioMMG'
@@ -144,7 +145,7 @@ try {
     catch { Write-Warning ('Collegamento dal browser non disponibile. Usa Aggiorna-Segretario sul desktop. '+$_.Exception.Message) }
     # Record only owned files: uninstall must preserve documents and development files.
     $owned=@($inventory.files|ForEach-Object path)+@('COME-INIZIARE.txt','installation-defaults.json')
-    $owned+=@('Startup.ps1','Update.ps1','settings.json','Download.Helpers.ps1','Update.Console.Helpers.ps1','Update.Protocol.Helpers.ps1','Aggiorna-Segretario.bat','Uninstall.Helpers.ps1','Uninstall.ps1','Repair.ChromeRegistration.ps1')|ForEach-Object {'installer/runtime/'+$_}
+    $owned+=@('Startup.ps1','Update.ps1','settings.json','Download.Helpers.ps1','Update.Console.Helpers.ps1','Update.Protocol.Helpers.ps1','Aggiorna-Segretario.bat','Uninstall.Helpers.ps1','Uninstall.ps1','Repair.ChromeRegistration.ps1','Transcription.Helpers.ps1')|ForEach-Object {'installer/runtime/'+$_}
     $recordFile=Join-Path $State 'installation.json'
     if(Test-Path -LiteralPath $recordFile){$owned+=@((Get-Content -LiteralPath $recordFile -Raw|ConvertFrom-Json).files)}
     . (Join-Path $runtime 'Uninstall.Helpers.ps1')
@@ -161,6 +162,19 @@ try {
     foreach($property in $properties.Keys){New-ItemProperty -Path $registry -Name $property -Value $properties[$property] -PropertyType String -Force|Out-Null}
     foreach($property in 'NoModify','NoRepair'){New-ItemProperty -Path $registry -Name $property -Value 1 -PropertyType DWord -Force|Out-Null}
     $chrome=@("$env:ProgramFiles\Google\Chrome\Application\chrome.exe","${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe","$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe")|Where-Object{Test-Path $_}|Select-Object -First 1
+    if($transcription.Checked) {
+        try {
+            Publish-SetupProgress 'Trascrizione opzionale' 'Verifica modulo e scaricamento dei modelli locali.'
+            . (Join-Path $runtime 'Transcription.Helpers.ps1')
+            Install-TranscriptionModule -PackageRoot (Join-Path $PackageRoot 'transcription') -DownloadModels
+            Add-Content -LiteralPath $help 'Trascrizione locale: modulo installato; nessun audio avviato.'
+        } catch {
+            Write-Warning ('Modulo di trascrizione non installato: '+$_.Exception.Message)
+            Add-Content -LiteralPath $help 'Trascrizione locale non installata: riprova con il pacchetto opzionale della stessa release. Il programma principale resta installato.'
+        }
+    } else {
+        Add-Content -LiteralPath $help 'Trascrizione locale opzionale: disponibile con il pacchetto Trascrizione della release.'
+    }
     Publish-SetupProgress 'Installazione verificata' 'Conferma il messaggio finale per aprire le istruzioni in Chrome.' 100
     # Le istruzioni restano leggibili anche se Chrome blocca la navigazione automatica.
     [Windows.Forms.MessageBox]::Show((Get-Content $help -Raw),'Installazione verificata')|Out-Null

@@ -1,0 +1,12 @@
+:root { font: 14px/1.45 system-ui, sans-serif; color: #172f39; background: #eaf1f3; }
+body { margin: 0; }
+main { max-width: 700px; margin: auto; padding: 18px; }
+h1 { margin: 0; font-size: 24px; } h2 { font-size: 17px; margin: 0 0 10px; }
+.lead { color: #48606a; } #status { font-weight: 650; background: #d7eddf; padding: 10px; border-radius: 6px; }
+#status[data-recording=true] { color: #8d160d; background: #ffe4df; }
+section, #setup { background: white; border: 1px solid #c5d2d7; padding: 15px; border-radius: 9px; margin: 12px 0; }
+label { display: block; margin: 8px 0; } textarea { width: 100%; padding: 8px; box-sizing: border-box; border: 1px solid #8199a4; border-radius: 5px; font: 14px/1.45 system-ui; }
+button,select { font: inherit; margin: 4px; padding: 7px; border-radius: 5px; border: 1px solid #617e89; background: #f3f8fa; color: #172f39; }
+button:not(:disabled) { cursor:pointer; } button:disabled { opacity:.5; }
+#start:not(:disabled),#generate:not(:disabled) {background:#176345;color:white;} #stop:not(:disabled) {background:#9e2015;color:white;}
+.hint { color:#526771; font-size:12px; } .buttons {display:flex;flex-wrap:wrap;gap:4px;} #roles label {display:inline-block;margin-right:8px;}
