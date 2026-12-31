@@ -35,7 +35,7 @@ class HostTests(unittest.TestCase):
     def test_models(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d); data=b'synthetic'
-            (root/'test.gguf').write_bytes(data)
+            ((root/'test.gguf').resolve()).write_bytes(data)
             manifest={'schema':1,'files':[{'role':'asr','filename':'test.gguf','size':len(data),'sha256':hashlib.sha256(data).hexdigest()}]}
             self.assertEqual(model_paths(root,hashes=True,diarize=False,manifest=manifest)['asr'],root/'test.gguf')
             (root/'test.gguf').write_bytes(b'x'*len(data))
@@ -48,6 +48,12 @@ class HostTests(unittest.TestCase):
         for f in [QUIET]*10+[LOUD]*4: self.assertEqual(b.push(f),[])
         self.assertEqual(len(b.finish()),4)
         self.assertFalse(b.phrase)
+
+    def test_minimum_loud_duration_at_stop(self):
+        for count,expected in [(1,0),(2,2)]:
+            b=PhraseBuffer()
+            for f in [QUIET]*10+[LOUD]*count: b.push(f)
+            self.assertEqual(len(b.finish()),expected)
 
     def test_mock_visit_stop_and_cancel(self):
         for cancel in (False,True):

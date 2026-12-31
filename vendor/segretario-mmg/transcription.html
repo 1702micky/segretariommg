@@ -7,7 +7,7 @@
 <label>Motore <select id="device"><option value="cpu">CPU (predefinito)</option><option value="intel">Intel Vulkan (se compatibile)</option></select></label>
 <label><input id="diarize" type="checkbox" checked> Distingui le voci (etichette da verificare)</label>
 <div class="buttons"><button id="start" disabled>Avvia microfono</button><button id="stop" disabled>Ferma e completa trascrizione</button><button id="cancel">Annulla e chiudi</button></div>
-<p class="hint">Solo italiano · max 30 min per sessione; la chiusura o il cambio cartella interrompe e cancella. Nessun file audio salvato.</p></section>
+<p class="hint">Solo italiano · max 30 min per sessione; la chiusura o il cambio cartella interrompe e cancella. Nessun file audio salvato. Parole brevissime (meno di due blocchi da 100 ms sopra soglia) o coperte dal rumore potrebbero mancare: controlla soprattutto negazioni, dosi e unità.</p></section>
 <section><h2>2. Rivedi il dialogo</h2><textarea id="transcript" rows="9" readonly placeholder="Le frasi compaiono dopo una pausa."></textarea><div id="roles"></div>
 <label><input id="review" type="checkbox" disabled> Ho controllato il testo e le attribuzioni delle voci; le etichette incerte rimangono non attribuite.</label></section>
 <section><h2>3. Bozza della visita con Ollama locale</h2><label>Modello installato <select id="model" disabled><option value="">Ricerca…</option></select></label>

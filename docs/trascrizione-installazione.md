@@ -11,3 +11,14 @@ L'aggiornatore standard continua ad aggiornare soltanto l'estensione: non scaric
 I modelli GGUF vengono scaricati soltanto su richiesta (circa 444 MB), verificati per dimensione e SHA256, conservati in `%LOCALAPPDATA%\SegretarioMMG\models` e riutilizzati nelle versioni successive. Il download avviene prima della consultazione, nessun audio o dato paziente viene inviato. Se il modello locale non supera la verifica, non viene sovrascritto: spostarlo manualmente e riprovare.
 
 Per deregistrare il modulo: chiudere Chrome e avviare dal pacchetto ` .\Remove-Transcription.ps1 `. I modelli e i binari versionati restano disponibili. In caso di installazione interrotta la registrazione precedente viene conservata/ripristinata; riprovare con Chrome chiuso. L'installazione di una versione piu vecchia viene rifiutata. Nessun servizio o attivita pianificata viene creato per il modulo.
+
+
+## Prima prova, senza pazienti o dati reali
+
+Prima di usare il modulo in ambulatorio, fare una prova con due persone volontarie e cartella sintetica, offline dopo aver predisposto i modelli. Provare sia CPU sia Intel Vulkan (se disponibile), annotando il tempo di avvio, il ritardo dopo una pausa e la stabilità del microfono; confrontare con il testo atteso. Includere queste frasi puramente dimostrative, non consigli terapeutici:
+
+- A: «Ho iniziato martedì». B: «No: giovedì, non martedì»; premere Stop appena terminata la frase.
+- A: «Due pezzi». B: «No, uno». Ripetere invertendo le voci e parlando in parte sovrapposti.
+- A: «Un milligrammo». B: «Non dieci milligrammi». Verificare che negazioni e unità non siano omesse o invertite.
+
+La soglia antirumore richiede due blocchi da 100 ms con voce sopra soglia: parole isolate molto brevi o appena udibili possono andare perse, e la diarizzazione non garantisce il ruolo del parlante. Nessuna prova sintetica certifica accuratezza clinica. Se la trascrizione o la bozza non è affidabile, non usarla. Alla fine annullare una seconda prova durante il flusso e verificare che sia cancellata in caso di cambio cartella.
