@@ -10,7 +10,7 @@
     if(typeof text!=='string'||!text.trim()||text.length>MAX_DRAFT_INPUT||typeof model!=='string'||!model.trim()||/(?::cloud$|-cloud(?::|$))/i.test(model)) throw new Error('Dati da rivedere o modello locale non disponibile.');
     const safe={};
     for(const [key,value] of Object.entries(mapping||{})) if(/^[1-8]$/.test(key)&&rolesAllowed.has(value)&&value!=='unknown') safe['Voce '+key]=value;
-    return {model,messages:[{role:'system',content:prompt},{role:'user',content:JSON.stringify({trascrizione_rivista:text,ruoli_assegnati_dal_medico:safe})}],num_predict:1200};
+    return {model,messages:[{role:'system',content:prompt},{role:'user',content:JSON.stringify({trascrizione_rivista:text,ruoli_assegnati_dal_medico:safe})}],num_predict:1200,requireComplete:true};
   }
   function attach(document,chrome,window){
     const el=id=>document.getElementById(id);
@@ -115,7 +115,10 @@
         if(invalid||summaryPort!==p||summaryId!==requestId||m.requestId!==requestId)return;
         if(m.type==='OLLAMA_RESULT'){
           summaryPort=null;summaryId=null;try{p.disconnect();}catch{}
-          draft.value=typeof m.content==='string'?m.content.slice(0,20000):'';draftReview.checked=false;
+          if(typeof m.content!=='string'||!m.content.trim()||m.content.length>20000){
+            clearSummary();status('Ollama locale non ha restituito una bozza completa e verificabile.');sync();return;
+          }
+          draft.value=m.content;draftReview.checked=false;
           status('Bozza generata in locale. Verificala prima di copiarla.');sync();
         }else if(m.type==='OLLAMA_ERROR'){
           clearSummary();status('Ollama locale non ha completato la bozza. Verifica il modello.');sync();

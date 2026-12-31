@@ -249,6 +249,27 @@ async function ollamaStreamChat(payload, port, requestId, controller) {
     let lastProgressAt = 0;
     let chunksSeen = 0;
     let finalStats = null;
+    // The visit draft must not be presented as complete if the local stream
+    // terminates early, contains corrupted frames, or reaches its token limit.
+    // Other existing workflows retain their historical streaming behavior.
+    const strictCompletion = payload.requireComplete === true;
+    let completed = false;
+    function validateFrame(event) {
+      if (!strictCompletion) return;
+      if (!event || typeof event !== "object" || Array.isArray(event) || completed ||
+          typeof event.done !== "boolean" ||
+          (event.message !== undefined && (!event.message || typeof event.message !== "object" ||
+            Array.isArray(event.message) || typeof event.message.content !== "string")) ||
+          (event.done === false && event.message === undefined)) {
+        throw new Error("Risposta Ollama non valida: flusso danneggiato.");
+      }
+      if (event.done === true) {
+        if (event.done_reason !== undefined && event.done_reason !== "stop") {
+          throw new Error("Bozza incompleta: generazione non completata.");
+        }
+        completed = true;
+      }
+    }
 
     while (true) {
       const { value, done } = await reader.read();
@@ -267,8 +288,10 @@ async function ollamaStreamChat(payload, port, requestId, controller) {
         try {
           event = JSON.parse(line);
         } catch {
+          if (strictCompletion) throw new Error("Risposta Ollama non valida: flusso JSON danneggiato.");
           continue;
         }
+        validateFrame(event);
 
         if (event?.error) {
           throw new Error(`Ollama stream error: ${event.error}`);
@@ -280,6 +303,7 @@ async function ollamaStreamChat(payload, port, requestId, controller) {
         const piece = event?.message?.content;
         if (typeof piece === "string") {
           content += piece;
+          if (strictCompletion && content.length > 20000) throw new Error("Bozza oltre il limite di revisione.");
         }
 
         if (event?.done) {
@@ -310,7 +334,10 @@ async function ollamaStreamChat(payload, port, requestId, controller) {
     const tail = buffer.trim();
     if (tail) {
       let event = null;
-      try { event = JSON.parse(tail); } catch {}
+      try { event = JSON.parse(tail); } catch {
+        if (strictCompletion) throw new Error("Risposta Ollama non valida: ultimo messaggio incompleto.");
+      }
+      validateFrame(event);
 
       if (event?.error) {
         throw new Error(`Ollama stream error: ${event.error}`);
@@ -318,7 +345,10 @@ async function ollamaStreamChat(payload, port, requestId, controller) {
 
       const piece = event?.message?.content;
       if (event?.message?.thinking?.trim()) throw new Error('Il modello ha attivato il ragionamento nonostante think: false. Scegli una variante Instruct compatibile.');
-      if (typeof piece === "string") content += piece;
+      if (typeof piece === "string") {
+        content += piece;
+        if (strictCompletion && content.length > 20000) throw new Error("Bozza oltre il limite di revisione.");
+      }
       if (event?.done) {
         finalStats = {
           total_duration: event.total_duration ?? null,
@@ -329,6 +359,9 @@ async function ollamaStreamChat(payload, port, requestId, controller) {
       }
     }
 
+    if (strictCompletion && !completed) {
+      throw new Error("Risposta Ollama incompleta: conferma finale mancante.");
+    }
     if (!content.trim()) {
       throw new Error("IA ha restituito una risposta vuota.");
     }
